@@ -509,7 +509,7 @@ internal static class Features
 
 	public const string BaseJobs = "BaseJobs";
 
-	public const string BaseJobsInfo = "Cleaning up and repairing round the base are two fixed tasks in the task list (a cleanup and a repair zone on the home crystal, as wide as the AutoCleanup / AutoRepair range) with their own priority and crew, instead of chores every idle worker does; they cannot be deleted.";
+	public const string BaseJobsInfo = "Cleaning up and repairing round the base are two fixed tasks in the task list (a cleanup and a repair zone on the home crystal, as wide as the AutoCleanup / AutoRepair range) with their own priority and crew, instead of chores every idle worker does. Each task follows its switch: the cleanup task is there only while AutoCleanup is on, the repair task only while AutoRepair is on (switched off, the task is taken away). While their switch is on they cannot be deleted; with BaseJobs off they are ordinary zones that can be.";
 
 	public const string UnreachableTasks = "UnreachableTasks";
 
