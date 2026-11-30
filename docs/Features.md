@@ -73,6 +73,7 @@ Coal, steel and new ways to get at the ore under the ground.
 | Iron in the ground gives 25% more raw iron on average, from iron ore dug out and iron deposits mined (`[RichIron] Bonus`). | `RichIron` |
 | Mining gives 30% less coal on average: each coal from a coal vein dug out or a coal deposit mined is lost with a 30% chance (`[LeanCoal] Reduction`). | `LeanCoal` |
 | Bricktrons with a job that stand without a task for 15 seconds or more are written to `BepInEx/idle.log`: how long, where, their job, their last task and why they turned tasks down (`[Debug] IdleLogSeconds`). | `IdleLog` |
+| Bricktrons that look frozen (switched off, in a pool or a task that is gone, without a task group or outside its crew; with `[Debug] FrozenUnitStallLog` also standing without a task, order or reason for 20 seconds on the host) are written to the BepInEx log once per episode (`FrozenUnit:` lines) with their state; VanishedTask's actions and a player's command for a task that is already gone are logged too (#199). Every peer logs its own view; `[Debug] FrozenUnitLog` switches it off. | `FrozenUnitLog` |
 
 ## Nature
 
