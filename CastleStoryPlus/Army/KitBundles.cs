@@ -588,7 +588,7 @@ internal static class KitBundles
 		return bundle;
 	}
 
-	private static bool IsMagical(GameObject go)
+	internal static bool IsMagical(GameObject go)
 	{
 		Tool tool = go.GetComponent<Tool>();
 		return tool != null && tool.Magical;
@@ -619,7 +619,7 @@ internal static class KitBundles
 	}
 
 	// A new item of the game object owner's faction (synced to the clients). Server only.
-	private static GameObject Spawn(Factory.AssetKey key, GameComponent owner, Vector3 at)
+	internal static GameObject Spawn(Factory.AssetKey key, GameComponent owner, Vector3 at)
 	{
 		GameObject go = Transactor.SpawnUNet(key, (owner != null) ? owner.faction : null, at, Quaternion.identity);
 		if (go == null)
@@ -640,7 +640,7 @@ internal static class KitBundles
 	}
 
 	// Takes the tools off the bricktron and removes them (on every machine).
-	private static void TakeOff(Toolbag bag, List<GameObject> pieces)
+	internal static void TakeOff(Toolbag bag, List<GameObject> pieces)
 	{
 		foreach (GameObject piece in pieces)
 		{

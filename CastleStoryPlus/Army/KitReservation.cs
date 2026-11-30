@@ -105,6 +105,26 @@ internal static class KitReservation
 		}
 	}
 
+	// Every reservation on the stand ends (its gear was moved away: KitSetCombiner); the bricktrons on their way choose
+	// again. The bricktrons whose reservation ended are added to released.
+	public static void ReleaseRack(GameObject rack, List<Labor> released)
+	{
+		if (rack == null || !ByRack.TryGetValue(rack, out List<Reservation> list))
+		{
+			return;
+		}
+		List<Reservation> ended = new List<Reservation>(list);
+		foreach (Reservation reservation in ended)
+		{
+			Release(reservation.Labor);
+			if (released != null && !reservation.Labor.IsNullOrReleased() && !released.Contains(reservation.Labor))
+			{
+				released.Add(reservation.Labor);
+			}
+		}
+		ByRack.Remove(rack);
+	}
+
 	// Kits of the class (or of any class, AnyKit) that others are on their way to take from the stand.
 	public static int KitsReserved(GameObject rack, int job, Labor except)
 	{
