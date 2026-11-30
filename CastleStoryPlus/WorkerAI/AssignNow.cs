@@ -390,15 +390,10 @@ internal static class AssignNowChangePatch
 	private static void Postfix(GameObject laborGO, GameObject projectGO)
 	{
 		Labor labor = (laborGO != null) ? laborGO.GetComponent<Labor>() : null;
-		Project project = (projectGO != null) ? projectGO.GetComponent<Project>() : null;
-		if (labor.IsNullOrReleased() || project == null || project is IdleProject)
+		Project project = (!projectGO.IsNullOrReleased()) ? projectGO.GetComponent<Project>() : null;
+		// A task that has ended (deleted, or done as the order crossed it) is no refusal to report (#199).
+		if (labor.IsNullOrReleased() || project == null || project is IdleProject || !VanishedTask.MayJoin(project))
 		{
-			return;
-		}
-		// A task that ended while the command was on its way (#199): VanishedTask refused the hire; nothing to start.
-		if (!VanishedTask.MayJoin(project))
-		{
-			Plugin.Log.LogInfo("AssignNow: " + labor.name + " was not put on " + project.name + ", the task is gone (#199)");
 			return;
 		}
 		if (labor.Project == project)

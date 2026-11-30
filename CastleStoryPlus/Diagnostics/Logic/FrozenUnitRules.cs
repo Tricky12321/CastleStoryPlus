@@ -8,17 +8,18 @@ internal static class FrozenUnitRules
 	// Seconds between two looks at the players' bricktrons.
 	public const float CheckSeconds = 2f;
 
-	// Seconds a bricktron stays switched off, in a pool or in a task that is gone before it is reported (a move
-	// between parents passes in a frame or two).
+	// Seconds a bricktron stays out of place (switched off, in a pool, in a task that is gone, without a task group or
+	// outside its group's crew holder) before it is reported: a move between parents passes in a frame or two.
 	public const float HierarchySeconds = 4f;
 
-	// Seconds a bricktron stands without a task, an order or a reason to wait before it is reported (host only).
+	// Seconds a bricktron stands without a task, an order or a reason to wait before it is reported (host only, and
+	// only with [Debug] FrozenUnitStallLog on: a worker in a task with nothing to do stands so too).
 	public const float StallSeconds = 20f;
 
 	// Metres a bricktron must move between two looks to count as moving.
 	public const float MoveMetres = 0.3f;
 
-	// Seconds between two lines about the same refused hire or ended-task command (the same bricktron and task).
+	// Seconds between two lines about the same refused hire, ended-task command or error.
 	public const float RepeatSeconds = 30f;
 
 	public enum Kind
@@ -34,7 +35,14 @@ internal static class FrozenUnitRules
 		// The game object sits under a task (or other game component) that was released to the pool.
 		InReleasedTask,
 
-		// Host: no task, no order, no movement, not in the idle group and not held, for StallSeconds.
+		// Active, but its task group is missing or gone.
+		NoGroup,
+
+		// Active, but its game object is not in its task group's crew holder (another task's, or none).
+		WrongHolder,
+
+		// Host, [Debug] FrozenUnitStallLog: no task, no order, no movement, not in the idle group and not held, for
+		// StallSeconds.
 		Stalled
 	}
 
@@ -55,7 +63,14 @@ internal static class FrozenUnitRules
 
 		public bool UnderReleased;
 
-		public bool Host;
+		// Its task group is there (not missing, not released).
+		public bool HasGroup;
+
+		// The nearest task above its game object is its own task group.
+		public bool InOwnHolder;
+
+		// The stall watch is on (the host, with [Debug] FrozenUnitStallLog).
+		public bool WatchStall;
 
 		// A current or pending task, or orders queued.
 		public bool HasWork;
@@ -95,9 +110,16 @@ internal static class FrozenUnitRules
 		{
 			return Kind.Inactive;
 		}
-		if (!facts.Host)
+		if (!facts.HasGroup)
 		{
-			// The tasks run on the host; a client sees no task on any bricktron.
+			return Kind.NoGroup;
+		}
+		if (!facts.InOwnHolder)
+		{
+			return Kind.WrongHolder;
+		}
+		if (!facts.WatchStall)
+		{
 			return Kind.None;
 		}
 		if (facts.HasWork || facts.InIdleGroup || facts.HoldsPosition || facts.Held || facts.Fighting || facts.Chilling || facts.Moved)
@@ -128,16 +150,16 @@ internal static class FrozenUnitRules
 		return kind != Kind.None && !reported && nowSeconds - sinceSeconds >= ReportAfter(kind);
 	}
 
-	// Whether a line about the same thing (a refused hire, an ended-task command) is written again: not within
-	// RepeatSeconds of the last one.
+	// Whether a kind is a real anomaly (a warning); a stall may be a worker with nothing to do (information).
+	public static bool IsAnomaly(Kind kind)
+	{
+		return kind != Kind.None && kind != Kind.Stalled;
+	}
+
+	// Whether a line about the same thing (a refused hire, an ended-task command, an error) is written again: not
+	// within RepeatSeconds of the last one.
 	public static bool Repeat(float lastSeconds, float nowSeconds)
 	{
 		return nowSeconds - lastSeconds >= RepeatSeconds;
-	}
-
-	// Whether a parent's name marks a pool's container.
-	public static bool IsPoolName(string name)
-	{
-		return name != null && name.IndexOf("pool", System.StringComparison.OrdinalIgnoreCase) >= 0;
 	}
 }

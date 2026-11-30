@@ -66,16 +66,23 @@ internal sealed class VanishedTask : MonoBehaviour
 		{
 			return;
 		}
-		FrozenUnitLog.HireRefused(project, labor);
-		if (!NetworkServer.active)
+		if (NetworkServer.active)
 		{
-			return;
+			Project current = labor.Project;
+			if (current == null || !MayJoin(current))
+			{
+				labor.Autonomy = labor.Autonomy.OnFiredFromOperable;
+				labor.AssignToIdle();
+			}
 		}
-		Project current = labor.Project;
-		if (current == null || !MayJoin(current))
+		// The log comes after the fix, and never stops it.
+		try
 		{
-			labor.Autonomy = labor.Autonomy.OnFiredFromOperable;
-			labor.AssignToIdle();
+			FrozenUnitLog.HireRefused(project, labor);
+		}
+		catch (System.Exception ex)
+		{
+			Plugin.Log.LogWarning("VanishedTask: log: " + ex.Message);
 		}
 	}
 
@@ -107,7 +114,7 @@ internal sealed class VanishedTask : MonoBehaviour
 		}
 		foreach (Labor labor in left)
 		{
-			Free(labor, "crew reset: was still in the crew holder of " + provider.name + " as the task ended");
+			Free(labor, provider, true);
 		}
 	}
 
@@ -142,7 +149,7 @@ internal sealed class VanishedTask : MonoBehaviour
 			bool inGoneTask = holding != null && !MayJoin(holding);
 			if (VanishedTaskRules.Stranded(true, labor.IsPhasedOut, inGoneTask))
 			{
-				Free(labor, "check: was left in the crew holder of " + FrozenUnitLog.Describe(holding) + ", a task that is gone");
+				Free(labor, holding, false);
 				continue;
 			}
 			if (!labor.gameObject.activeInHierarchy)
@@ -181,13 +188,20 @@ internal sealed class VanishedTask : MonoBehaviour
 			UnstartedNow[labor] = task;
 			return;
 		}
-		Plugin.Log.LogWarning("VanishedTask: " + labor.name + " check: held a never-started task (" + task.Description + ") from a task that is gone: let go (#199) | " + FrozenUnitLog.Brief(labor));
 		TaskPrediction.LetGoUnstarted(labor, "its task is gone (#199)");
 		Project current = labor.Project;
 		if (current == null || !MayJoin(current))
 		{
 			labor.Autonomy = labor.Autonomy.OnFiredFromOperable;
 			labor.AssignToIdle();
+		}
+		try
+		{
+			Plugin.Log.LogWarning("VanishedTask: " + labor.name + " check: held a never-started task (" + task.Description + ") from a task that is gone: let go (#199) | " + FrozenUnitLog.Brief(labor));
+		}
+		catch (System.Exception ex)
+		{
+			Plugin.Log.LogWarning("VanishedTask: log: " + ex.Message);
 		}
 	}
 
@@ -229,10 +243,10 @@ internal sealed class VanishedTask : MonoBehaviour
 	}
 
 	// The bricktron lets go of what it was given and joins the free workers (the game's own move out of a crew when a
-	// task ends: WorkForceProvider.ResetComponent).
-	private static void Free(Labor labor, string why)
+	// task ends: WorkForceProvider.ResetComponent). The log line (crew reset: the task has just ended; check: the
+	// periodic look) is written after, and never stops it.
+	private static void Free(Labor labor, Component task, bool crewReset)
 	{
-		Plugin.Log.LogWarning("VanishedTask: " + labor.name + " " + why + ": sent to the free workers (#199) | " + FrozenUnitLog.Brief(labor));
 		TaskPrediction.LetGoUnstarted(labor, "its task is gone (#199)");
 		labor.Autonomy = labor.Autonomy.OnFiredFromOperable;
 		labor.AssignToIdle();
@@ -240,6 +254,24 @@ internal sealed class VanishedTask : MonoBehaviour
 		{
 			labor.AbortWorkSignal.Invoke(TaskResult.ProjectCancelledTask);
 		}
+		try
+		{
+			Project project = (task != null) ? task.GetComponent<Project>() : null;
+			string where = (project != null) ? FrozenUnitLog.Describe(project) : ((task != null) ? task.name : "a task");
+			string why = crewReset ? ("crew reset: was still in the crew holder of " + where + " as the task ended") : ("check: was left in the crew holder of " + where + ", a task that is gone");
+			Plugin.Log.LogWarning("VanishedTask: " + labor.name + " " + why + ": sent to the free workers (#199) | " + FrozenUnitLog.Brief(labor));
+		}
+		catch (System.Exception ex)
+		{
+			Plugin.Log.LogWarning("VanishedTask: log: " + ex.Message);
+		}
+	}
+
+	// The crew holder of a task (where its crew's game objects sit), null when it has none.
+	internal static Transform CrewHolder(Project project)
+	{
+		WorkForceProvider provider = (project != null) ? ProviderField(project) : null;
+		return (provider != null) ? HolderField(provider) : null;
 	}
 }
 

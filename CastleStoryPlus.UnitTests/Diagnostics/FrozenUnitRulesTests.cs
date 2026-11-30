@@ -7,16 +7,39 @@ namespace CastleStoryPlus.UnitTests.Diagnostics;
 [TestFixture]
 public class FrozenUnitRulesTests
 {
-	// A player's live bricktron on the host, active, in a task, standing without work.
+	// A player's live bricktron, active, in its own live task group's crew holder.
+	private static FrozenUnitRules.Facts InPlace()
+	{
+		return new FrozenUnitRules.Facts { Players = true, ActiveInHierarchy = true, HasGroup = true, InOwnHolder = true };
+	}
+
+	// The same on the host with the stall watch on, standing without work or a reason to wait.
 	private static FrozenUnitRules.Facts Standing()
 	{
-		return new FrozenUnitRules.Facts { Players = true, ActiveInHierarchy = true, Host = true };
+		FrozenUnitRules.Facts facts = InPlace();
+		facts.WatchStall = true;
+		return facts;
 	}
 
 	[Test]
-	public void ABricktronStandingWithoutWorkOrReasonIsStalled()
+	public void ABricktronInPlaceIsFine()
+	{
+		Assert.That(FrozenUnitRules.Classify(InPlace()), Is.EqualTo(FrozenUnitRules.Kind.None));
+	}
+
+	[Test]
+	public void WithoutTheStallWatchStandingStillIsFine()
+	{
+		FrozenUnitRules.Facts facts = Standing();
+		facts.WatchStall = false;
+		Assert.That(FrozenUnitRules.Classify(facts), Is.EqualTo(FrozenUnitRules.Kind.None));
+	}
+
+	[Test]
+	public void WithTheStallWatchABricktronStandingWithoutWorkOrReasonIsStalled()
 	{
 		Assert.That(FrozenUnitRules.Classify(Standing()), Is.EqualTo(FrozenUnitRules.Kind.Stalled));
+		Assert.That(FrozenUnitRules.IsAnomaly(FrozenUnitRules.Kind.Stalled), Is.False);
 	}
 
 	[Test]
@@ -38,27 +61,37 @@ public class FrozenUnitRulesTests
 	}
 
 	[Test]
-	public void TheHierarchyComesFirstAndCountsOnClientsToo()
+	public void TheHierarchyComesFirst()
 	{
-		FrozenUnitRules.Facts inTask = Standing();
-		inTask.Host = false;
-		inTask.ActiveInHierarchy = false;
-		inTask.UnderReleased = true;
-		inTask.UnderPool = true;
-		inTask.HasWork = true;
-		Assert.That(FrozenUnitRules.Classify(inTask), Is.EqualTo(FrozenUnitRules.Kind.InReleasedTask));
-		inTask.UnderReleased = false;
-		Assert.That(FrozenUnitRules.Classify(inTask), Is.EqualTo(FrozenUnitRules.Kind.InPool));
-		inTask.UnderPool = false;
-		Assert.That(FrozenUnitRules.Classify(inTask), Is.EqualTo(FrozenUnitRules.Kind.Inactive));
+		FrozenUnitRules.Facts facts = InPlace();
+		facts.ActiveInHierarchy = false;
+		facts.UnderReleased = true;
+		facts.UnderPool = true;
+		facts.HasGroup = false;
+		facts.InOwnHolder = false;
+		facts.HasWork = true;
+		Assert.That(FrozenUnitRules.Classify(facts), Is.EqualTo(FrozenUnitRules.Kind.InReleasedTask));
+		facts.UnderReleased = false;
+		Assert.That(FrozenUnitRules.Classify(facts), Is.EqualTo(FrozenUnitRules.Kind.InPool));
+		facts.UnderPool = false;
+		Assert.That(FrozenUnitRules.Classify(facts), Is.EqualTo(FrozenUnitRules.Kind.Inactive));
+		facts.ActiveInHierarchy = true;
+		Assert.That(FrozenUnitRules.Classify(facts), Is.EqualTo(FrozenUnitRules.Kind.NoGroup));
+		facts.HasGroup = true;
+		Assert.That(FrozenUnitRules.Classify(facts), Is.EqualTo(FrozenUnitRules.Kind.WrongHolder));
+		facts.InOwnHolder = true;
+		Assert.That(FrozenUnitRules.Classify(facts), Is.EqualTo(FrozenUnitRules.Kind.None));
 	}
 
 	[Test]
-	public void AClientNeverReportsAStall()
+	public void HierarchyKindsAreAnomalies()
 	{
-		FrozenUnitRules.Facts client = Standing();
-		client.Host = false;
-		Assert.That(FrozenUnitRules.Classify(client), Is.EqualTo(FrozenUnitRules.Kind.None));
+		Assert.That(FrozenUnitRules.IsAnomaly(FrozenUnitRules.Kind.Inactive), Is.True);
+		Assert.That(FrozenUnitRules.IsAnomaly(FrozenUnitRules.Kind.InPool), Is.True);
+		Assert.That(FrozenUnitRules.IsAnomaly(FrozenUnitRules.Kind.InReleasedTask), Is.True);
+		Assert.That(FrozenUnitRules.IsAnomaly(FrozenUnitRules.Kind.NoGroup), Is.True);
+		Assert.That(FrozenUnitRules.IsAnomaly(FrozenUnitRules.Kind.WrongHolder), Is.True);
+		Assert.That(FrozenUnitRules.IsAnomaly(FrozenUnitRules.Kind.None), Is.False);
 	}
 
 	[Test]
@@ -95,6 +128,7 @@ public class FrozenUnitRulesTests
 		Assert.That(FrozenUnitRules.Report(FrozenUnitRules.Kind.Stalled, 100f, 100f + FrozenUnitRules.StallSeconds, true), Is.False);
 		Assert.That(FrozenUnitRules.Report(FrozenUnitRules.Kind.Inactive, 100f, 100f + FrozenUnitRules.HierarchySeconds - 1f, false), Is.False);
 		Assert.That(FrozenUnitRules.Report(FrozenUnitRules.Kind.Inactive, 100f, 100f + FrozenUnitRules.HierarchySeconds, false), Is.True);
+		Assert.That(FrozenUnitRules.Report(FrozenUnitRules.Kind.WrongHolder, 100f, 100f + FrozenUnitRules.HierarchySeconds, false), Is.True);
 		Assert.That(FrozenUnitRules.Report(FrozenUnitRules.Kind.None, 0f, 10000f, false), Is.False);
 	}
 
@@ -103,14 +137,5 @@ public class FrozenUnitRulesTests
 	{
 		Assert.That(FrozenUnitRules.Repeat(10f, 10f + FrozenUnitRules.RepeatSeconds - 1f), Is.False);
 		Assert.That(FrozenUnitRules.Repeat(10f, 10f + FrozenUnitRules.RepeatSeconds), Is.True);
-	}
-
-	[Test]
-	public void PoolContainersAreKnownByName()
-	{
-		Assert.That(FrozenUnitRules.IsPoolName("GameObjectPool Labor"), Is.True);
-		Assert.That(FrozenUnitRules.IsPoolName("POOL"), Is.True);
-		Assert.That(FrozenUnitRules.IsPoolName("CharactersHolder"), Is.False);
-		Assert.That(FrozenUnitRules.IsPoolName(null), Is.False);
 	}
 }

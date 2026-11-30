@@ -8,6 +8,7 @@ using Brix.Game;
 using Brix.Game.AI;
 using Brix.Game.Components;
 using Brix.Game.Network;
+using Brix.Lifecycle.Pooling;
 using CastleStoryPlus.Combat;
 using CastleStoryPlus.Core;
 using CastleStoryPlus.WorkerAI;
@@ -20,16 +21,16 @@ namespace CastleStoryPlus.Diagnostics;
 // Diagnostic log for bricktrons that freeze (issue #199: a bricktron put on a task the moment the task ended froze for
 // good in a co-op game; VanishedTask fixed the cases found, but the freeze could not be reproduced). Log only: nothing
 // here changes what a bricktron does. Every peer (host and clients) writes its own view to the BepInEx log
-// (BepInEx/LogOutput.log), each episode once:
-// - a player's bricktron that is not dead or pooled but is switched off, sits under a pool's container or under a task
-//   released to the pool, for a few seconds (FrozenUnitRules.HierarchySeconds);
-// - on the host, a player's bricktron with no task, no order and no movement for FrozenUnitRules.StallSeconds that is
-//   not in the idle group, holding its position, held after an order, carrying out a player's order, fighting or
-//   sitting;
-// and when such a bricktron is fine again. The line holds a compact state dump: name, net id, team, the active flags,
-// the parent path, its task group (and whether it is gone), autonomy, activity, current and pending task with where
-// the order came from, position, the legs, and what holds it. The host also logs a player's command that puts a
-// bricktron on a task that is already gone (the race of #199). [Debug] FrozenUnitLog switches it off (default on).
+// (BepInEx/LogOutput.log), each episode once, as a warning: a player's bricktron that is not dead or pooled but for a
+// few seconds (FrozenUnitRules.HierarchySeconds) is switched off, sits under a pool's container or under a task
+// released to the pool, has no task group (or one that is gone), or sits outside its task group's crew holder; and
+// when such a bricktron is fine again. With [Debug] FrozenUnitStallLog (default off) the host also writes, as
+// information, a bricktron with no task, no order and no movement for FrozenUnitRules.StallSeconds that is not in the
+// idle group, holding its position, held, fighting or sitting (a worker in a task with nothing to do stands so too).
+// The line holds a compact state dump: name, net id, team, the active flags, the parent path, its task group (and
+// whether it is gone), autonomy, activity, current and pending task with where the order came from, position, the
+// legs, and what holds it. The host also logs a player's command that puts a bricktron on a task that is already
+// gone (the race of #199). [Debug] FrozenUnitLog switches it all off (default on).
 [Feature]
 internal sealed class FrozenUnitLog : MonoBehaviour
 {
@@ -48,6 +49,8 @@ internal sealed class FrozenUnitLog : MonoBehaviour
 
 	private static ConfigEntry<bool> _on;
 
+	private static ConfigEntry<bool> _stall;
+
 	private static readonly Dictionary<Labor, Episode> Episodes = new Dictionary<Labor, Episode>();
 
 	private static readonly List<Labor> Labors = new List<Labor>();
@@ -57,10 +60,15 @@ internal sealed class FrozenUnitLog : MonoBehaviour
 	// When each repeated line (by key) was last written.
 	private static readonly Dictionary<string, float> LastLines = new Dictionary<string, float>();
 
+	private static readonly List<string> OldLines = new List<string>();
+
 	// AssignNow's bricktrons that are being watched start on a task (its private Watches), read only.
 	private static IDictionary _assignNowWatches;
 
 	private static bool _assignNowLooked;
+
+	// Whether an error of the watchdog was written with its stack trace already.
+	private static bool _stackWritten;
 
 	private float _next;
 
@@ -72,7 +80,8 @@ internal sealed class FrozenUnitLog : MonoBehaviour
 
 	private static void Enable()
 	{
-		_on = Plugin.Cfg.Bind("Debug", "FrozenUnitLog", true, "Write bricktrons that look frozen (switched off, in a pool or a task that is gone, or standing without a task or order for 20 s) to the BepInEx log (LogOutput.log), with their state; and, on the host, a player's command that puts a bricktron on a task that is gone (#199). Log only.");
+		_on = Plugin.Cfg.Bind("Debug", "FrozenUnitLog", true, "Write bricktrons that look frozen (switched off, in a pool or a task that is gone, without a task group or outside its crew) to the BepInEx log (LogOutput.log), with their state; and, on the host, a player's command that puts a bricktron on a task that is gone (#199). Log only.");
+		_stall = Plugin.Cfg.Bind("Debug", "FrozenUnitStallLog", false, "With FrozenUnitLog: the host also writes a bricktron standing without a task, order or reason to wait for 20 s (also a worker in a task with nothing to do). Log only.");
 		GameSession.OnLeave(() =>
 		{
 			Episodes.Clear();
@@ -95,46 +104,38 @@ internal sealed class FrozenUnitLog : MonoBehaviour
 		}
 		catch (System.Exception ex)
 		{
-			Plugin.Log.LogWarning("FrozenUnit: " + ex.Message);
+			Error("check", ex);
 		}
+	}
+
+	// An error of the watchdog: once every FrozenUnitRules.RepeatSeconds per place and kind, with the stack trace the
+	// first time.
+	internal static void Error(string where, System.Exception ex)
+	{
+		if (!Once("error " + where + " " + ex.GetType().Name))
+		{
+			return;
+		}
+		string stack = _stackWritten ? string.Empty : ("\n" + ex.StackTrace);
+		_stackWritten = true;
+		Plugin.Log.LogWarning("FrozenUnit: error in " + where + ": " + ex.GetType().Name + ": " + ex.Message + stack);
 	}
 
 	private static void Check()
 	{
 		Live<Labor>.All(Labors);
 		bool host = NetworkServer.active;
+		bool watchStall = host && _stall != null && _stall.Value;
 		float now = Time.time;
 		foreach (Labor labor in Labors)
 		{
-			if (labor.faction == null || labor.faction.isAI)
+			try
 			{
-				continue;
+				Look(labor, host, watchStall, now);
 			}
-			if (!Episodes.TryGetValue(labor, out Episode episode))
+			catch (System.Exception ex)
 			{
-				episode = new Episode();
-				Episodes[labor] = episode;
-			}
-			Vector3 position = labor.transform.position;
-			bool moved = episode.HasPosition && (position - episode.LastPosition).sqrMagnitude > FrozenUnitRules.MoveMetres * FrozenUnitRules.MoveMetres;
-			episode.LastPosition = position;
-			bool first = !episode.HasPosition;
-			episode.HasPosition = true;
-			FrozenUnitRules.Kind kind = FrozenUnitRules.Classify(FactsOf(labor, host, moved || first));
-			if (kind != episode.Kind)
-			{
-				if (episode.Reported)
-				{
-					Plugin.Log.LogInfo("FrozenUnit: " + labor.name + " is no longer " + episode.Kind + " after " + (now - episode.Since).ToString("0") + " s (now " + kind + ") | " + Brief(labor));
-				}
-				episode.Kind = kind;
-				episode.Since = now;
-				episode.Reported = false;
-			}
-			if (FrozenUnitRules.Report(kind, episode.Since, now, episode.Reported))
-			{
-				episode.Reported = true;
-				Plugin.Log.LogWarning("FrozenUnit: " + labor.name + " looks frozen: " + kind + " for " + (now - episode.Since).ToString("0") + " s (" + (host ? "host" : "client") + ") | " + Dump(labor));
+				Error("look", ex);
 			}
 		}
 		Gone.Clear();
@@ -150,48 +151,112 @@ internal sealed class FrozenUnitLog : MonoBehaviour
 			Episodes.Remove(labor);
 		}
 		Labors.Clear();
+		PruneLines();
 	}
 
-	private static FrozenUnitRules.Facts FactsOf(Labor labor, bool host, bool moved)
+	private static void Look(Labor labor, bool host, bool watchStall, float now)
+	{
+		if (labor.faction == null || labor.faction.isAI)
+		{
+			return;
+		}
+		if (!Episodes.TryGetValue(labor, out Episode episode))
+		{
+			episode = new Episode();
+			Episodes[labor] = episode;
+		}
+		Vector3 position = labor.transform.position;
+		bool moved = !episode.HasPosition || (position - episode.LastPosition).sqrMagnitude > FrozenUnitRules.MoveMetres * FrozenUnitRules.MoveMetres;
+		episode.LastPosition = position;
+		episode.HasPosition = true;
+		FrozenUnitRules.Kind kind = FrozenUnitRules.Classify(FactsOf(labor, host, watchStall, moved));
+		if (kind != episode.Kind)
+		{
+			if (episode.Reported)
+			{
+				Plugin.Log.LogInfo("FrozenUnit: " + labor.name + " is no longer " + episode.Kind + " after " + (now - episode.Since).ToString("0") + " s (now " + kind + ") | " + Brief(labor));
+			}
+			episode.Kind = kind;
+			episode.Since = now;
+			episode.Reported = false;
+		}
+		if (FrozenUnitRules.Report(kind, episode.Since, now, episode.Reported))
+		{
+			episode.Reported = true;
+			string line = "FrozenUnit: " + labor.name + " looks frozen: " + kind + " for " + (now - episode.Since).ToString("0") + " s (" + (host ? "host" : "client") + ") | " + Dump(labor);
+			if (FrozenUnitRules.IsAnomaly(kind))
+			{
+				Plugin.Log.LogWarning(line);
+			}
+			else
+			{
+				Plugin.Log.LogInfo(line);
+			}
+		}
+	}
+
+	private static FrozenUnitRules.Facts FactsOf(Labor labor, bool host, bool watchStall, bool moved)
 	{
 		Locomotion4 legs = LocomotionRecovery.LegsOf(labor);
 		AutonomyStatus autonomy = labor.Autonomy;
 		AutonomyStatus.Ids autonomyId = (autonomy != null) ? autonomy.Id : AutonomyStatus.Ids.freeAgent;
-		ParentFlags(labor.transform, out bool underPool, out bool underReleased);
+		Project group = labor.Project;
+		bool hasGroup = group != null && VanishedTask.MayJoin(group);
+		bool active = labor.gameObject.activeInHierarchy;
+		bool underPool = false;
+		bool underReleased = false;
+		bool inOwnHolder = true;
+		// The common case (active, in its own live group's crew holder) needs no walk up the parents.
+		Transform parent = labor.transform.parent;
+		bool released = labor.IsNullOrReleased();
+		if (!released && !labor.IsPhasedOut && (!active || !hasGroup || parent == null || parent != VanishedTask.CrewHolder(group)))
+		{
+			ParentFlags(labor.transform, out underPool, out underReleased, out Project holding);
+			inOwnHolder = holding == group;
+		}
+		bool stallFacts = watchStall && hasGroup && inOwnHolder && active;
 		return new FrozenUnitRules.Facts
 		{
-			Released = labor.IsNullOrReleased(),
+			Released = released,
 			PhasedOut = labor.IsPhasedOut,
 			Dead = legs != null && legs.IsDead,
 			Players = true,
-			ActiveInHierarchy = labor.gameObject.activeInHierarchy,
+			ActiveInHierarchy = active,
 			UnderPool = underPool,
 			UnderReleased = underReleased,
-			Host = host,
-			HasWork = labor.CurrentTask != null || labor.PendingTask != null || labor.InstructionQueue.Count > 0,
-			InIdleGroup = labor.Project is IdleProject,
+			HasGroup = hasGroup,
+			InOwnHolder = inOwnHolder,
+			WatchStall = watchStall,
+			HasWork = stallFacts && (labor.CurrentTask != null || labor.PendingTask != null || labor.InstructionQueue.Count > 0),
+			InIdleGroup = group is IdleProject,
 			HoldsPosition = autonomyId == AutonomyStatus.Ids.holdingPosition || autonomyId == AutonomyStatus.Ids.waitForOrder || autonomyId == AutonomyStatus.Ids.waitForOrderDefensive,
-			Held = host && (HoldAfterOrder.IsHeld(labor) || PlayerOrdersFirst.HasPlayerOrder(labor) || AssignNowWatching(labor)),
+			Held = stallFacts && (HoldAfterOrder.IsHeld(labor) || PlayerOrdersFirst.HasPlayerOrder(labor) || AssignNowWatching(labor)),
 			Fighting = labor.Activity == Activity.Fighting,
 			Chilling = labor.Activity == Activity.Chilling,
 			Moved = moved
 		};
 	}
 
-	// Whether a parent of the bricktron is a pool's container, or a game component released to the pool.
-	private static void ParentFlags(Transform transform, out bool underPool, out bool underReleased)
+	// Whether a parent of the bricktron is a pool's container (it has the game's PoolMonitor) or a game component
+	// released to the pool, and the nearest task above it.
+	private static void ParentFlags(Transform transform, out bool underPool, out bool underReleased, out Project holding)
 	{
 		underPool = false;
 		underReleased = false;
+		holding = null;
 		for (Transform parent = transform.parent; parent != null; parent = parent.parent)
 		{
-			if (FrozenUnitRules.IsPoolName(parent.name))
+			if (parent.GetComponent<PoolMonitor>() != null)
 			{
 				underPool = true;
 			}
 			if (parent.IsNullOrReleased())
 			{
 				underReleased = true;
+			}
+			if ((object)holding == null)
+			{
+				holding = parent.GetComponent<Project>();
 			}
 		}
 	}
@@ -284,7 +349,8 @@ internal sealed class FrozenUnitLog : MonoBehaviour
 		return (identity != null) ? identity.netId.Value.ToString() : "-";
 	}
 
-	// The names of the bricktron's parents, nearest first; (off) for one switched off, (released) for one in the pool.
+	// The names of the bricktron's parents, nearest first; (off) for one switched off, (released) for one in the pool,
+	// (pool) for a pool's container.
 	private static string ParentPath(Transform transform)
 	{
 		StringBuilder path = new StringBuilder();
@@ -309,8 +375,34 @@ internal sealed class FrozenUnitLog : MonoBehaviour
 			{
 				path.Append(" (released)");
 			}
+			if (parent.GetComponent<PoolMonitor>() != null)
+			{
+				path.Append(" (pool)");
+			}
 		}
 		return (path.Length > 0) ? path.ToString() : "(scene root)";
+	}
+
+	// Drops the repeated lines' times that no longer hold anything back.
+	private static void PruneLines()
+	{
+		if (LastLines.Count == 0)
+		{
+			return;
+		}
+		float now = Time.unscaledTime;
+		OldLines.Clear();
+		foreach (KeyValuePair<string, float> entry in LastLines)
+		{
+			if (FrozenUnitRules.Repeat(entry.Value, now))
+			{
+				OldLines.Add(entry.Key);
+			}
+		}
+		foreach (string key in OldLines)
+		{
+			LastLines.Remove(key);
+		}
 	}
 
 	// Whether a line about the same thing is written now (once every FrozenUnitRules.RepeatSeconds).
@@ -408,7 +500,7 @@ internal static class FrozenUnitCommandPatch
 		}
 		catch (System.Exception ex)
 		{
-			Plugin.Log.LogWarning("FrozenUnit: " + ex.Message);
+			FrozenUnitLog.Error("command", ex);
 		}
 	}
 
