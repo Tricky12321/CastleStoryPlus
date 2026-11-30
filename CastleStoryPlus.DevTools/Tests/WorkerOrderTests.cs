@@ -203,6 +203,48 @@ internal static class WorkerOrderTests
 		t.Log("After the reset: " + Describe(worker));
 	}
 
+	[GameTest("Tasks", "A worker the player moved somewhere stays there while its quarry has work, until the player puts it on the quarry again (#211)", TimeoutSeconds = 300f)]
+	private static IEnumerator MovedWorkerStaysUntilAssigned(TestContext t)
+	{
+		float hold = CastleStoryPlus.WorkerAI.HoldAfterOrder.MoveSeconds;
+		if (hold > 0f && hold < 20f)
+		{
+			t.Skip("[WorkerAI] MoveHoldSeconds is " + hold + ", too short to watch the wait");
+		}
+		XYZ site = Scenario.Site(t, 14, 8);
+		Scenario.LeavesMess(t);
+		BuildProject build = Scenario.BuildProject(t, site);
+		yield return Scenario.Building(t, TaskTests.Pallet, new XYZ(site.x - 5, site.y, site.z), build, _ => { });
+		MineProject quarry = Quarry(t, site);
+		Labor worker = Scenario.Bricktron(t, Occupation.Type.Builder, new XYZ(site.x - 1, site.y, site.z - 3));
+		yield return t.Frames(5);
+		Scenario.Hire(quarry, worker);
+		yield return t.UntilGame(() => TaskProject(worker) == quarry, 60f, "the worker to start in the quarry", 15f, () => t.Log(Describe(worker)));
+		// The player's move order, as the right-click on the ground sends it (DirectOrderProject.AddMoveToGoal, then
+		// UNetProjectCmd.CmdAddMoveToGoal on the host).
+		XYZ spot = new XYZ(site.x - 2, site.y, site.z - 2);
+		worker.AssignToIdle();
+		Order.Move.RunToward.Send(worker, Location.Of(spot), Labor.DecisionSource.User);
+		yield return t.UntilGame(() => CastleStoryPlus.WorkerAI.HoldAfterOrder.IsHeldAfterMove(worker), 60f, "the worker to arrive and wait after the move order", 15f, () => t.Log(Describe(worker)));
+		t.Log("Arrived: " + Describe(worker));
+		Vector3 arrived = worker.transform.position;
+		// The quarry still has work, and the worker took up work within a few seconds before (#211): it stays put.
+		float waitUntil = Time.time + 15f;
+		yield return t.UntilGame(() =>
+		{
+			t.True(worker.CurrentTask == null && worker.PendingTask == null, worker.name + " took up something after the move order: " + Describe(worker));
+			t.True((worker.transform.position - arrived).sqrMagnitude <= 4f, worker.name + " walked off after the move order: " + Describe(worker));
+			return Time.time >= waitUntil;
+		}, 20f, "15 game seconds");
+		t.True(CastleStoryPlus.WorkerAI.HoldAfterOrder.IsHeldAfterMove(worker), worker.name + " no longer waits after the move order");
+		t.True(QuarryGround(site) > 0, "The quarry has no ground left to dig: the wait proved nothing");
+		// The player puts it on the quarry: the wait is over and it goes to work.
+		Scenario.Hire(quarry, worker);
+		t.False(CastleStoryPlus.WorkerAI.HoldAfterOrder.IsHeld(worker), worker.name + " still waits after it was put on the quarry");
+		yield return t.UntilGame(() => TaskProject(worker) == quarry, 60f, "the worker to work in the quarry again", 15f, () => t.Log(Describe(worker)));
+		t.Log("Back at work: " + Describe(worker));
+	}
+
 	[GameTest("Tasks", "A worker put on a tree harvest stays on it while another task of higher priority has work", TimeoutSeconds = 480f)]
 	private static IEnumerator AssignedWorkerStaysOnTask(TestContext t)
 	{
