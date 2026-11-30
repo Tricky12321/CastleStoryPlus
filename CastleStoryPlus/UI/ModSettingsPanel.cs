@@ -405,10 +405,25 @@ end
 		}
 #endif
 
-		if (RendererChoice.Available)
+		bool lanternRows = false;
+#if UNITY6
+		lanternRows = Performance.WardEffects.LanternsAlwaysLit != null;
+#endif
+		if (RendererChoice.Available || lanternRows)
 		{
 			AddSection("GRAPHICS");
-			AddRendererRows();
+			if (RendererChoice.Available)
+			{
+				AddRendererRows();
+			}
+#if UNITY6
+			// The ward light limits of WardEffects (#212): lanterns light the base at night.
+			if (lanternRows)
+			{
+				AddToggleRow("Lanterns always lit at night (not limited by distance or count)", Performance.WardEffects.LanternsAlwaysLit);
+				AddIntStepper("Ward lights shown at once, nearest first (0: all)", Performance.WardEffects.MaxLights, 1, 0, 200);
+			}
+#endif
 		}
 
 		if (WardAnimations.NoDefenseAnimation != null)
