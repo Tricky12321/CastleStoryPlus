@@ -1,6 +1,11 @@
 using System.Collections.Generic;
+using BepInEx.Configuration;
+using Brix.Game;
 using Brix.Game.AI;
+using Brix.Game.AI.InstructionType;
 using Brix.Game.Components;
+using Brix.Game.Network;
+using Brix.UI;
 using CastleStoryPlus.Core;
 using HarmonyLib;
 using UnityEngine;
@@ -13,31 +18,39 @@ namespace CastleStoryPlus.WorkerAI;
 // once a player's order ended (a builder turned FreeAgent again after 3 s, other jobs never), which gave the player
 // time to say where to put it down. The mod (FasterWorkers) makes it FreeAgent at once, and idle workers look for
 // work every 2 ticks: the bricktron joined a task with the item in its hands (or stored it) before the player could
-// give the drop order. Now it does not look for project work for HoldSeconds after such an order, or until its hands
-// are empty or the player gives it another order. A bricktron told to dig a voxel waits DigHoldSeconds after the dig,
+// give the drop order. Now it does not look for project work for 15 s (HoldRules.CarrySeconds) after such an order, or until its hands
+// are empty or the player gives it another order. A bricktron told to dig a voxel waits 10 s (DigSeconds) after the dig,
 // carrying something or not, so the player can point it at the next voxel before it goes back to a task (issue #73).
-// The instinct (fighting) is not held back. Host only (the tasks run on the host), the players' bricktrons.
+// A bricktron the player moved somewhere (a move order to a spot or onto a building) stays there [WorkerAI]
+// MoveHoldSeconds (60; 0: until the player's next order) instead of taking a job a moment after it arrived (#211).
+// The wait ends early when the player gives the bricktron something else: puts it on a task (also one it is already
+// on), on a concrete task (DirectTask), makes it a free agent, or resets all bricktrons; a new order holds it again
+// when that order ends. An order broken off by a task or a reset does not hold. The idle group is no release: a
+// bricktron moved there keeps waiting. The instinct (fighting) is not held back. Host only (the tasks run on the
+// host; a client's orders arrive there as commands), the players' bricktrons.
 [Feature(Features.WorkerAI, Features.WorkerAIInfo)]
 internal static class HoldAfterOrder
 {
-	private const float HoldSeconds = 15f;
-
-	private const float DigHoldSeconds = 10f;
+	private static ConfigEntry<float> _moveSeconds;
 
 	// When each held bricktron may look for work again.
 	private static readonly Dictionary<Labor, float> Until = new Dictionary<Labor, float>();
 
-	// The held bricktrons that wait after a dig order: their hold does not end with empty hands.
-	private static readonly HashSet<Labor> AfterDig = new HashSet<Labor>();
+	// Why each held bricktron waits (a carry's wait ends with empty hands, a dig's or move's does not).
+	private static readonly Dictionary<Labor, HoldRules.Kind> Kinds = new Dictionary<Labor, HoldRules.Kind>();
 
 	private static void Enable()
 	{
+		_moveSeconds = Plugin.Cfg.Bind("WorkerAI", "MoveHoldSeconds", HoldRules.MoveSeconds, new ConfigDescription("Seconds a bricktron the player moved somewhere stays there before it looks for work again, unless the player gives it another task first (0: until the player's next order).", new AcceptableValueRange<float>(0f, 600f)));
 		GameSession.OnLeave(() =>
 		{
 			Until.Clear();
-			AfterDig.Clear();
+			Kinds.Clear();
 		});
 	}
+
+	// [WorkerAI] MoveHoldSeconds (0: until the player's next order).
+	internal static float MoveSeconds => (_moveSeconds != null) ? _moveSeconds.Value : HoldRules.MoveSeconds;
 
 	internal static void TaskEnded(Labor labor, Task task)
 	{
@@ -47,29 +60,27 @@ internal static class HoldAfterOrder
 		}
 		bool players = labor.faction != null && !labor.faction.isAI;
 		bool userOrder = task != null && task.InitialPackage != null && task.InitialPackage.DecisionSource == Labor.DecisionSource.User;
-		AfterDig.Remove(labor);
-		// A next order already waiting (a queued drop) takes over by itself; nothing to hold for.
-		bool held = NetworkServer.active && players && userOrder && labor.PendingTask == null;
-		if (held && IsDigOrder(task))
-		{
-			Until[labor] = Time.time + DigHoldSeconds;
-			AfterDig.Add(labor);
-		}
-		else if (held && !labor.recepteur.IsEmpty())
-		{
-			Until[labor] = Time.time + HoldSeconds;
-		}
-		else
+		bool cancelled = task != null && task.result == TaskResult.ProjectCancelledTask;
+		bool carrying = labor.recepteur != null && !labor.recepteur.IsEmpty();
+		HoldRules.Kind kind = HoldRules.Decide(NetworkServer.active, players, userOrder, labor.PendingTask != null, cancelled, userOrder && IsDigOrder(task), userOrder && IsMoveOrder(task), carrying);
+		if (kind == HoldRules.Kind.None)
 		{
 			Until.Remove(labor);
+			Kinds.Remove(labor);
+			return;
 		}
+		Until[labor] = HoldRules.Until(kind, Time.time, MoveSeconds);
+		Kinds[labor] = kind;
 	}
 
-	// The bricktron looks for work again at once (the reset of all bricktrons).
+	// The bricktron looks for work again at once: the player gave it something else to do, or reset all bricktrons.
 	internal static void Release(Labor labor)
 	{
-		Until.Remove(labor);
-		AfterDig.Remove(labor);
+		if (labor != null && Until.Remove(labor))
+		{
+			Kinds.Remove(labor);
+			Plugin.Log.LogDebug("HoldAfterOrder: " + labor.name + " no longer waits for an order");
+		}
 	}
 
 	internal static bool IsHeld(Labor labor)
@@ -78,15 +89,22 @@ internal static class HoldAfterOrder
 		{
 			return false;
 		}
-		// Time is up or the hands are empty (it put the item down). A later order ends the hold or renews it when that
-		// order's task ends (TaskEnded).
-		if (labor.IsNullOrReleased() || Time.time > until || (labor.recepteur.IsEmpty() && !AfterDig.Contains(labor)))
+		// Time is up or (after a carry) the hands are empty. A later order ends the hold or renews it when that order's
+		// task ends (TaskEnded).
+		Kinds.TryGetValue(labor, out HoldRules.Kind kind);
+		if (labor.IsNullOrReleased() || !HoldRules.StillHeld(kind, Time.time, until, labor.recepteur == null || labor.recepteur.IsEmpty()))
 		{
 			Until.Remove(labor);
-			AfterDig.Remove(labor);
+			Kinds.Remove(labor);
 			return false;
 		}
 		return true;
+	}
+
+	// Whether the bricktron waits after a move order.
+	internal static bool IsHeldAfterMove(Labor labor)
+	{
+		return IsHeld(labor) && Kinds.TryGetValue(labor, out HoldRules.Kind kind) && kind == HoldRules.Kind.Move;
 	}
 
 	// The player's "dig here" (the secondary right-click on the ground, or the dig command).
@@ -94,9 +112,25 @@ internal static class HoldAfterOrder
 	{
 		return task.InitialPackage is OrderPackage<Labor, Location> package && package.InstructionValue == Order.ForLabor.GoDig;
 	}
+
+	// The player's "go there": a right-click on the ground (UNetProjectCmd.CmdAddMoveToGoal) or on a building
+	// (CmdAddMoveToVolumeGoal). The "hold position" move keeps its own stance and needs no wait.
+	private static bool IsMoveOrder(Task task)
+	{
+		if (task.InitialPackage is OrderPackage<Labor, Location> spot)
+		{
+			WorkInstruction<Labor, Location> instruction = spot.InstructionValue;
+			return instruction == Order.Move.RunToward || instruction == Order.Move.RunToExactly || instruction == Order.Move.WalkToward || instruction == Order.Move.WalkToExactly;
+		}
+		if (task.InitialPackage is OrderPackage<Labor, GameObject> target)
+		{
+			return target.InstructionValue == Order.Move.MoveToVolume;
+		}
+		return false;
+	}
 }
 
-// A player's order has ended: hold the bricktron if it carries something.
+// A player's order has ended: hold the bricktron if it carries something, or after a dig or move order.
 [Feature(Features.WorkerAI, Features.WorkerAIInfo)]
 [HarmonyPatch(typeof(Labor), nameof(Labor.OnTaskEnded))]
 internal static class HoldAfterOrderEndPatch
@@ -107,7 +141,7 @@ internal static class HoldAfterOrderEndPatch
 	}
 }
 
-// A held bricktron does not look for project work (the idle task's storing included).
+// A held bricktron does not look for project work (the idle task's storing and chores included).
 [Feature(Features.WorkerAI, Features.WorkerAIInfo)]
 [HarmonyPatch(typeof(Labor), nameof(Labor.LookingForWork))]
 internal static class HoldAfterOrderLookPatch
@@ -117,6 +151,55 @@ internal static class HoldAfterOrderLookPatch
 		if (__result && HoldAfterOrder.IsHeld(__instance))
 		{
 			__result = false;
+		}
+	}
+}
+
+// Server: the player put the bricktron on a task (a client's assign arrives as this command) and the task took it; it
+// goes to work. The idle group is no release: a bricktron moved there keeps waiting for the player.
+[Feature(Features.WorkerAI, Features.WorkerAIInfo)]
+[HarmonyPatch(typeof(UNetProjectCmd), nameof(UNetProjectCmd.CmdChangeProject))]
+internal static class HoldAfterOrderAssignPatch
+{
+	private static void Postfix(GameObject laborGO, GameObject projectGO)
+	{
+		if (laborGO.IsNullOrReleased() || projectGO.IsNullOrReleased())
+		{
+			return;
+		}
+		Labor labor = laborGO.GetComponent<Labor>();
+		Project project = projectGO.GetComponent<Project>();
+		if (labor != null && project != null && !(project is IdleProject) && labor.Project == project)
+		{
+			HoldAfterOrder.Release(labor);
+		}
+	}
+}
+
+// Host: the player put the bricktron on the task it is already on (the game sends no command then); it goes to work.
+[Feature(Features.WorkerAI, Features.WorkerAIInfo)]
+[HarmonyPatch(typeof(UIGameActor), nameof(UIGameActor.AssignCharacterToProject))]
+internal static class HoldAfterOrderCrewPatch
+{
+	private static void Prefix(Project project, Labor labor)
+	{
+		if (NetworkServer.active && project != null && !(project is IdleProject) && !labor.IsNullOrReleased() && project.Crew().Contains(labor))
+		{
+			HoldAfterOrder.Release(labor);
+		}
+	}
+}
+
+// Server: the player made the bricktron a free agent; it looks for work at once.
+[Feature(Features.WorkerAI, Features.WorkerAIInfo)]
+[HarmonyPatch(typeof(UNetProjectCmd), nameof(UNetProjectCmd.CmdSetAutonomy))]
+internal static class HoldAfterOrderAutonomyPatch
+{
+	private static void Postfix(UNetProjectCmd __instance, GameObject laborGO, int autonomyId)
+	{
+		if (autonomyId == (int)AutonomyStatus.Ids.freeAgent && !laborGO.IsNullOrReleased() && Affiliation.IsOwnedBy(laborGO, __instance.gameObject))
+		{
+			HoldAfterOrder.Release(laborGO.GetComponent<Labor>());
 		}
 	}
 }
