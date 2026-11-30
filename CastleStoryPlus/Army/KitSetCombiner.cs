@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using BepInEx.Configuration;
 using Brix.Components;
@@ -10,6 +9,7 @@ using Brix.Game.Components;
 using Brix.Game.Semantique;
 using Brix.Lifecycle.Pooling;
 using CastleStoryPlus.Core;
+using CastleStoryPlus.Saving;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -37,8 +37,6 @@ internal class KitSetCombiner : MonoBehaviour
 
 	// When the next pass runs (Time.time), or below 0 when none is due.
 	private static float _runAt = -1f;
-
-	private static bool _running;
 
 	// One kit to make: its bundle, the pieces it takes, the stands they came from (most pieces first).
 	internal sealed class Plan
@@ -68,46 +66,47 @@ internal class KitSetCombiner : MonoBehaviour
 
 	private void Update()
 	{
-		if (_runAt < 0f || Time.time < _runAt || _running)
+		if (_runAt < 0f || Time.time < _runAt)
+		{
+			return;
+		}
+		if (!NetworkServer.active || !Enabled)
+		{
+			_runAt = -1f;
+			return;
+		}
+		// Never while a save is being written: it is tried again next frame.
+		if (SaveSlicer.Busy)
 		{
 			return;
 		}
 		_runAt = -1f;
-		if (!NetworkServer.active || !Enabled)
-		{
-			return;
-		}
-		StartCoroutine(Run(null));
+		Run(null);
 	}
 
-	// The whole pass (also for the in-game test): plans, takes the pieces away, then places one bundle a frame (the
-	// stands count what they hold a moment after a change). done gets the bundles made, when given.
-	internal static IEnumerator Run(Action<int> done)
+	// The whole pass, in one frame (a save never sees the pieces gone and the bundles not yet made): plans the kits,
+	// then for each takes its pieces away and puts its bundle on a stand, as KitBundles.PackLoose does. Only the given
+	// stands are looked at when stands is given (the in-game test), else every stand. Returns the bundles made.
+	internal static int Run(ICollection<ToolRack> stands)
 	{
-		_running = true;
-		List<Plan> plans = null;
+		List<Plan> plans;
 		try
 		{
-			plans = PlanAll();
-			TakePieces(plans);
+			plans = PlanAll(stands);
+			ReleaseWorkers(plans);
 		}
 		catch (Exception ex)
 		{
 			Plugin.Log.LogError("KitBundles: combining split kits failed: " + ex);
-			plans = null;
+			return 0;
 		}
-		if (plans == null || plans.Count == 0)
-		{
-			_running = false;
-			done?.Invoke(0);
-			yield break;
-		}
-		yield return null;
 		int made = 0;
 		foreach (Plan plan in plans)
 		{
 			try
 			{
+				KitBundles.TakeOff(null, plan.Pieces);
+				Log(plan);
 				if (Place(plan))
 				{
 					made++;
@@ -115,17 +114,18 @@ internal class KitSetCombiner : MonoBehaviour
 			}
 			catch (Exception ex)
 			{
-				Plugin.Log.LogError("KitBundles: placing a combined " + plan.Bundle.DisplayName + " failed: " + ex);
+				Plugin.Log.LogError("KitBundles: combining a " + plan.Bundle.DisplayName + " failed: " + ex);
 			}
-			yield return null;
 		}
-		Plugin.Log.LogInfo("KitBundles: combined split kit pieces into " + made + " kit bundle(s)");
-		_running = false;
-		done?.Invoke(made);
+		if (plans.Count > 0)
+		{
+			Plugin.Log.LogInfo("KitBundles: combined split kit pieces into " + made + " kit bundle(s)");
+		}
+		return made;
 	}
 
 	// The kits to make of the loose pieces on every stand, faction by faction.
-	internal static List<Plan> PlanAll()
+	internal static List<Plan> PlanAll(ICollection<ToolRack> stands)
 	{
 		List<Plan> plans = new List<Plan>();
 		Dictionary<Faction, List<ToolRack>> byFaction = new Dictionary<Faction, List<ToolRack>>();
@@ -137,7 +137,7 @@ internal class KitSetCombiner : MonoBehaviour
 		foreach (GameObject go in racks)
 		{
 			ToolRack rack = (go != null && go.activeInHierarchy) ? go.GetComponent<ToolRack>() : null;
-			if (rack == null || rack.recepteur == null || rack.faction == null)
+			if (rack == null || rack.recepteur == null || rack.faction == null || (stands != null && !stands.Contains(rack)))
 			{
 				continue;
 			}
@@ -252,9 +252,9 @@ internal class KitSetCombiner : MonoBehaviour
 		return plan;
 	}
 
-	// Takes the planned pieces off their stands, after stopping every bricktron on its way to one of them and ending
-	// the kit reservations on the stands they lie on.
-	private static void TakePieces(List<Plan> plans)
+	// Stops every bricktron on its way to one of the planned pieces and ends the kit reservations on the stands they
+	// lie on.
+	private static void ReleaseWorkers(List<Plan> plans)
 	{
 		HashSet<GameObject> taken = new HashSet<GameObject>();
 		HashSet<ToolRack> stands = new HashSet<ToolRack>();
@@ -279,20 +279,20 @@ internal class KitSetCombiner : MonoBehaviour
 		{
 			KitReservation.ReleaseRack(rack.gameObject, released);
 		}
-		foreach (Plan plan in plans)
-		{
-			KitBundles.TakeOff(null, plan.Pieces);
-			string sources = string.Empty;
-			foreach (ToolRack rack in plan.Sources)
-			{
-				sources += ((sources.Length > 0) ? ", " : string.Empty) + rack.name;
-			}
-			Plugin.Log.LogInfo("KitBundles: faction " + FactionName(plan.Faction) + ": " + plan.Bundle.DisplayName + " combined of " + plan.Pieces.Count + " loose piece(s) from " + sources + (plan.Granted > 0 ? (", " + plan.Granted + " missing piece(s) granted") : string.Empty));
-		}
 		if (stopped > 0 || released.Count > 0)
 		{
 			Plugin.Log.LogInfo("KitBundles: " + stopped + " bricktron(s) on their way to a combined piece stopped, " + released.Count + " kit reservation(s) ended");
 		}
+	}
+
+	private static void Log(Plan plan)
+	{
+		string sources = string.Empty;
+		foreach (ToolRack rack in plan.Sources)
+		{
+			sources += ((sources.Length > 0) ? ", " : string.Empty) + rack.name;
+		}
+		Plugin.Log.LogInfo("KitBundles: faction " + FactionName(plan.Faction) + ": " + plan.Bundle.DisplayName + " combined of " + plan.Pieces.Count + " loose piece(s) from " + sources + (plan.Granted > 0 ? (", " + plan.Granted + " missing piece(s) granted") : string.Empty));
 	}
 
 	// The bundle on the stand that held the most of its pieces, else on another of its stands or any stand of the

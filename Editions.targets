@@ -51,7 +51,7 @@
 
   <!-- The developer tools: the in-game tests, endpoints and test worlds of Out features. -->
   <ItemGroup Condition="'$(Edition)' == 'Essentials' And '$(MSBuildProjectName)' == 'CastleStoryPlus.DevTools'">
-    <Compile Remove="Tests/AchievementTests.cs;Tests/BaseJobsTests.cs;Tests/CoalStockpileTests.cs;Tests/ConsolidationTests.cs;Tests/DemolishTests.cs;Tests/DirectTaskTests.cs;Tests/GuardianSoundTests.cs;Tests/KitBundleTests.cs;Tests/NoGoZoneTests.cs;Tests/ResourcePriorityTests.cs;Tests/RoadTests.cs;Tests/RoofItemTests.cs;Tests/SavedContentTests.cs;Tests/SprintTests.cs;Tests/TreasureTests.cs;Tests/TreeFarmPlacementTests.cs;Tests/WeatherTests.cs" />
+    <Compile Remove="Tests/AchievementTests.cs;Tests/BaseJobsTests.cs;Tests/CoalStockpileTests.cs;Tests/ConsolidationTests.cs;Tests/DemolishTests.cs;Tests/DirectTaskTests.cs;Tests/GuardianSoundTests.cs;Tests/KitBundleTests.cs;Tests/KitSetCombinerTests.cs;Tests/NoGoZoneTests.cs;Tests/ResourcePriorityTests.cs;Tests/RoadTests.cs;Tests/RoofItemTests.cs;Tests/SavedContentTests.cs;Tests/SprintTests.cs;Tests/TreasureTests.cs;Tests/TreeFarmPlacementTests.cs;Tests/WeatherTests.cs" />
     <Compile Remove="Endpoints/AchievementEndpoints.cs;Endpoints/NoGoEndpoints.cs;Endpoints/RandomWorldEndpoints.cs;Endpoints/SpawnEndpoints.cs;Endpoints/TreasureEndpoints.cs;Endpoints/WeatherEndpoints.cs;Worlds/PhotoStudio.cs" />
   </ItemGroup>
 
