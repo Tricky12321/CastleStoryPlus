@@ -1,6 +1,7 @@
 #if UNITY6
 using System.Collections.Generic;
 using BepInEx.Configuration;
+using Brix.External.Factories;
 using Brix.Game.Components.Wards;
 using CastleStoryPlus.Core;
 using HarmonyLib;
@@ -23,6 +24,10 @@ namespace CastleStoryPlus.Performance;
 // - Only the MaxLights nearest wards' lights are visible. A light is hidden by its culling mask, not by switching it
 //   off: the game switches the lights itself (ActivateAtNight, once a second, lights a ward at night and not by day),
 //   and only the lights the game has on count toward MaxLights.
+// - Lantern wards are there to light the base at night: with LanternsAlwaysLit (on by default) their light is never
+//   hidden, at any distance, and does not count toward MaxLights, which then limits the other wards (#212). Their
+//   gems and shadows are looked after as any ward's, and beyond EffectDistance their light casts no shadow (a point
+//   light's shadow is a cube map drawn every frame, for a few pixels there). Which lights are hidden: WardLightRules.
 // The wards' own scripts, glow and rotation animation, sounds, attacks and their fire and overheat particles are not
 // touched (those only lose their shadow).
 // Setting [Performance] WardEffects off puts everything back as the game has it; setting it on looks up the wards again.
@@ -37,6 +42,8 @@ internal static class WardEffects
 	internal static ConfigEntry<float> EffectDistance;
 
 	internal static ConfigEntry<int> MaxLights;
+
+	internal static ConfigEntry<bool> LanternsAlwaysLit;
 
 	internal sealed class Entry
 	{
@@ -55,7 +62,13 @@ internal static class WardEffects
 
 		internal Light Light;
 
+		// A lantern ward (standing or on a wall): its light may be kept lit (LanternsAlwaysLit).
+		internal bool Lantern;
+
 		internal int LightMask;
+
+		// The light's own shadows, put back near the camera (far away a light left lit casts none).
+		internal LightShadows LightShadows;
 
 		internal bool Near = true;
 
@@ -66,7 +79,14 @@ internal static class WardEffects
 
 	private static readonly Dictionary<WardController, Entry> Entries = new Dictionary<WardController, Entry>();
 
-	private static readonly List<Entry> NearLit = new List<Entry>();
+	// Each tick's wards, their lights and which are hidden (buffers kept between ticks).
+	private static readonly List<Entry> Ticked = new List<Entry>();
+
+	private static readonly List<WardLight> Lights = new List<WardLight>();
+
+	private static readonly List<int> Ranked = new List<int>();
+
+	private static bool[] _hidden = new bool[64];
 
 	private static bool _wasEnabled = true;
 
@@ -84,11 +104,30 @@ internal static class WardEffects
 		return Entries.TryGetValue(ward, out Entry entry) && entry.Light != null && entry.Light.enabled && !entry.LightHidden;
 	}
 
+	// Whether the ward is a lantern (the game's hover group for lanterns, or the lantern's own asset).
+	internal static bool IsLantern(WardController ward)
+	{
+		if (ward.HoverGroup == WardController.WardHoverGroup.Lanterns)
+		{
+			return true;
+		}
+		FactoryImprint imprint = ward.GetComponent<FactoryImprint>();
+		string name = imprint != null && imprint.AssetKey != null ? imprint.AssetKey.Name : null;
+		return name == ObjetsDynamiques.LanternWard.Name || name == ObjetsDynamiques.LanternWall.Name;
+	}
+
+	// Whether the ward is looked after as a lantern.
+	internal static bool IsLanternEntry(WardController ward)
+	{
+		return Entries.TryGetValue(ward, out Entry entry) && entry.Lantern;
+	}
+
 	private static void Enable()
 	{
-		Enabled = Plugin.Cfg.Bind("Performance", "WardEffects", true, "Wards cast no shadow from their gems, auras and particles, and hide aura, particles, light and shadow far from the camera (see WardEffectsDistance and WardMaxLights). Off: the game's own wards.");
-		EffectDistance = Plugin.Cfg.Bind("Performance", "WardEffectsDistance", 70f, new ConfigDescription("Blocks from the camera beyond which a ward's aura, particles, light and shadow are hidden (a few pixels there). 0 keeps them at any distance.", new AcceptableValueRange<float>(0f, 1000f)));
-		MaxLights = Plugin.Cfg.Bind("Performance", "WardMaxLights", 12, new ConfigDescription("How many wards' lights are visible at once, the nearest to the camera first. 0 shows all of them.", new AcceptableValueRange<int>(0, 200)));
+		Enabled = Plugin.Cfg.Bind("Performance", "WardEffects", true, "Wards cast no shadow from their gems, auras and particles, and hide aura, particles, light and shadow far from the camera (see WardEffectsDistance and WardMaxLights; lanterns keep their light while LanternsAlwaysLit is on). Off: the game's own wards.");
+		EffectDistance = Plugin.Cfg.Bind("Performance", "WardEffectsDistance", 70f, new ConfigDescription("Blocks from the camera beyond which a ward's aura, particles, light and shadow are hidden (a few pixels there). Lanterns keep their light (without its shadow) while LanternsAlwaysLit is on. 0 keeps them at any distance.", new AcceptableValueRange<float>(0f, 1000f)));
+		MaxLights = Plugin.Cfg.Bind("Performance", "WardMaxLights", 12, new ConfigDescription("How many wards' lights are visible at once, the nearest to the camera first. Lanterns are not limited and do not count while LanternsAlwaysLit is on. 0 shows all of them.", new AcceptableValueRange<int>(0, 200)));
+		LanternsAlwaysLit = Plugin.Cfg.Bind("Performance", "LanternsAlwaysLit", true, "Lantern wards' lights stay lit at night at any distance from the camera (beyond WardEffectsDistance without their shadow) and do not count toward WardMaxLights (which then limits the other wards' lights). Off: lanterns are hidden like other wards' lights.");
 		GameSession.OnLeave(Entries.Clear);
 		Plugin.Root.AddComponent<WardEffectsTick>();
 	}
@@ -144,7 +183,9 @@ internal static class WardEffects
 			ShadedModes = modes.ToArray(),
 			Solid = solid.ToArray(),
 			Light = light,
-			LightMask = light != null ? light.cullingMask : 0
+			Lantern = IsLantern(ward),
+			LightMask = light != null ? light.cullingMask : 0,
+			LightShadows = light != null ? light.shadows : LightShadows.None
 		};
 	}
 
@@ -189,6 +230,7 @@ internal static class WardEffects
 		if (entry.Light != null)
 		{
 			entry.Light.cullingMask = entry.LightMask;
+			entry.Light.shadows = entry.LightShadows;
 		}
 	}
 
@@ -214,6 +256,12 @@ internal static class WardEffects
 			{
 				entry.Shaded[i].shadowCastingMode = near ? entry.ShadedModes[i] : ShadowCastingMode.Off;
 			}
+		}
+		// A light still lit far away (a lantern with LanternsAlwaysLit) casts no shadow there: a point light's shadow
+		// is a cube map of six views drawn every frame. Lights hidden far away are not drawn anyway.
+		if (entry.Light != null)
+		{
+			entry.Light.shadows = near ? entry.LightShadows : LightShadows.None;
 		}
 	}
 
@@ -260,8 +308,8 @@ internal static class WardEffects
 		}
 		Vector3 eye = camera.transform.position;
 		float far = EffectDistance.Value;
-		int maxLights = MaxLights.Value;
-		NearLit.Clear();
+		Ticked.Clear();
+		Lights.Clear();
 		List<WardController> gone = null;
 		foreach (KeyValuePair<WardController, Entry> pair in Entries)
 		{
@@ -275,14 +323,14 @@ internal static class WardEffects
 			entry.Distance = Vector3.Distance(eye, pair.Key.transform.position);
 			bool near = far <= 0f || entry.Distance < (entry.Near ? far : far * Hysteresis);
 			SetNear(entry, near);
-			if (near && entry.Light != null && entry.Light.enabled)
+			Ticked.Add(entry);
+			Lights.Add(new WardLight
 			{
-				NearLit.Add(entry);
-			}
-			else
-			{
-				HideLight(entry, !near);
-			}
+				Distance = entry.Distance,
+				Near = near,
+				Lit = entry.Light != null && entry.Light.enabled,
+				Lantern = entry.Lantern
+			});
 		}
 		if (gone != null)
 		{
@@ -291,10 +339,14 @@ internal static class WardEffects
 				Entries.Remove(ward);
 			}
 		}
-		NearLit.Sort((a, b) => a.Distance.CompareTo(b.Distance));
-		for (int i = 0; i < NearLit.Count; i++)
+		if (_hidden.Length < Lights.Count)
 		{
-			HideLight(NearLit[i], maxLights > 0 && i >= maxLights);
+			_hidden = new bool[Lights.Count * 2];
+		}
+		WardLightRules.Choose(Lights, MaxLights.Value, LanternsAlwaysLit.Value, _hidden, Ranked);
+		for (int i = 0; i < Ticked.Count; i++)
+		{
+			HideLight(Ticked[i], _hidden[i]);
 		}
 	}
 }
