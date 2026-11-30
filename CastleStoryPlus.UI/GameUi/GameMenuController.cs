@@ -347,7 +347,7 @@ internal sealed class GameMenuController : GameMenuModel
 		harvest.Add(TaskButton("newHarvestTask", "##gamemenu_taskbar_harvest", IconKeys._Harvest, "project_CreateHarvestTask", "Tool_HarvestEverything", () => Placing(NatureType.everything)));
 		UiSection mining = panel.Section("newMiningTask", () => GameUiState.Text("##gamemenu_taskbar_miningtasks"));
 		mining.Add(TaskButton("newTunnelTask", "##gamemenu_taskbar_tunnel", IconKeys._Tool_Pickaxe, "project_CreateTunnelTask", "Tool_Tunnel", () => Placing(Brix.External.Factories.Groupes.Tunnel)));
-		mining.Add(TaskButton("newLandscapeTask", "##gamemenu_taskbar_landscape", IconKeys._Break_Voxel, "project_CreateLandscapeTask", "Tool_Landscape", () => Placing(Brix.External.Factories.Groupes.Landscape)));
+		mining.Add(TaskButton("newLandscapeTask", "##gamemenu_taskbar_landscape", IconKeys._Break_Voxel, "project_CreateLandscapeTask", "Tool_Landscape", PlacingLandscape));
 		mining.Add(TaskButton("newQuarryTask", "##gamemenu_taskbar_quarry", IconKeys._Tool_Shovel, "project_CreateQuarryTask", "Tool_Quarry", () => Placing(Brix.External.Factories.Groupes.Mine)));
 		UiSection construction = panel.Section("newConstructionTask", () => GameUiState.Text("##gamemenu_taskbar_constructiontasks"));
 		construction.Add(TaskButton("newTaskBuild", "##gamemenu_taskbar_build", IconKeys._Build_Brick, "project_CreateBuildTask", "Tool_Construction", null));
@@ -386,6 +386,18 @@ internal sealed class GameMenuController : GameMenuModel
 	private static bool Placing(NatureType type)
 	{
 		return InputModeController.HarvestBeingPlaced() == type;
+	}
+
+	// The Landscape button is not lit while a tree farm is placed with the landscape tool (the "Tree farm" button is).
+	private static bool PlacingLandscape()
+	{
+		bool landscape = Placing(Brix.External.Factories.Groupes.Landscape);
+#if !ESSENTIALS
+		bool farm = landscape && CastleStoryPlus.Plugin.IsEnabled(CastleStoryPlus.Core.Features.Saplings) && CastleStoryPlus.Nature.TreeFarm.IsPlacingFarm;
+		return CastleStoryPlus.Nature.TreeFarmPlacementRules.LandscapeHighlight(landscape, farm);
+#else
+		return landscape;
+#endif
 	}
 
 	// ---- Catalogues ----

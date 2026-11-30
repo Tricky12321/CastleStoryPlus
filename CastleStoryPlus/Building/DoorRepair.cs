@@ -41,6 +41,12 @@ internal static class DoorRepair
 		On = true;
 	}
 
+	// Switched on again in the session (FeatureToggle): Enable() does not run again.
+	private static void Resume()
+	{
+		On = true;
+	}
+
 	private static void Disable()
 	{
 		On = false;

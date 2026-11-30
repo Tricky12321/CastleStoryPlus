@@ -75,7 +75,7 @@ internal static class GamePopupBuilder
 		build.Add(Action("blueprintClear", "##gamemenu_taskbar_blueprints_clear", IconKeys.ClearSelection, selecting, () => Brix.Game.Compounders.BlueprintCompounder.Cancel()));
 
 		UiSection landscape = popup.Section("landscape", null);
-		landscape.Visible = () => GameUiState.IsSelectedOfType(GameUiState.Landscape) && GameUiState.Station == null;
+		landscape.Visible = () => ShowsLevelActions() && GameUiState.Station == null;
 		landscape.Add(Action("landscapeRaiseAll", "##gamemenu_taskbar_raiseall", IconKeys.UI_RaiseBrush, null, () => Ui<LandscapeProjectUI>()?.SetMaxThreshold()));
 		landscape.Add(Action("landscapeDigAll", "##gamemenu_taskbar_digall", IconKeys.UI_TerrainHug, null, () => Ui<LandscapeProjectUI>()?.SetMinThreshold()));
 
@@ -226,6 +226,19 @@ internal static class GamePopupBuilder
 			return "Task_Cleanup_Goals";
 		}
 		return "Task_All_Goals";
+	}
+
+	// The landscape task's "raise all" and "dig all": not for a tree farm, which never digs or fills (as in the Lua
+	// menus, #228).
+	private static bool ShowsLevelActions()
+	{
+		bool landscape = GameUiState.IsSelectedOfType(GameUiState.Landscape);
+#if !ESSENTIALS
+		bool farm = landscape && Plugin.IsEnabled(Features.Saplings) && CastleStoryPlus.Nature.TreeFarm.IsFarm(GameUiState.Selected);
+		return CastleStoryPlus.Nature.TreeFarmPlacementRules.ShowsLevelActions(landscape, farm);
+#else
+		return landscape;
+#endif
 	}
 
 	private static T Ui<T>() where T : Component
