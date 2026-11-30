@@ -234,7 +234,7 @@ internal static class GamePopupBuilder
 	{
 		bool landscape = GameUiState.IsSelectedOfType(GameUiState.Landscape);
 #if !ESSENTIALS
-		bool farm = landscape && CastleStoryPlus.Nature.TreeFarm.IsFarm(GameUiState.Selected);
+		bool farm = landscape && Plugin.IsEnabled(Features.Saplings) && CastleStoryPlus.Nature.TreeFarm.IsFarm(GameUiState.Selected);
 		return CastleStoryPlus.Nature.TreeFarmPlacementRules.ShowsLevelActions(landscape, farm);
 #else
 		return landscape;

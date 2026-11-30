@@ -16,12 +16,42 @@ public class TreeFarmPlacementRulesTests
 	}
 
 	[Test]
+	public void FarmFlagWaitsForTheToolToComeOut()
+	{
+		// The game switches the tool a frame or more after the button: the flag must survive until then.
+		bool flag = true;
+		bool seen = false;
+		TreeFarmPlacementRules.Track(false, ref flag, ref seen);
+		TreeFarmPlacementRules.Track(false, ref flag, ref seen);
+		Assert.That(flag, Is.True);
+		Assert.That(seen, Is.False);
+		TreeFarmPlacementRules.Track(true, ref flag, ref seen);
+		Assert.That(flag, Is.True);
+		Assert.That(seen, Is.True);
+		TreeFarmPlacementRules.Track(true, ref flag, ref seen);
+		Assert.That(flag, Is.True);
+	}
+
+	[Test]
 	public void StaleFarmFlagIsDropped()
 	{
-		// #228: the flag of a farm placed earlier must not survive the tool being put away.
-		Assert.That(TreeFarmPlacementRules.KeepFarmFlag(true, false), Is.False);
-		Assert.That(TreeFarmPlacementRules.KeepFarmFlag(true, true), Is.True);
-		Assert.That(TreeFarmPlacementRules.KeepFarmFlag(false, true), Is.False);
+		// #228: the flag of a farm placement must not survive the tool being put away.
+		bool flag = true;
+		bool seen = false;
+		TreeFarmPlacementRules.Track(true, ref flag, ref seen);
+		TreeFarmPlacementRules.Track(false, ref flag, ref seen);
+		Assert.That(flag, Is.False);
+		Assert.That(seen, Is.False);
+	}
+
+	[Test]
+	public void NoFlagNoneSeen()
+	{
+		bool flag = false;
+		bool seen = true;
+		TreeFarmPlacementRules.Track(true, ref flag, ref seen);
+		Assert.That(flag, Is.False);
+		Assert.That(seen, Is.False);
 	}
 
 	[Test]
