@@ -56,6 +56,8 @@ internal static class DirectTask
 			goal.ConnectProject(project);
 		}
 		TaskReservation.Reserve(goal, labor);
+		// The player gave it something to do: a wait for the player's next order (HoldAfterOrder) is over.
+		HoldAfterOrder.Release(labor);
 		goal.Instruction.Send(labor, goal.gameObject, Labor.DecisionSource.Project);
 		Plugin.Log.LogInfo("Direct task: " + labor.gameObject.name + " -> " + goal.GetType().Name + " at " + goal.voxel.position);
 		return true;
