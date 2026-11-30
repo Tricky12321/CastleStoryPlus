@@ -204,6 +204,12 @@ internal class PlusLogo : MonoBehaviour
 		// title, nudged left so logo plus badge are centred together.
 		float overhang = rect.Find(BadgeName) is RectTransform badgeRect ? badgeRect.sizeDelta.x - BadgeTuck * rect.sizeDelta.x : 0f;
 		rect.anchoredPosition = new Vector2(-overhang * 0.5f, 170f);
+		// The game's message box (a tip, a warning, an error) shows in the same place: the logo gives way to it.
+		LoadingLogoYield logoYield = rect.gameObject.AddComponent<LoadingLogoYield>();
+		logoYield.Group = rect.gameObject.AddComponent<CanvasGroup>();
+		logoYield.Group.blocksRaycasts = false;
+		logoYield.Group.interactable = false;
+		logoYield.Message = screen.Message != null ? screen.Message.Content : null;
 	}
 
 	private static RectTransform NewImage(string name, Transform parent, Sprite sprite)
@@ -277,6 +283,55 @@ internal static class PlusLogoLoadingScreenPatch
 	private static void Postfix(LoadingScreen __instance)
 	{
 		PlusLogo.AddToLoadingScreen(__instance);
+	}
+}
+
+// The loading screen's logo fades out while the game's message box (a loading tip, a warning, an error) is shown over
+// the same place, so the message can be read, and fades back in when it is hidden.
+internal class LoadingLogoYield : MonoBehaviour
+{
+	private const float FadeSpeed = 6f;
+
+	private static readonly Vector3[] Corners = new Vector3[4];
+
+	public CanvasGroup Group;
+
+	public GameObject Message;
+
+	private void LateUpdate()
+	{
+		if (Group == null)
+		{
+			return;
+		}
+		float target = Covers() ? 0f : 1f;
+		Group.alpha = Mathf.MoveTowards(Group.alpha, target, FadeSpeed * Time.unscaledDeltaTime);
+	}
+
+	// Whether the message box is shown and overlaps the logo (with its badge and version) on the screen.
+	private bool Covers()
+	{
+		if (Message == null || !Message.activeInHierarchy || !(Message.transform is RectTransform message))
+		{
+			return false;
+		}
+		Rect box = ScreenRect(message);
+		foreach (RectTransform part in GetComponentsInChildren<RectTransform>())
+		{
+			if (ScreenRect(part).Overlaps(box))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static Rect ScreenRect(RectTransform rect)
+	{
+		rect.GetWorldCorners(Corners);
+		float minX = Mathf.Min(Corners[0].x, Corners[2].x);
+		float minY = Mathf.Min(Corners[0].y, Corners[2].y);
+		return new Rect(minX, minY, Mathf.Abs(Corners[2].x - Corners[0].x), Mathf.Abs(Corners[2].y - Corners[0].y));
 	}
 }
 
