@@ -8,7 +8,9 @@ using Brix.Game.Components;
 using Brix.Game.Network;
 using Brix.Input;
 using Brix.Legacy;
+using Brix.Lifecycle.Pooling;
 using Brix.Lua;
+using Brix.UI.GameSelector;
 using CastleStoryPlus.Core;
 using CastleStoryPlus.Giant;
 using HarmonyLib;
@@ -30,6 +32,12 @@ namespace CastleStoryPlus.WorkerAI;
 // flags, so a save stays loadable without the mod (where they are plain zones). Made by the host for every player's
 // faction. The settings are the host's: another player's zone starts at the host's range, and dragging its edge
 // changes only that faction's range.
+// Each task follows its own switch (#222): the cleanup task is there only while AutoCleanup is on, the repair task only
+// while AutoRepair is on. With the switch off (switched in the settings while playing, or a save loaded with it off)
+// the host takes the task away as the task's delete button does; the game's despawn takes it off the clients too.
+// Switching BaseJobs itself off leaves the two tasks where they are, but as ordinary zones: they can be deleted, show
+// the game's names and no longer hold the idle workers' chores back. Their flag stays, so switching BaseJobs on again
+// takes them up instead of making two more (and the mod's reload, which calls Disable too, changes nothing in the world).
 [Feature(Features.BaseJobs, Features.BaseJobsInfo)]
 internal static class BaseJobs
 {
@@ -38,10 +46,8 @@ internal static class BaseJobs
 
 	private const float CheckSeconds = 2f;
 
-	// Without the AutoCleanup / AutoRepair setting (feature off): the zone's radius.
+	// The zone's radius while the AutoCleanup / AutoRepair range setting is not bound yet (its feature's Enable not run).
 	private const int DefaultRadius = 15;
-
-	private static bool _enabled;
 
 	private static float _nextCheck;
 
@@ -59,9 +65,11 @@ internal static class BaseJobs
 
 	internal const string RepairName = "Auto repair";
 
+	// The feature's switch now (FeatureToggle keeps it as the settings change; Enable runs only once a session).
+	private static bool Active => Plugin.IsEnabled(Features.BaseJobs);
+
 	private static void Enable()
 	{
-		_enabled = true;
 		GameUi.GameMenuTexts.NameOverrides.Add(NameOf);
 		// The fixed tasks are named for what they are in the task list and over the selected task; other cleanup and
 		// repair tasks keep the game's names. The flag is synced, so clients show the names too.
@@ -82,10 +90,17 @@ internal static class BaseJobs
 		});
 	}
 
+	// Switched off (FeatureToggle, or the mod's reload): only what this class keeps; the tasks stay (see the top).
+	private static void Disable()
+	{
+		_nextCheck = 0f;
+		GivenRadius.Clear();
+	}
+
 	// The fixed task's name, or null for any other task.
 	internal static string NameOf(Project project)
 	{
-		if (!IsFixed(project))
+		if (!Active || !IsFixed(project))
 		{
 			return Nature.TreeFarm.NameOf(project);
 		}
@@ -100,13 +115,13 @@ internal static class BaseJobs
 	// Whether the faction's fixed task takes over the idle workers' chore.
 	internal static bool Replaces(Faction faction, bool cleanup)
 	{
-		return _enabled && faction != null && Find(faction, cleanup) != null;
+		return Active && faction != null && Find(faction, cleanup) != null;
 	}
 
 	// Whether the faction's fixed cleanup task's zone takes in this place (the idle workers leave it to the task).
 	internal static bool CoversCleanup(Faction faction, Vector3 position)
 	{
-		if (!_enabled || faction == null)
+		if (!Active || faction == null)
 		{
 			return false;
 		}
@@ -155,21 +170,32 @@ internal static class BaseJobs
 				continue;
 			}
 			FireflyNest home = GiantBricktron.HomeNest(faction);
-			if (home == null)
-			{
-				continue;
-			}
-			XYZ center = XYZ.FromVector3(home.transform.position);
 			bool mine = faction == own;
-			Ensure(user, faction, center, cleanup: true, AutoCleanup.Radius, mine ? null : CleanupRadius);
-			Ensure(user, faction, center, cleanup: false, AutoRepair.Radius, mine ? null : RepairRadius);
+			// Each task follows its own switch as it is now (also switched while playing).
+			Sync(user, faction, home, cleanup: true, Plugin.IsEnabled(Features.AutoCleanup), AutoCleanup.Radius, mine ? null : CleanupRadius);
+			Sync(user, faction, home, cleanup: false, Plugin.IsEnabled(Features.AutoRepair), AutoRepair.Radius, mine ? null : RepairRadius);
 		}
 	}
 
-	// others: the ranges of other players' factions (null for the host's own, whose range is the setting).
-	private static void Ensure(User user, Faction faction, XYZ center, bool cleanup, ConfigEntry<int> setting, Dictionary<Faction, int> others)
+	private static void Sync(User user, Faction faction, FireflyNest home, bool cleanup, bool switchOn, ConfigEntry<int> setting, Dictionary<Faction, int> others)
 	{
 		Project project = Find(faction, cleanup);
+		switch (BaseJobRules.Decide(switchOn, project != null, home != null))
+		{
+			case BaseJobRules.Step.Remove:
+				Remove(project, cleanup);
+				break;
+			case BaseJobRules.Step.Create:
+			case BaseJobRules.Step.Keep:
+				Ensure(user, faction, project, XYZ.FromVector3(home.transform.position), cleanup, setting, others);
+				break;
+		}
+	}
+
+	// project: the faction's fixed task, or null to make it. others: the ranges of other players' factions (null for
+	// the host's own, whose range is the setting).
+	private static void Ensure(User user, Faction faction, Project project, XYZ center, bool cleanup, ConfigEntry<int> setting, Dictionary<Faction, int> others)
+	{
 		if (project == null)
 		{
 			project = Create(user, faction, center, cleanup);
@@ -223,6 +249,24 @@ internal static class BaseJobs
 			beacon.position = center;
 			driver.NetworkNetworkPosition = center.ToVector3();
 		}
+	}
+
+	// Host: takes the fixed task away as the task's delete button does on the host (UNetGroupe.CmdDelete: despawned, so
+	// the clients drop it too, and given back to the game's pool). The flag is cleared first, so the task is a plain
+	// zone if anything still holds it (and the pooled object comes back without it).
+	private static void Remove(Project project, bool cleanup)
+	{
+		GivenRadius.Remove(project);
+		if (project.State != null)
+		{
+			ProjectFlags.Set(project.State, ProjectFlags.Get(project.State) & ~FixedFlag);
+		}
+		GameObject go = project.gameObject;
+		// As Project.RequestDelete: off the host's selection first (the clients' selection drops the despawned task).
+		UIGameSelector.Unselect(go);
+		NetworkServer.UnSpawn(go);
+		ObjectPoolSingleton.Release(go);
+		Plugin.Log.LogInfo("BaseJobs: took the base " + (cleanup ? "cleanup" : "repair") + " task away (" + (cleanup ? Features.AutoCleanup : Features.AutoRepair) + " is off)");
 	}
 
 	// As the task bar's "new cleanup / repair task" and placing its marker on the crystal do.
