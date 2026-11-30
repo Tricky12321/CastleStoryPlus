@@ -9,9 +9,12 @@ namespace CastleStoryPlus.Core;
 
 // A feature switched on or off ([Features], in the settings) takes effect at once, not after a restart: its Harmony
 // patches are applied or taken off while the game runs, and its MonoBehaviours on the mod's object are switched on or
-// off. Its Enable() (settings, hooks, components) runs the first time it is switched on in a session only. What a
-// feature changes in the game's Lua menus (LuaInjection) is put in when a menu loads, so those parts follow the next
-// time the menu loads (another game, or the main menu).
+// off. Its Enable() (settings, hooks, components) runs the first time it is switched on in a session only. Its static
+// Disable(), if it has one, runs each time it is switched off, after its patches are off: the same hook the mod's
+// reload (ModReload) calls, so it lets go of what the feature holds (caches, its own state) and leaves the feature able
+// to be switched on again without Enable() running again. What a feature changes in the game's Lua menus
+// (LuaInjection) is put in when a menu loads, so those parts follow the next time the menu loads (another game, or the
+// main menu).
 internal static class FeatureToggle
 {
 	private static Harmony _harmony;
@@ -80,23 +83,33 @@ internal static class FeatureToggle
 		}
 		if (on && Started.Add(feature))
 		{
-			foreach (Type type in types)
-			{
-				try
-				{
-					type.GetMethod("Enable", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null)?.Invoke(null, null);
-				}
-				catch (Exception ex)
-				{
-					Plugin.Log.LogError("FeatureToggle: " + feature + " (" + type.Name + ") Enable: " + ex.Message);
-				}
-			}
+			CallEach(feature, types, "Enable");
 		}
 		else
 		{
 			SwitchComponents(types, on);
 		}
+		if (!on)
+		{
+			CallEach(feature, types, "Disable");
+		}
 		Plugin.Log.LogInfo("FeatureToggle: " + feature + " switched " + (on ? "on" : "off") + " (" + patches + " patch classes)");
+	}
+
+	// Calls the static method of that name without parameters on each class of the feature that has one.
+	private static void CallEach(string feature, List<Type> types, string method)
+	{
+		foreach (Type type in types)
+		{
+			try
+			{
+				type.GetMethod(method, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic, null, Type.EmptyTypes, null)?.Invoke(null, null);
+			}
+			catch (Exception ex)
+			{
+				Plugin.Log.LogError("FeatureToggle: " + feature + " (" + type.Name + ") " + method + ": " + ex.Message);
+			}
+		}
 	}
 
 	// Takes off every patch this class (or a class nested in it) made, and only those.
