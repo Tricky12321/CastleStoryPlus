@@ -318,6 +318,12 @@ internal sealed class NavMeshExperiment : MonoBehaviour
 		Stop();
 	}
 
+	// Switched on again in the session (FeatureToggle): Enable() does not run again; the mesh is built anew by Update.
+	private static void Resume()
+	{
+		Active = Enabled != null && Enabled.Value;
+	}
+
 	internal static long Key(int cx, int cz)
 	{
 		return ((long)cx << 32) ^ (uint)cz;

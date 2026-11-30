@@ -34,7 +34,7 @@
     <Compile Remove="Saving/AutoSave.cs" />
     <Compile Remove="Diagnostics/SpawnView.cs" />
     <Compile Remove="UI/CameraZoomOut.cs;UI/TextureRecolour.cs;UI/EnergyHint.cs;UI/ItemHint.cs;UI/MinimapTerrain.cs;UI/MinimapZoom.cs;UI/ResourceList.cs;UI/ResourceSeen.cs;UI/StockpileTooltip.cs;UI/TaskCrewSizeLobby.cs;UI/WardRangeFade.cs;UI/WaveDirection.cs;UI/WaveWarning.cs;UI/WorldSearch.cs" />
-    <Compile Remove="WorkerAI/AutoCleanup.cs;WorkerAI/AutoRepair.cs;WorkerAI/BaseJobs.cs;WorkerAI/BaseRanges.cs;WorkerAI/DirectTask.cs;WorkerAI/LargerTasks.cs;WorkerAI/PauseTasks.cs;WorkerAI/PriorityLevels.cs;WorkerAI/QuarrySpeed.cs;WorkerAI/ResourcePriority.cs;WorkerAI/TaskCrewSize.cs;WorkerAI/UnreachableThought.cs;WorkerAI/WorkLimit.cs;WorkerAI/StockpileConsolidation.cs;WorkerAI/StockpileConsolidationPatch.cs;WorkerAI/Logic/ConsolidationPile.cs;WorkerAI/Logic/ConsolidationRules.cs;WorkerAI/Logic/ConsolidationSettings.cs" />
+    <Compile Remove="WorkerAI/AutoCleanup.cs;WorkerAI/AutoRepair.cs;WorkerAI/BaseJobs.cs;WorkerAI/BaseRanges.cs;WorkerAI/DirectTask.cs;WorkerAI/LargerTasks.cs;WorkerAI/PauseTasks.cs;WorkerAI/PriorityLevels.cs;WorkerAI/QuarrySpeed.cs;WorkerAI/ResourcePriority.cs;WorkerAI/TaskCrewSize.cs;WorkerAI/UnreachableThought.cs;WorkerAI/WorkLimit.cs;WorkerAI/StockpileConsolidation.cs;WorkerAI/StockpileConsolidationPatch.cs;WorkerAI/Logic/BaseJobRules.cs;WorkerAI/Logic/ConsolidationPile.cs;WorkerAI/Logic/ConsolidationRules.cs;WorkerAI/Logic/ConsolidationSettings.cs" />
     <Compile Remove="Workers/DropGearOnDeath.cs" />
   </ItemGroup>
 
@@ -51,7 +51,7 @@
 
   <!-- The developer tools: the in-game tests, endpoints and test worlds of Out features. -->
   <ItemGroup Condition="'$(Edition)' == 'Essentials' And '$(MSBuildProjectName)' == 'CastleStoryPlus.DevTools'">
-    <Compile Remove="Tests/AchievementTests.cs;Tests/CoalStockpileTests.cs;Tests/ConsolidationTests.cs;Tests/DemolishTests.cs;Tests/DirectTaskTests.cs;Tests/GuardianSoundTests.cs;Tests/KitBundleTests.cs;Tests/NoGoZoneTests.cs;Tests/ResourcePriorityTests.cs;Tests/RoadTests.cs;Tests/RoofItemTests.cs;Tests/SavedContentTests.cs;Tests/SprintTests.cs;Tests/TreasureTests.cs;Tests/WeatherTests.cs" />
+    <Compile Remove="Tests/AchievementTests.cs;Tests/BaseJobsTests.cs;Tests/CoalStockpileTests.cs;Tests/ConsolidationTests.cs;Tests/DemolishTests.cs;Tests/DirectTaskTests.cs;Tests/GuardianSoundTests.cs;Tests/KitBundleTests.cs;Tests/NoGoZoneTests.cs;Tests/ResourcePriorityTests.cs;Tests/RoadTests.cs;Tests/RoofItemTests.cs;Tests/SavedContentTests.cs;Tests/SprintTests.cs;Tests/TreasureTests.cs;Tests/TreeFarmPlacementTests.cs;Tests/WeatherTests.cs" />
     <Compile Remove="Endpoints/AchievementEndpoints.cs;Endpoints/NoGoEndpoints.cs;Endpoints/RandomWorldEndpoints.cs;Endpoints/SpawnEndpoints.cs;Endpoints/TreasureEndpoints.cs;Endpoints/WeatherEndpoints.cs;Worlds/PhotoStudio.cs" />
   </ItemGroup>
 
