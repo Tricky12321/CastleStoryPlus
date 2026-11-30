@@ -13,7 +13,7 @@
   </ItemGroup>
   <!-- The bootstrap sits next to BepInEx.Preloader.dll; run_bepinex.sh points doorstop at it. The Unity 6 port's player
        runs a current Mono and starts BepInEx's own preloader, so it gets no bootstrap. -->
-  <Target Name="InstallBootstrap" AfterTargets="Build" Condition="Exists('$(BepInExCoreDir)') And '$(UnityTarget)' != 'player'">
+  <Target Name="InstallBootstrap" AfterTargets="Build" Condition="Exists('$(BepInExCoreDir)') And '$(UnityTarget)' != 'player' And '$(SkipInstall)' != 'true'">
     <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(BepInExCoreDir)" />
   </Target>
 </Project>
