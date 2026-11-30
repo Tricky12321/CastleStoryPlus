@@ -10,38 +10,45 @@ public class HoldRulesTests
 	[Test]
 	public void AMoveOrderHolds()
 	{
-		Assert.That(HoldRules.Decide(true, true, true, false, false, false, true, false), Is.EqualTo(HoldRules.Kind.Move));
-		Assert.That(HoldRules.Decide(true, true, true, false, false, false, true, true), Is.EqualTo(HoldRules.Kind.Move), "Carrying something too");
+		Assert.That(HoldRules.Decide(true, true, true, false, false, false, true, false, false), Is.EqualTo(HoldRules.Kind.Move));
+		Assert.That(HoldRules.Decide(true, true, true, false, false, false, true, true, false), Is.EqualTo(HoldRules.Kind.Move), "Carrying something too");
 	}
 
 	[Test]
 	public void ADigOrderHoldsAsADig()
 	{
-		Assert.That(HoldRules.Decide(true, true, true, false, false, true, false, false), Is.EqualTo(HoldRules.Kind.Dig));
-		Assert.That(HoldRules.Decide(true, true, true, false, false, true, false, true), Is.EqualTo(HoldRules.Kind.Dig));
+		Assert.That(HoldRules.Decide(true, true, true, false, false, true, false, false, false), Is.EqualTo(HoldRules.Kind.Dig));
+		Assert.That(HoldRules.Decide(true, true, true, false, false, true, false, true, false), Is.EqualTo(HoldRules.Kind.Dig));
 	}
 
 	[Test]
 	public void AnotherOrderHoldsOnlyWhileCarrying()
 	{
-		Assert.That(HoldRules.Decide(true, true, true, false, false, false, false, true), Is.EqualTo(HoldRules.Kind.Carry));
-		Assert.That(HoldRules.Decide(true, true, true, false, false, false, false, false), Is.EqualTo(HoldRules.Kind.None));
+		Assert.That(HoldRules.Decide(true, true, true, false, false, false, false, true, false), Is.EqualTo(HoldRules.Kind.Carry));
+		Assert.That(HoldRules.Decide(true, true, true, false, false, false, false, false, false), Is.EqualTo(HoldRules.Kind.None));
 	}
 
 	[Test]
 	public void NoHoldOutsideAPlayersOrderOnTheHost()
 	{
-		Assert.That(HoldRules.Decide(false, true, true, false, false, false, true, false), Is.EqualTo(HoldRules.Kind.None), "A client decides nothing");
-		Assert.That(HoldRules.Decide(true, false, true, false, false, false, true, false), Is.EqualTo(HoldRules.Kind.None), "An enemy");
-		Assert.That(HoldRules.Decide(true, true, false, false, false, false, true, true), Is.EqualTo(HoldRules.Kind.None), "A task's own move");
+		Assert.That(HoldRules.Decide(false, true, true, false, false, false, true, false, false), Is.EqualTo(HoldRules.Kind.None), "A client decides nothing");
+		Assert.That(HoldRules.Decide(true, false, true, false, false, false, true, false, false), Is.EqualTo(HoldRules.Kind.None), "An enemy");
+		Assert.That(HoldRules.Decide(true, true, false, false, false, false, true, true, false), Is.EqualTo(HoldRules.Kind.None), "A task's own move");
 	}
 
 	[Test]
 	public void NoHoldWithANextOrderOrWhenBrokenOff()
 	{
-		Assert.That(HoldRules.Decide(true, true, true, true, false, false, true, false), Is.EqualTo(HoldRules.Kind.None), "A queued order takes over");
-		Assert.That(HoldRules.Decide(true, true, true, false, true, false, true, false), Is.EqualTo(HoldRules.Kind.None), "Put on a task while it walked");
-		Assert.That(HoldRules.Decide(true, true, true, false, true, true, false, true), Is.EqualTo(HoldRules.Kind.None), "A dig broken off by a reset");
+		Assert.That(HoldRules.Decide(true, true, true, true, false, false, true, false, false), Is.EqualTo(HoldRules.Kind.None), "A queued order takes over");
+		Assert.That(HoldRules.Decide(true, true, true, false, true, false, true, false, false), Is.EqualTo(HoldRules.Kind.None), "Put on a task while it walked");
+		Assert.That(HoldRules.Decide(true, true, true, false, true, true, false, true, false), Is.EqualTo(HoldRules.Kind.None), "A dig broken off by a reset");
+	}
+
+	[Test]
+	public void AMoveEndedOnATaskDoesNotHold()
+	{
+		Assert.That(HoldRules.Decide(true, true, true, false, false, false, true, false, true), Is.EqualTo(HoldRules.Kind.None), "Put on a task while it walked");
+		Assert.That(HoldRules.Decide(true, true, true, false, false, false, true, true, true), Is.EqualTo(HoldRules.Kind.None), "Carrying something too");
 	}
 
 	[Test]

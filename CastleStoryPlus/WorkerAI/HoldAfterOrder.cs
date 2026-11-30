@@ -24,8 +24,9 @@ namespace CastleStoryPlus.WorkerAI;
 // A bricktron the player moved somewhere (a move order to a spot or onto a building) stays there [WorkerAI]
 // MoveHoldSeconds (60; 0: until the player's next order) instead of taking a job a moment after it arrived (#211).
 // The wait ends early when the player gives the bricktron something else: puts it on a task (also one it is already
-// on), on a concrete task (DirectTask), makes it a free agent, or resets all bricktrons; a new order holds it again
-// when that order ends. An order broken off by a task or a reset does not hold. The idle group is no release: a
+// on), on a concrete task (DirectTask), sets its stance (free agent, instinct only, hold position), or resets all
+// bricktrons; a new order holds it again when that order ends. An order broken off by a task or a reset does not hold,
+// nor a move that ends with the bricktron already put on a task. A bricktron taken from the pool again does not wait. The idle group is no release: a
 // bricktron moved there keeps waiting. The instinct (fighting) is not held back. Host only (the tasks run on the
 // host; a client's orders arrive there as commands), the players' bricktrons.
 [Feature(Features.WorkerAI, Features.WorkerAIInfo)]
@@ -62,7 +63,9 @@ internal static class HoldAfterOrder
 		bool userOrder = task != null && task.InitialPackage != null && task.InitialPackage.DecisionSource == Labor.DecisionSource.User;
 		bool cancelled = task != null && task.result == TaskResult.ProjectCancelledTask;
 		bool carrying = labor.recepteur != null && !labor.recepteur.IsEmpty();
-		HoldRules.Kind kind = HoldRules.Decide(NetworkServer.active, players, userOrder, labor.PendingTask != null, cancelled, userOrder && IsDigOrder(task), userOrder && IsMoveOrder(task), carrying);
+		// Put on a task while it walked (without AssignNow, or a move that could not be broken off): it goes to work.
+		bool onTask = labor.Project != null && !(labor.Project is IdleProject) && labor.Autonomy == AutonomyStatus.LockedToOperable;
+		HoldRules.Kind kind = HoldRules.Decide(NetworkServer.active, players, userOrder, labor.PendingTask != null, cancelled, userOrder && IsDigOrder(task), userOrder && IsMoveOrder(task), carrying, onTask);
 		if (kind == HoldRules.Kind.None)
 		{
 			Until.Remove(labor);
@@ -190,16 +193,51 @@ internal static class HoldAfterOrderCrewPatch
 	}
 }
 
-// Server: the player made the bricktron a free agent; it looks for work at once.
+// Server: the player set the bricktron's stance (free agent, instinct only, hold position); the stance decides now.
 [Feature(Features.WorkerAI, Features.WorkerAIInfo)]
 [HarmonyPatch(typeof(UNetProjectCmd), nameof(UNetProjectCmd.CmdSetAutonomy))]
 internal static class HoldAfterOrderAutonomyPatch
 {
-	private static void Postfix(UNetProjectCmd __instance, GameObject laborGO, int autonomyId)
+	private static void Postfix(UNetProjectCmd __instance, GameObject laborGO)
 	{
-		if (autonomyId == (int)AutonomyStatus.Ids.freeAgent && !laborGO.IsNullOrReleased() && Affiliation.IsOwnedBy(laborGO, __instance.gameObject))
+		if (!laborGO.IsNullOrReleased() && Affiliation.IsOwnedBy(laborGO, __instance.gameObject))
 		{
 			HoldAfterOrder.Release(laborGO.GetComponent<Labor>());
 		}
+	}
+}
+
+// Host: the player made the selected bricktrons free agents (alt-click on the idle group, the task list's "unassign").
+// The game sets the stance where the click is, with no command, so this only reaches the host's own bricktrons, as the
+// game's stance change itself does.
+[Feature(Features.WorkerAI, Features.WorkerAIInfo)]
+[HarmonyPatch(typeof(UIGameActor), nameof(UIGameActor.MakeSelectionFreeAgents))]
+internal static class HoldAfterOrderFreeAgentsPatch
+{
+	private static void Prefix()
+	{
+		if (!NetworkServer.active || UIGameObserver.bricktrons == null)
+		{
+			return;
+		}
+		foreach (Labor labor in UIGameObserver.bricktrons.CheckSelection())
+		{
+			if (!labor.IsNullOrReleased() && labor.faction != null && !labor.faction.isAI)
+			{
+				HoldAfterOrder.Release(labor);
+			}
+		}
+	}
+}
+
+// A pooled bricktron that is used again (one killed while it waited never looked for work, which ends a wait) does
+// not wait.
+[Feature(Features.WorkerAI, Features.WorkerAIInfo)]
+[HarmonyPatch(typeof(Labor), nameof(Labor.OnRequested))]
+internal static class HoldAfterOrderPoolPatch
+{
+	private static void Prefix(Labor __instance)
+	{
+		HoldAfterOrder.Release(__instance);
 	}
 }

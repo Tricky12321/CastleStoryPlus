@@ -27,8 +27,9 @@ internal static class HoldRules
 	// a bricktron of a player (not of the enemies); userOrder: the ended task was the player's order; nextOrder: another
 	// order already waits (it takes over by itself); cancelled: the task was broken off by its task area or by a reset
 	// (the player put it on a task, the reset of all bricktrons), not by the order's end; dig / move: the order was a
-	// dig or a move order; carrying: something is in its hands.
-	public static Kind Decide(bool host, bool players, bool userOrder, bool nextOrder, bool cancelled, bool dig, bool move, bool carrying)
+	// dig or a move order; carrying: something is in its hands; onTask: the player put it on a task (not the idle group)
+	// while the order ran (it goes to that task's work, no wait).
+	public static Kind Decide(bool host, bool players, bool userOrder, bool nextOrder, bool cancelled, bool dig, bool move, bool carrying, bool onTask)
 	{
 		if (!host || !players || !userOrder || nextOrder || cancelled)
 		{
@@ -40,7 +41,7 @@ internal static class HoldRules
 		}
 		if (move)
 		{
-			return Kind.Move;
+			return onTask ? Kind.None : Kind.Move;
 		}
 		return carrying ? Kind.Carry : Kind.None;
 	}
