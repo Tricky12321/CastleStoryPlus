@@ -81,7 +81,7 @@ public class HarmonyPatchAuditTests
 
 	private const string SameAnswer = "both prefixes only answer false for the goal (UnreachableTasks also logs an error): the same answer twice, no other side effect";
 
-	private const string DisjointExecute = "the later prefix (OreMineToolPatch) only clears the ore-mine placing flag, which any other tool must clear as well";
+	private const string DisjointExecute = "the later prefixes (OreMineToolPatch, TreeFarmToolPatch) only clear the ore-mine and tree-farm placing flags, which any other tool must clear as well";
 
 	private const string ExclusiveClosestResource = "mutually exclusive: TaskFlow acts with a destination, a research with ForResearch and no destination, workshop priorities with neither; each returns true in the others' cases";
 
