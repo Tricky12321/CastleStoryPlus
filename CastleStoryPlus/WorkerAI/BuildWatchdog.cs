@@ -8,6 +8,7 @@ using Brix.Game.Components;
 using Brix.Game.Semantique;
 using Brix.Legacy;
 using Brix.Lifecycle.Pooling;
+using CastleStoryPlus.Combat;
 using CastleStoryPlus.Core;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -124,7 +125,8 @@ internal sealed class BuildWatchdog : MonoBehaviour
 			}
 			TaskReservation.Release(labor);
 			ResourceReservation.Release(labor);
-			if (labor.CurrentTask != null && labor.Operable == null)
+			// A player's order is the player's to cancel.
+			if (labor.CurrentTask != null && labor.Operable == null && !PlayerOrdersFirst.IsPlayerTask(labor.CurrentTask))
 			{
 				labor.AbortWorkSignal.Invoke(TaskResult.ProjectCancelledTask);
 			}
