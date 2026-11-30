@@ -45,8 +45,14 @@ internal static class TreeFarm
 
 	internal static ConfigEntry<int> Spacing;
 
-	// Client: the landscape tool was started from the "Tree farm" button.
+	// Client: the landscape tool was started from the "Tree farm" button. Cleared by any other tool (TreeFarmToolPatch),
+	// by a placed farm and, once the landscape tool has been out and is put away, by TreeFarmPickerPatch (#228).
 	internal static bool PlacingFarm;
+
+	// Client: the landscape tool asked for by the "Tree farm" button has been out since. The game switches the tool a
+	// frame or more after it is asked for (Picking.UpdateOverridePicker, held back while the picker is locked), so a
+	// farm flag whose tool is not out yet is not stale: it only is once the tool was out and is put away.
+	internal static bool FarmToolSeen;
 
 	// Host: a farm's spawn command is being run.
 	internal static bool SpawningFarm;
@@ -60,11 +66,12 @@ internal static class TreeFarm
 		GameSession.OnLeave(() =>
 		{
 			PlacingFarm = false;
+			FarmToolSeen = false;
 			HarvestBoxes.Clear();
 		});
 		LuaInjection.AddAction("NewTreeFarm", StartPlacing);
 		GameUi.GameMenuItems.Extend(AddToMenu);
-		LuaInjection.AddFunction("IsPlacingTreeFarm", (ScriptExecutionContext context, CallbackArguments args) => DynValue.NewBoolean(PlacingFarm && InputModeController.ProjectBeingPlaced() == Groupes.Landscape));
+		LuaInjection.AddFunction("IsPlacingTreeFarm", (ScriptExecutionContext context, CallbackArguments args) => DynValue.NewBoolean(IsPlacingFarm));
 		LuaInjection.AddFunction("IsTreeFarm", (ScriptExecutionContext context, CallbackArguments args) => DynValue.NewBoolean(IsFarm(ProjectArg(args, "IsTreeFarm"))));
 		GameUi.GameMenuTexts.IconOverrides.Add((Project project) => IsFarm(project) ? UI.BuildIcons.SpriteFor("sapling_area") : null);
 		GameUi.GameMenuTexts.NameOverrides.Add(NameOf);
@@ -107,10 +114,30 @@ internal static class TreeFarm
 			"\t\tlocal farmIcon = CastleStoryPlus.TreeFarmIcon(project)\n\t\tif farmIcon then return farmIcon end\n");
 	}
 
-	private static void StartPlacing()
+	// The flag is set after the tool is asked for: asking for it clears the flag (TreeFarmToolPatch).
+	internal static void StartPlacing()
 	{
 		Instructions.Execute("Tool_Landscape");
 		PlacingFarm = true;
+		FarmToolSeen = false;
+	}
+
+	// Whether a farm is being placed now: the flag, while the landscape tool is out.
+	internal static bool IsPlacingFarm
+	{
+		get { return TreeFarmPlacementRules.IsPlacingFarm(PlacingFarm, InputModeController.ProjectBeingPlaced() == Groupes.Landscape); }
+	}
+
+	// Once the game has switched its tool (every picking update): a farm flag whose landscape tool was out and is put
+	// away (right-click, Esc, a placed task) is cleared, so the next landscape task is not a farm (#228).
+	internal static void TrackPlacement()
+	{
+		if (!PlacingFarm)
+		{
+			FarmToolSeen = false;
+			return;
+		}
+		TreeFarmPlacementRules.Track(InputModeController.ProjectBeingPlaced() == Groupes.Landscape, ref PlacingFarm, ref FarmToolSeen);
 	}
 
 	// The C# in-game menu: the new task menu's button, after "Landscape".
@@ -122,7 +149,7 @@ internal static class TreeFarm
 			Label = () => Name,
 			Icon = () => UI.BuildIcons.SpriteFor("sapling_area") ?? Brix.UI.Icons.IconKeys._UI_Landscape.Get64(),
 			IconColor = () => GameUi.GameUiState.UnderTaskCap ? LuaUi.LuiStyle.White : LuaUi.LuiStyle.Gray,
-			Highlight = () => PlacingFarm && InputModeController.ProjectBeingPlaced() == Groupes.Landscape,
+			Highlight = () => IsPlacingFarm,
 			OnClick = (bool shift, bool ctrl) =>
 			{
 				if (!GameUi.GameUiState.Paused && GameUi.GameUiState.UnderTaskCap)
@@ -657,14 +684,28 @@ internal static class TreeFarmStartPatch
 	}
 }
 
-// The game's landscape button and hotkey start a landscape task, not a farm.
+// Any tool started (the landscape button of the game's Lua menu or of the C# menu, its hotkey, any other task's) places
+// what it always did: a landscape task, not a farm (#228). Every path goes through Instructions.Execute; the "Tree farm"
+// button sets the flag again after its Execute.
 [Feature(Features.Saplings, Features.SaplingsInfo)]
-[HarmonyPatch(typeof(UIGameObserver), "lua_NewLandscapeTask")]
-internal static class TreeFarmLandscapeButtonPatch
+[HarmonyPatch(typeof(Instructions), nameof(Instructions.Execute))]
+internal static class TreeFarmToolPatch
 {
 	private static void Prefix()
 	{
 		TreeFarm.PlacingFarm = false;
+		TreeFarm.FarmToolSeen = false;
+	}
+}
+
+// The farm flag follows the game's tool once it has switched it (#228).
+[Feature(Features.Saplings, Features.SaplingsInfo)]
+[HarmonyPatch(typeof(Picking), nameof(Picking.UpdateOverridePicker))]
+internal static class TreeFarmPickerPatch
+{
+	private static void Postfix()
+	{
+		TreeFarm.TrackPlacement();
 	}
 }
 
@@ -675,24 +716,28 @@ internal static class TreeFarmLandscapeHighlightPatch
 {
 	private static void Postfix(ref DynValue __result)
 	{
-		if (TreeFarm.PlacingFarm)
+		if (TreeFarm.IsPlacingFarm)
 		{
 			__result = DynValue.False;
 		}
 	}
 }
 
-// Client or host: placing from the "Tree farm" button asks the host for a farm.
+// Client or host: placing from the "Tree farm" button asks the host for a farm. One farm per click of the button: the
+// game's landscape tool places one task and is put away (BeaconPlacementPicker.OnLastActionTerrain), so the flag is
+// cleared with it (#228).
 [Feature(Features.Saplings, Features.SaplingsInfo)]
 [HarmonyPatch(typeof(LandscapeProjectPlacementPicker), "NetworkCreate")]
 internal static class TreeFarmPlacePatch
 {
 	private static bool Prefix(LandscapeProjectPlacementPicker __instance)
 	{
-		if (!TreeFarm.PlacingFarm || User.LocalUser == null)
+		if (!TreeFarm.IsPlacingFarm || User.LocalUser == null)
 		{
 			return true;
 		}
+		TreeFarm.PlacingFarm = false;
+		TreeFarm.FarmToolSeen = false;
 		User.LocalUser.GetComponent<UNetGroupe>().CallCmdSpawnLandscapeProject(__instance._voxelRayHit.HitVector, TreeFarm.FarmRotation, spawnSelected: true);
 		return false;
 	}
