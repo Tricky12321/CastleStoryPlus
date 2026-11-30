@@ -10,6 +10,7 @@ using Brix.Input;
 using Brix.Legacy;
 using Brix.Lifecycle.Pooling;
 using Brix.Lua;
+using Brix.UI.GameSelector;
 using CastleStoryPlus.Core;
 using CastleStoryPlus.Giant;
 using HarmonyLib;
@@ -261,6 +262,8 @@ internal static class BaseJobs
 			ProjectFlags.Set(project.State, ProjectFlags.Get(project.State) & ~FixedFlag);
 		}
 		GameObject go = project.gameObject;
+		// As Project.RequestDelete: off the host's selection first (the clients' selection drops the despawned task).
+		UIGameSelector.Unselect(go);
 		NetworkServer.UnSpawn(go);
 		ObjectPoolSingleton.Release(go);
 		Plugin.Log.LogInfo("BaseJobs: took the base " + (cleanup ? "cleanup" : "repair") + " task away (" + (cleanup ? Features.AutoCleanup : Features.AutoRepair) + " is off)");

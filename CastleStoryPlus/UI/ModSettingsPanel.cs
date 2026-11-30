@@ -446,7 +446,7 @@ end
 		AddKeyRow("Third game speed", "GameSpeed", "Speed3Key", string.Empty);
 		AddKeyRow("Show or hide the routes of the selected bricktrons", "RouteOverlay", "Key", string.Empty);
 
-		AddSection("FEATURES (APPLY AT ONCE)");
+		AddSection("FEATURES (APPLY AT ONCE; GAME MENUS AT THEIR NEXT LOAD)");
 		List<ConfigEntry<bool>> switches = new List<ConfigEntry<bool>>(Plugin.FeatureSwitches);
 		switches.Sort((ConfigEntry<bool> a, ConfigEntry<bool> b) => string.CompareOrdinal(a.Definition.Key, b.Definition.Key));
 		Transform row = null;

@@ -11,10 +11,11 @@ namespace CastleStoryPlus.Core;
 // patches are applied or taken off while the game runs, and its MonoBehaviours on the mod's object are switched on or
 // off. Its Enable() (settings, hooks, components) runs the first time it is switched on in a session only. Its static
 // Disable(), if it has one, runs each time it is switched off, after its patches are off: the same hook the mod's
-// reload (ModReload) calls, so it lets go of what the feature holds (caches, its own state) and leaves the feature able
-// to be switched on again without Enable() running again. What a feature changes in the game's Lua menus
-// (LuaInjection) is put in when a menu loads, so those parts follow the next time the menu loads (another game, or the
-// main menu).
+// reload (ModReload) calls, so it lets go of what the feature holds (caches, its own state). Switched on again later in
+// the session, Enable() does not run again but its static Resume(), if it has one, does: a feature whose Disable()
+// clears state that only Enable() sets (a flag of its own) sets it again there. What a feature changes in the game's
+// Lua menus (LuaInjection) is put in when a menu loads, so those parts follow the next time the menu loads (another
+// game, or the main menu).
 internal static class FeatureToggle
 {
 	private static Harmony _harmony;
@@ -88,10 +89,7 @@ internal static class FeatureToggle
 		else
 		{
 			SwitchComponents(types, on);
-		}
-		if (!on)
-		{
-			CallEach(feature, types, "Disable");
+			CallEach(feature, types, on ? "Resume" : "Disable");
 		}
 		Plugin.Log.LogInfo("FeatureToggle: " + feature + " switched " + (on ? "on" : "off") + " (" + patches + " patch classes)");
 	}
