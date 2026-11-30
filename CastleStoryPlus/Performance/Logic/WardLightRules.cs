@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace CastleStoryPlus.Performance;
@@ -56,15 +57,26 @@ internal static class WardLightRules
 				ranked.Add(i);
 			}
 		}
-		// Nearest first; equal distances by their order, so the same lights stay lit from one tick to the next.
-		ranked.Sort((a, b) =>
-		{
-			int byDistance = lights[a].Distance.CompareTo(lights[b].Distance);
-			return byDistance != 0 ? byDistance : a.CompareTo(b);
-		});
+		// Nearest first; equal distances by their order, so the same lights stay lit from one tick to the next. The
+		// comparison is one cached delegate reading _sorting, so a tick allocates nothing (WardEffects ticks on the main
+		// thread only).
+		_sorting = lights;
+		ranked.Sort(ByDistance);
+		_sorting = null;
 		for (int rank = 0; rank < ranked.Count; rank++)
 		{
 			hidden[ranked[rank]] = maxLights > 0 && rank >= maxLights;
 		}
+	}
+
+	// The lights being sorted by Choose.
+	private static IList<WardLight> _sorting;
+
+	private static readonly Comparison<int> ByDistance = CompareByDistance;
+
+	private static int CompareByDistance(int a, int b)
+	{
+		int byDistance = _sorting[a].Distance.CompareTo(_sorting[b].Distance);
+		return byDistance != 0 ? byDistance : a.CompareTo(b);
 	}
 }

@@ -411,17 +411,34 @@ end
 #endif
 		if (RendererChoice.Available || lanternRows)
 		{
+			// The rows shown only while WardEffects runs (the header too when nothing else is in the section).
+			int firstWardRow = _body.childCount;
 			AddSection("GRAPHICS");
 			if (RendererChoice.Available)
 			{
 				AddRendererRows();
+				firstWardRow = _body.childCount;
 			}
 #if UNITY6
-			// The ward light limits of WardEffects (#212): lanterns light the base at night.
+			// The ward light limits of WardEffects (#212): lanterns light the base at night. They only matter while
+			// WardEffects runs (FrameSavers on and [Performance] WardEffects on), which can change while the game runs.
 			if (lanternRows)
 			{
 				AddToggleRow("Lanterns always lit at night (not limited by distance or count)", Performance.WardEffects.LanternsAlwaysLit);
 				AddIntStepper("Ward lights shown at once, nearest first (0: all)", Performance.WardEffects.MaxLights, 1, 0, 200);
+				List<GameObject> wardRows = new List<GameObject>();
+				for (int i = firstWardRow; i < _body.childCount; i++)
+				{
+					wardRows.Add(_body.GetChild(i).gameObject);
+				}
+				_refreshers.Add(() =>
+				{
+					bool active = Plugin.IsEnabled(Features.FrameSavers) && Performance.WardEffects.Enabled.Value;
+					foreach (GameObject wardRow in wardRows)
+					{
+						wardRow.SetActive(active);
+					}
+				});
 			}
 #endif
 		}

@@ -117,7 +117,11 @@ internal static class WardEffectsTests
 		}
 		int maxLights = WardEffects.MaxLights.Value;
 		// More lanterns than MaxLights (two rows of up to 8), and two sentinel wards behind them, further from the camera.
-		int lanterns = Mathf.Clamp(maxLights + 2, 4, 16);
+		if (maxLights + 2 > 16)
+		{
+			t.Skip("WardMaxLights " + maxLights + " leaves no room for more lanterns than that on the test's site");
+		}
+		int lanterns = Mathf.Max(maxLights + 2, 4);
 		XYZ site = Scenario.Site(t, 36, 14, 4);
 		BuildProject project = Scenario.BuildProject(t, site);
 		float hour = Journee.instance.Heure;

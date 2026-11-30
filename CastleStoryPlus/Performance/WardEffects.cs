@@ -26,7 +26,8 @@ namespace CastleStoryPlus.Performance;
 //   and only the lights the game has on count toward MaxLights.
 // - Lantern wards are there to light the base at night: with LanternsAlwaysLit (on by default) their light is never
 //   hidden, at any distance, and does not count toward MaxLights, which then limits the other wards (#212). Their
-//   gems and shadows are looked after as any ward's. Which lights are hidden: WardLightRules.
+//   gems and shadows are looked after as any ward's, and beyond EffectDistance their light casts no shadow (a point
+//   light's shadow is a cube map drawn every frame, for a few pixels there). Which lights are hidden: WardLightRules.
 // The wards' own scripts, glow and rotation animation, sounds, attacks and their fire and overheat particles are not
 // touched (those only lose their shadow).
 // Setting [Performance] WardEffects off puts everything back as the game has it; setting it on looks up the wards again.
@@ -65,6 +66,9 @@ internal static class WardEffects
 		internal bool Lantern;
 
 		internal int LightMask;
+
+		// The light's own shadows, put back near the camera (far away a light left lit casts none).
+		internal LightShadows LightShadows;
 
 		internal bool Near = true;
 
@@ -120,10 +124,10 @@ internal static class WardEffects
 
 	private static void Enable()
 	{
-		Enabled = Plugin.Cfg.Bind("Performance", "WardEffects", true, "Wards cast no shadow from their gems, auras and particles, and hide aura, particles, light and shadow far from the camera (see WardEffectsDistance and WardMaxLights). Off: the game's own wards.");
-		EffectDistance = Plugin.Cfg.Bind("Performance", "WardEffectsDistance", 70f, new ConfigDescription("Blocks from the camera beyond which a ward's aura, particles, light and shadow are hidden (a few pixels there). 0 keeps them at any distance.", new AcceptableValueRange<float>(0f, 1000f)));
-		MaxLights = Plugin.Cfg.Bind("Performance", "WardMaxLights", 12, new ConfigDescription("How many wards' lights are visible at once, the nearest to the camera first. 0 shows all of them.", new AcceptableValueRange<int>(0, 200)));
-		LanternsAlwaysLit = Plugin.Cfg.Bind("Performance", "LanternsAlwaysLit", true, "Lantern wards' lights stay lit at night at any distance from the camera and do not count toward WardMaxLights (which then limits the other wards' lights). Off: lanterns are hidden like other wards' lights.");
+		Enabled = Plugin.Cfg.Bind("Performance", "WardEffects", true, "Wards cast no shadow from their gems, auras and particles, and hide aura, particles, light and shadow far from the camera (see WardEffectsDistance and WardMaxLights; lanterns keep their light while LanternsAlwaysLit is on). Off: the game's own wards.");
+		EffectDistance = Plugin.Cfg.Bind("Performance", "WardEffectsDistance", 70f, new ConfigDescription("Blocks from the camera beyond which a ward's aura, particles, light and shadow are hidden (a few pixels there). Lanterns keep their light (without its shadow) while LanternsAlwaysLit is on. 0 keeps them at any distance.", new AcceptableValueRange<float>(0f, 1000f)));
+		MaxLights = Plugin.Cfg.Bind("Performance", "WardMaxLights", 12, new ConfigDescription("How many wards' lights are visible at once, the nearest to the camera first. Lanterns are not limited and do not count while LanternsAlwaysLit is on. 0 shows all of them.", new AcceptableValueRange<int>(0, 200)));
+		LanternsAlwaysLit = Plugin.Cfg.Bind("Performance", "LanternsAlwaysLit", true, "Lantern wards' lights stay lit at night at any distance from the camera (beyond WardEffectsDistance without their shadow) and do not count toward WardMaxLights (which then limits the other wards' lights). Off: lanterns are hidden like other wards' lights.");
 		GameSession.OnLeave(Entries.Clear);
 		Plugin.Root.AddComponent<WardEffectsTick>();
 	}
@@ -180,7 +184,8 @@ internal static class WardEffects
 			Solid = solid.ToArray(),
 			Light = light,
 			Lantern = IsLantern(ward),
-			LightMask = light != null ? light.cullingMask : 0
+			LightMask = light != null ? light.cullingMask : 0,
+			LightShadows = light != null ? light.shadows : LightShadows.None
 		};
 	}
 
@@ -225,6 +230,7 @@ internal static class WardEffects
 		if (entry.Light != null)
 		{
 			entry.Light.cullingMask = entry.LightMask;
+			entry.Light.shadows = entry.LightShadows;
 		}
 	}
 
@@ -250,6 +256,12 @@ internal static class WardEffects
 			{
 				entry.Shaded[i].shadowCastingMode = near ? entry.ShadedModes[i] : ShadowCastingMode.Off;
 			}
+		}
+		// A light still lit far away (a lantern with LanternsAlwaysLit) casts no shadow there: a point light's shadow
+		// is a cube map of six views drawn every frame. Lights hidden far away are not drawn anyway.
+		if (entry.Light != null)
+		{
+			entry.Light.shadows = near ? entry.LightShadows : LightShadows.None;
 		}
 	}
 
