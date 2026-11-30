@@ -395,6 +395,12 @@ internal static class AssignNowChangePatch
 		{
 			return;
 		}
+		// A task that ended while the command was on its way (#199): VanishedTask refused the hire; nothing to start.
+		if (!VanishedTask.MayJoin(project))
+		{
+			Plugin.Log.LogInfo("AssignNow: " + labor.name + " was not put on " + project.name + ", the task is gone (#199)");
+			return;
+		}
 		if (labor.Project == project)
 		{
 			AssignNow.Begin(labor, project);

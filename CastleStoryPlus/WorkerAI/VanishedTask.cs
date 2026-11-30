@@ -3,6 +3,7 @@ using Brix.Engine;
 using Brix.Game.AI;
 using Brix.Game.Components;
 using CastleStoryPlus.Core;
+using CastleStoryPlus.Diagnostics;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -65,7 +66,7 @@ internal sealed class VanishedTask : MonoBehaviour
 		{
 			return;
 		}
-		Plugin.Log.LogInfo("VanishedTask: " + labor.name + " was not put on " + ((project != null) ? project.name : "a task") + ", the task is gone");
+		FrozenUnitLog.HireRefused(project, labor);
 		if (!NetworkServer.active)
 		{
 			return;
@@ -106,7 +107,7 @@ internal sealed class VanishedTask : MonoBehaviour
 		}
 		foreach (Labor labor in left)
 		{
-			Free(labor, "was still in the crew of " + provider.name + " as the task ended");
+			Free(labor, "crew reset: was still in the crew holder of " + provider.name + " as the task ended");
 		}
 	}
 
@@ -141,7 +142,7 @@ internal sealed class VanishedTask : MonoBehaviour
 			bool inGoneTask = holding != null && !MayJoin(holding);
 			if (VanishedTaskRules.Stranded(true, labor.IsPhasedOut, inGoneTask))
 			{
-				Free(labor, "was left in the crew of " + holding.name + ", a task that is gone");
+				Free(labor, "check: was left in the crew holder of " + FrozenUnitLog.Describe(holding) + ", a task that is gone");
 				continue;
 			}
 			if (!labor.gameObject.activeInHierarchy)
@@ -180,6 +181,7 @@ internal sealed class VanishedTask : MonoBehaviour
 			UnstartedNow[labor] = task;
 			return;
 		}
+		Plugin.Log.LogWarning("VanishedTask: " + labor.name + " check: held a never-started task (" + task.Description + ") from a task that is gone: let go (#199) | " + FrozenUnitLog.Brief(labor));
 		TaskPrediction.LetGoUnstarted(labor, "its task is gone (#199)");
 		Project current = labor.Project;
 		if (current == null || !MayJoin(current))
@@ -230,7 +232,7 @@ internal sealed class VanishedTask : MonoBehaviour
 	// task ends: WorkForceProvider.ResetComponent).
 	private static void Free(Labor labor, string why)
 	{
-		Plugin.Log.LogWarning("VanishedTask: " + labor.name + " " + why + ": sent to the free workers (#199)");
+		Plugin.Log.LogWarning("VanishedTask: " + labor.name + " " + why + ": sent to the free workers (#199) | " + FrozenUnitLog.Brief(labor));
 		TaskPrediction.LetGoUnstarted(labor, "its task is gone (#199)");
 		labor.Autonomy = labor.Autonomy.OnFiredFromOperable;
 		labor.AssignToIdle();
