@@ -864,6 +864,14 @@ internal static class KitBundleBonusPatch
 		return false;
 	}
 
+	// The stand holding the same class is worth more (RackSorting), also for the game's own bonus of loose pieces.
+	[HarmonyPatch(nameof(ToolRack.StoreBonusFor))]
+	[HarmonyPostfix]
+	private static void StoreSameClass(ToolRack __instance, Outil tool, ref float __result)
+	{
+		__result += RackSorting.Bonus(__instance, tool);
+	}
+
 	[HarmonyPatch(nameof(ToolRack.PickUpBonusFor))]
 	[HarmonyPrefix]
 	private static bool PickUp(Outil tool, ref float __result)
