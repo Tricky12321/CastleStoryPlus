@@ -201,6 +201,7 @@ switched off on the host no edition is sent either.
 | `MixedStockpiles` | Out | Changes how storage works |
 | `MoveStructure` | Out | A new building tool |
 | `NetworkWatch` | Out (borderline) | Multiplayer: a heartbeat names a silent player (needs the same release on every player) |
+| `HostKick` | Out (borderline) | Multiplayer: the host's /kick NAME chat command |
 | `NoGoZones` | Out | A new player control: zones drawn for routes to keep out of (#200) |
 | `OreMine` | Out | A new task |
 | `PassThroughAllies` | In | Pathfinding: allies no longer block routes or doorways |
