@@ -14,6 +14,7 @@ internal static class CheatRoutes
 	private static readonly HashSet<string> Always = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
 	{
 		"/api/cheat/bricktrons",
+		"/api/cheat/bricktrons/remove",
 		"/api/cheat/items",
 		"/api/cheat/enemies",
 		"/api/blueprints/complete",
