@@ -46,7 +46,7 @@ internal static class NetEndpoints
 		});
 		routes.Add(new Route("POST", "/api/net/mode", "Host: picks the lobby's game mode and preset (and a map that has the mode), as the lobby's map and mode lists do", Mode)
 		{
-			Parameters = "gamemode (codename, required unless save is given, e.g. invasion), preset (codename or name; default the mode's default), map (codename or name; default the lobby's map if it has the mode, else the first official one that has it), save (instead of the others: a save's exact name or path, as POST /api/net/save answers it; the save is the lobby's map with the mode and preset it was last played in)"
+			Parameters = "gamemode (codename, required unless save is given, e.g. invasion), preset (codename, with or without its id: invasion_coopnormal; or name; default the mode's default), map (codename or name; default the lobby's map if it has the mode, else the first official one that has it), save (instead of the others: a save's exact name or path, as POST /api/net/save answers it; the save is the lobby's map with the mode and preset it was last played in)"
 		});
 		routes.Add(new Route("POST", "/api/net/team", "Host, in the lobby: puts a player in a team, as the lobby's team choice does (GET /api/net shows each player's team)", Team)
 		{
@@ -366,7 +366,7 @@ internal static class NetEndpoints
 		Asset_GamemodePreset preset = null;
 		foreach (Asset_GamemodePreset candidate in mode.GetPresets(AssetQueryParameters.AllSources, AssetPlayableContext.Multiplayer))
 		{
-			if (presetName == null ? candidate.isDefault : (candidate.codename.Equals(presetName, System.StringComparison.OrdinalIgnoreCase) || candidate.displayName.Equals(presetName, System.StringComparison.OrdinalIgnoreCase)))
+			if (presetName == null ? candidate.isDefault : (candidate.codename.Equals(presetName, System.StringComparison.OrdinalIgnoreCase) || candidate.codename.StartsWith(presetName + "_", System.StringComparison.OrdinalIgnoreCase) || candidate.displayName.Equals(presetName, System.StringComparison.OrdinalIgnoreCase)))
 			{
 				preset = candidate;
 				break;
