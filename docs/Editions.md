@@ -137,6 +137,7 @@ switched off on the host no edition is sent either.
 | `CriticalHits` | Out | A new combat mechanic |
 | `CrowdPathing` | In | Pathfinding: units climb beside an ally instead of waiting below it |
 | `CsMenus` | In | Infrastructure: menus drawn in C# (Lua UI port) |
+| `CrystalsTogether` | Out | A new multiplayer game setting (co-op Invasion) |
 | `CustomBlocks` | Out | New blocks |
 | `DarkCrystals` | Out | A new resource |
 | `DebugMenu` | In (borderline) | Diagnostics (debug mode only, cheats guarded in multiplayer); the in-game tests use it |

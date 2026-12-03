@@ -694,4 +694,8 @@ internal static class Features
 	public const string DesyncProtection = "DesyncProtection";
 
 	public const string DesyncProtectionInfo = "Unity 6 port, multiplayer: the players' worlds (terrain and placed blocks) are compared every [Multiplayer] DesyncCheckSeconds. Where they differ twice in a row, the majority's world is taken (the host's when the vote is even) and the others are corrected; the chat says so. Each peer works out by itself what falls when a structure loses its support, so the worlds could drift apart and stay apart.";
+
+	public const string CrystalsTogether = "CrystalsTogether";
+
+	public const string CrystalsTogetherInfo = "Invasion with several teams (co-op allies): with \"crystals together\" on (the host's choice in the lobby, [Horde] CrystalsTogether), every team's starting crystal, its bricktrons and its gather point are placed in a ring four voxels around the first team's, on free ground at about the same height, so the friends build one castle. A wave aims at a random crystal as before. Single player and the setting off: as the game does.";
 }
