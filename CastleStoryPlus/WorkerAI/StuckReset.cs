@@ -21,6 +21,11 @@ namespace CastleStoryPlus.WorkerAI;
 // between those tasks (no task for up to RecoveryRules.TaskGapSeconds) keep the watch; a reset that ends such a run
 // marks the goal unreachable (UnreachableTasks), so the worker takes other work. A player's order to the worker starts
 // the watch afresh.
+// A task that ignores the cancel (a step of it that does not listen for it, so the worker stood next to a weapon stand
+// for 15 minutes, every cancel, order and reset passing it by) is dropped by force: the worker's behaviour is restarted
+// (BricktronRecovery.ForceFree) once the worker has stood still [StuckReset] HardSeconds (30) on a task that was
+// cancelled and stayed, and when a player's order has waited RecoveryRules.OrderBlockedSeconds behind a task that can be
+// interrupted but did not take the cancel the order goes on at once (the order replaces the stuck task).
 [Feature(Features.StuckReset, Features.StuckResetInfo)]
 internal sealed class StuckReset : MonoBehaviour
 {
@@ -54,6 +59,35 @@ internal sealed class StuckReset : MonoBehaviour
 
 	private static ConfigEntry<float> _longSeconds;
 
+	private static ConfigEntry<float> _hardSeconds;
+
+	// DevTools tests: the limit for a task that ignores the cancel, in place of the setting (negative: the setting).
+	internal static float HardSecondsOverride = -1f;
+
+	// A task this failsafe cancelled, with where its worker stood and since when.
+	private sealed class Cancelled
+	{
+		public Task Task;
+
+		public Vector3 Anchor;
+
+		public float Since;
+	}
+
+	// A player's order that waits as the worker's next task behind its current task.
+	private sealed class OrderWait
+	{
+		public Task Task;
+
+		public Vector3 Anchor;
+
+		public float Since;
+	}
+
+	private static readonly Dictionary<Labor, Cancelled> Stubborn = new Dictionary<Labor, Cancelled>();
+
+	private static readonly Dictionary<Labor, OrderWait> Orders = new Dictionary<Labor, OrderWait>();
+
 	private static readonly Dictionary<Labor, Watch> Watches = new Dictionary<Labor, Watch>();
 
 	private readonly List<Labor> _labors = new List<Labor>();
@@ -64,7 +98,13 @@ internal sealed class StuckReset : MonoBehaviour
 	{
 		_seconds = Plugin.Cfg.Bind("StuckReset", "Seconds", 10f, new ConfigDescription("A worker that has not moved this long in a walking task has the task cancelled and puts down what it carries (0: off).", new AcceptableValueRange<float>(0f, 120f)));
 		_longSeconds = Plugin.Cfg.Bind("StuckReset", "LongSeconds", 60f, new ConfigDescription("The same for any other task (building, digging...), which may stand still longer (0: off).", new AcceptableValueRange<float>(0f, 600f)));
-		GameSession.OnLeave(Watches.Clear);
+		_hardSeconds = Plugin.Cfg.Bind("StuckReset", "HardSeconds", RecoveryRules.DefaultHardSeconds, new ConfigDescription("A worker that has not moved this long on a task this failsafe cancelled, that stays its task all the same (a step that does not listen for the cancel), has the task dropped by force and its behaviour restarted (0: off).", new AcceptableValueRange<float>(0f, 600f)));
+		GameSession.OnLeave(() =>
+		{
+			Watches.Clear();
+			Stubborn.Clear();
+			Orders.Clear();
+		});
 		Plugin.Root.AddComponent<StuckReset>();
 	}
 
@@ -94,6 +134,47 @@ internal sealed class StuckReset : MonoBehaviour
 	internal static void Forget(Labor labor)
 	{
 		Watches.Remove(labor);
+		Stubborn.Remove(labor);
+		Orders.Remove(labor);
+	}
+
+	private static float HardSeconds => (HardSecondsOverride >= 0f) ? HardSecondsOverride : _hardSeconds.Value;
+
+	// A task that ignores the cancel for HardSeconds, and a player's order held up by one: true when the worker's task was
+	// dropped (nothing else is checked then).
+	private static bool DropIgnoredTask(Labor labor, Task task, Vector3 at)
+	{
+		if (Stubborn.TryGetValue(labor, out Cancelled stuck))
+		{
+			if (stuck.Task != task || Moved(stuck.Anchor, at))
+			{
+				Stubborn.Remove(labor);
+			}
+			else if (RecoveryRules.CancelIgnored(Time.time - stuck.Since, HardSeconds))
+			{
+				Stubborn.Remove(labor);
+				Watches.Remove(labor);
+				Orders.Remove(labor);
+				return BricktronRecovery.ForceFree(labor, "stood still " + Mathf.RoundToInt(Time.time - stuck.Since) + " s on a cancelled task", false);
+			}
+		}
+		if (labor.PendingTask == null || !task.CanInterrupt)
+		{
+			Orders.Remove(labor);
+			return false;
+		}
+		if (!Orders.TryGetValue(labor, out OrderWait order) || order.Task != task || Moved(order.Anchor, at))
+		{
+			Orders[labor] = new OrderWait { Task = task, Anchor = at, Since = Time.time };
+			return false;
+		}
+		if (!RecoveryRules.OrderBlocked(task.CanInterrupt, Time.time - order.Since))
+		{
+			return false;
+		}
+		Orders.Remove(labor);
+		Watches.Remove(labor);
+		return BricktronRecovery.ForceFree(labor, "the order '" + labor.PendingTask.Description + "' waited " + Mathf.RoundToInt(Time.time - order.Since) + " s behind it", true);
 	}
 
 	private static void Check(Labor labor)
@@ -102,6 +183,8 @@ internal sealed class StuckReset : MonoBehaviour
 		if (labor == null || labor.IsPhasedOut || labor.Operable != null || labor.Activity == Activity.Fighting || !Watched(labor) || StuckEscape.IsEscaping(labor) || (Plugin.IsEnabled(Features.LoadRelief) && LoadRelief.IsStoring(labor.CurrentTask)))
 		{
 			Watches.Remove(labor);
+			Stubborn.Remove(labor);
+			Orders.Remove(labor);
 			return;
 		}
 		Task task = labor.CurrentTask;
@@ -114,6 +197,10 @@ internal sealed class StuckReset : MonoBehaviour
 			{
 				Watches.Remove(labor);
 			}
+			return;
+		}
+		if (DropIgnoredTask(labor, task, at))
+		{
 			return;
 		}
 		object key = KeyOf(task);
@@ -153,6 +240,10 @@ internal sealed class StuckReset : MonoBehaviour
 				UnreachableTasks.MarkWalkFailed(goal, "stood still " + Mathf.RoundToInt(Time.time - watch.Since) + " s trying it again and again (" + labor.name + ")", labor);
 			}
 		}
+		if (!Stubborn.TryGetValue(labor, out Cancelled again) || again.Task != task)
+		{
+			Stubborn[labor] = new Cancelled { Task = task, Anchor = at, Since = watch.Since };
+		}
 		labor.AbortWorkSignal.Invoke(TaskResult.ProjectCancelledTask);
 		// Never on a stair, a climb or a quarry's floor: the worker keeps it there.
 		if (!labor.recepteur.IsEmpty() && LoadRelief.CanDropHere(labor))
@@ -174,7 +265,12 @@ internal sealed class StuckReset : MonoBehaviour
 
 	private static bool Moved(Watch watch, Vector3 at)
 	{
-		return (at - watch.Anchor).sqrMagnitude > MoveTolerance * MoveTolerance;
+		return Moved(watch.Anchor, at);
+	}
+
+	private static bool Moved(Vector3 anchor, Vector3 at)
+	{
+		return (at - anchor).sqrMagnitude > MoveTolerance * MoveTolerance;
 	}
 
 	// What a task is for: the goal it was made from (a blueprint, a dig voxel, a tree...), else the task itself. Tasks

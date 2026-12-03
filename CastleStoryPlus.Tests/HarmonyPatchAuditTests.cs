@@ -47,6 +47,7 @@ public class HarmonyPatchAuditTests
 		{ "LuaMenuComponent.Load|CsGameMenuLoadPatch", ExclusiveMenu },
 		{ "LuaMenuComponent.Load|CsWorldEditorLoadPatch", ExclusiveMenu },
 		{ "PickUpNode.TakeSome|ResearchTakePatch", FetchAmount },
+		{ "PickUpNode._GoPickUp|RackPickUp", RackGivesItem },
 		{ "PickUpNode._GoPickUp|StockpilePickup", ReservationOnWalk },
 		{ "PlaceBlueprintsOnBrokenBlocks.OnBlockRemoved|RepairNoRebuildPatch", RebuildMarks },
 		{ "PlaceBlueprintsOnBrokenBlocks.OnBlockRemoved|TreeStumpsNoRebuildPatch", RebuildMarks },
@@ -91,6 +92,8 @@ public class HarmonyPatchAuditTests
 	private const string ExclusiveMenu = "the prefixes each match their own menu component (game menu vs world editor): the other returns true";
 
 	private const string ReservationOnWalk = "the reservation is meant for every pick-up walk, also the replaced one (it is released on TakeSome)";
+
+	private const string RackGivesItem = "RackPickUp replaces the call with a pick-up of one thing on the stand (or a failed task); that call goes through _GoPickUp again, where the reservation and StockpilePickup act on the thing, and the stand itself needs neither";
 
 	private const string RebuildMarks = "both only veto the rebuild of a block (a stump, a marked block): both skipping is the same outcome as one";
 
