@@ -331,6 +331,10 @@ internal static class Features
 
 	public const string NetworkWatchInfo = "Heartbeat for multiplayer: every player and the host send a small message every [Multiplayer] BeatSeconds (2), on the real clock; a player (or the host) that is silent for [Multiplayer] SilentSeconds (8) is named in the chat, and named again when it answers. It only tells, it drops nobody. All players need the same release.";
 
+	public const string MatchStats = "MatchStats";
+
+	public const string MatchStatsInfo = "Match statistics for each team, counted on the host: enemies killed, bricktrons lost, trees and plants harvested, ground dug, blocks and buildings built, orders crafted, waves survived. A panel in the in-game menu and /stats in the chat show them; everyone gets the table when the game is won or lost. Waves survived need WaveWarning on. All players need the same release.";
+
 	public const string HostKick = "HostKick";
 
 	public const string HostKickInfo = "The host's chat command /kick NAME, in the lobby and in a game: it puts the player out (the name may be a start or part of it, any case; two that fit are refused). Only the host can use it.";

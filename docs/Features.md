@@ -279,6 +279,7 @@ New blocks, new buildings and faster ways to build.
 | **New, co-op (host setting "shared storage"):** allied players that are separate factions use each other's stockpiles and weapon racks as their own: their bricktrons take material from them, store goods and gear in them and equip from them, and the stock counters, the build menu's needs and the shortage list add up the allies' stock. Off: as the game. The game's co-op presets put every player in one faction, which shares already. With allies in the game, each player can switch "Share my storage" off in the in-game settings sidebar to keep their own stockpiles and racks to themselves (kept for the game, not saved; needs the host to have the same release of the mod). | `SharedStorage` |
 | **New, multiplayer:** lobby chat commands `/teams` (the host: every player into a team of his own, in the lobby order) and `/team N` (a player moves himself into team N). The command is not shown to the other players. | `LobbyTeamCommands` |
 | **New, multiplayer:** heartbeat: every player and the host send a small message every 2 seconds; a player silent for 8 seconds is named in the chat (and again when it answers). | `NetworkWatch` |
+| **New:** match statistics for each team (enemies killed, bricktrons lost, harvested, dug, built, crafted, waves survived): a "Match" panel in the in-game menu, `/stats` in the chat, and the table for all when the game ends. | `MatchStats` |
 | **New, multiplayer:** the host's chat command `/kick NAME` puts a player out, in the lobby and in a game. | `HostKick` |
 
 ## Performance

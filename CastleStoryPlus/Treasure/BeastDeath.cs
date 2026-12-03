@@ -297,6 +297,7 @@ internal static class SoulsToCrystal
 		}
 		LastHitBy.Remove(labor);
 		Achievements.AchievementHooks.Killed(labor, killer);
+		Stats.MatchStats.Killed(labor, killer);
 		if (CorpseKiller.Count > 200)
 		{
 			Prune(CorpseKiller);
