@@ -231,6 +231,7 @@ switched off on the host no edition is sent either.
 | `Saplings` | Out | A new building and task |
 | `SaveAndLeave` | Out | New dialog buttons (convenience) |
 | `SavedTeams` | In (borderline) | Multiplayer fix: allies no longer start as enemies in a loaded save |
+| `SharedStorage` | Out | Gameplay: allied players share stockpiles and weapon racks (host setting) |
 | `SidePlanks` | Out (borderline) | Changes the building support rules |
 | `SoldierPosts` | Out | A new order |
 | `SpawnDistance` | Out | Balance: where waves spawn |

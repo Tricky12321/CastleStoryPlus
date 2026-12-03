@@ -49,7 +49,7 @@ internal static class TeamStock
 				}
 				foreach (GameObject go in instances)
 				{
-					if (go == null || !go.activeInHierarchy || !seen.Add(go) || Faction.GetFaction(go) != faction)
+					if (go == null || !go.activeInHierarchy || !seen.Add(go) || !Owns(faction, go))
 					{
 						continue;
 					}
@@ -63,6 +63,17 @@ internal static class TeamStock
 		}
 		Cache[key] = new KeyValuePair<float, int>(Time.time, count);
 		return count;
+	}
+
+// Whether the team's stock includes this stockpile or rack: its own, and with shared storage an ally's.
+	private static bool Owns(Faction faction, GameObject go)
+	{
+		Faction owner = Faction.GetFaction(go);
+#if !ESSENTIALS
+		return owner == faction || Horde.SharedStorage.Shares(faction, owner);
+#else
+		return owner == faction;
+#endif
 	}
 
 	// The cached count of a resource (after an order of it started).
