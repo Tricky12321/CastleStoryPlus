@@ -13,13 +13,20 @@ internal static class HordeRules
 	// The horde strengths the lobby steps through: a few useful ones, not every tenth.
 	internal static readonly float[] StrengthSteps = { 0.5f, 0.75f, 1f, 1.5f, 2f, 3f };
 
-	// A payload starts with this number: the layout and its length. A payload of another layout (another version of the
-	// mod) does not have it and is ignored, so its numbers are never read as other settings.
+	// A payload starts with this number: the layout and its length. A payload of another layout does not have the same
+	// layout bits and is ignored, so its numbers are never read as other settings. Fields are only ever appended, so a
+	// longer payload of the same layout is read as far as this version knows it (the tail is ignored), and a shorter
+	// one leaves the fields it lacks at their defaults.
 	private const int Layout = 1;
 
-	private const int Length = 4;
+	// The fields of the first version of the layout (marker, crystals together, shared storage, strength).
+	private const int BaseLength = 4;
+
+	private const int Length = 5;
 
 	internal const int Marker = 0x40000000 | (Layout << 8) | Length;
+
+	private const int LayoutMask = ~0xFF;
 
 	internal static float ClampStrength(float strength)
 	{
@@ -51,25 +58,37 @@ internal static class HordeRules
 		return steps[0];
 	}
 
-	// The payload the host sends: marker, crystals together, shared storage, strength in hundredths.
-	internal static int[] Pack(bool crystalsTogether, bool sharedStorage, float strength)
+	// The payload the host sends: marker, crystals together, shared storage, strength in hundredths, separate colours.
+	internal static int[] Pack(bool crystalsTogether, bool sharedStorage, float strength, bool separateColours)
 	{
-		return new[] { Marker, crystalsTogether ? 1 : 0, sharedStorage ? 1 : 0, (int)Math.Round(ClampStrength(strength) * 100f) };
+		return new[] { Marker, crystalsTogether ? 1 : 0, sharedStorage ? 1 : 0, (int)Math.Round(ClampStrength(strength) * 100f), separateColours ? 1 : 0 };
 	}
 
-	// A client: the host's settings from a payload, or false for one of another layout.
-	internal static bool Unpack(int[] payload, out bool crystalsTogether, out bool sharedStorage, out float strength)
+	// A client: the host's settings from a payload, or false for one of another layout. A payload with fewer fields than
+	// this version has (an older host of the layout) leaves the missing ones at their default (separate colours on).
+	internal static bool Unpack(int[] payload, out bool crystalsTogether, out bool sharedStorage, out float strength, out bool separateColours)
 	{
 		crystalsTogether = false;
 		sharedStorage = false;
 		strength = 1f;
-		if (payload == null || payload.Length != Length || payload[0] != Marker)
+		separateColours = true;
+		if (payload == null || payload.Length < BaseLength || (payload[0] & LayoutMask) != (Marker & LayoutMask))
+		{
+			return false;
+		}
+		// The length the sender says it sent must be what arrived (at least).
+		int declared = payload[0] & 0xFF;
+		if (declared < BaseLength || payload.Length < declared)
 		{
 			return false;
 		}
 		crystalsTogether = payload[1] != 0;
 		sharedStorage = payload[2] != 0;
 		strength = ClampStrength(payload[3] / 100f);
+		if (declared > BaseLength)
+		{
+			separateColours = payload[4] != 0;
+		}
 		return true;
 	}
 }

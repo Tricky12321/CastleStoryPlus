@@ -41,6 +41,10 @@ internal class HordeLobby : MonoBehaviour
 
 	private Button _storage;
 
+	private Button _separate;
+
+	private GameObject _separateRow;
+
 	private static void Enable()
 	{
 		Plugin.Root.AddComponent<HordeLobby>();
@@ -74,6 +78,11 @@ internal class HordeLobby : MonoBehaviour
 		Flexible(CreateText(crystalsRow, "Crystals together", 17, TextColor, TextAnchor.MiddleLeft).gameObject);
 		_crystals = CreateButton(crystalsRow, string.Empty, 80f, ToggleCrystals);
 
+		Transform separateRow = CreateRow(panel.transform, 28f);
+		_separateRow = separateRow.gameObject;
+		Flexible(CreateText(separateRow, "Separate colours", 17, TextColor, TextAnchor.MiddleLeft).gameObject);
+		_separate = CreateButton(separateRow, string.Empty, 80f, ToggleSeparate);
+
 		Transform storageRow = CreateRow(panel.transform, 28f);
 		Flexible(CreateText(storageRow, "Shared storage & racks", 17, TextColor, TextAnchor.MiddleLeft).gameObject);
 		_storage = CreateButton(storageRow, string.Empty, 80f, ToggleStorage);
@@ -104,6 +113,17 @@ internal class HordeLobby : MonoBehaviour
 		{
 			HordeSettings.CrystalsTogether.Value = !HordeSettings.CrystalsTogether.Value;
 			HordeSync.Changed();
+		}
+	}
+
+	private static void ToggleSeparate()
+	{
+		if (HordeSync.CanChoose)
+		{
+			HordeSettings.SeparateColours.Value = !HordeSettings.SeparateColours.Value;
+			HordeSync.Changed();
+			// The lobby's colour limits are worked out again, as they otherwise change with the preset only.
+			SeparateColours.Refresh();
 		}
 	}
 
@@ -144,6 +164,14 @@ internal class HordeLobby : MonoBehaviour
 		SetText(_strength, strength.ToString("0.##") + "x");
 		SetOnOff(_crystals, HordeSettings.CurrentCrystalsTogether, host);
 		SetOnOff(_storage, HordeSettings.CurrentSharedStorage, host);
+		// Only for the game modes it does something in (Invasion).
+		string mode = (GameParam.instance != null) ? GameParam.instance.Parameters.ModeCodeName : null;
+		bool separateApplies = SettingScopeRules.Applies(SettingScopeRules.Setting.SeparateColours, mode, true, true);
+		if (_separateRow.activeSelf != separateApplies)
+		{
+			_separateRow.SetActive(separateApplies);
+		}
+		SetOnOff(_separate, HordeSettings.CurrentSeparateColours, host);
 		_strengthLess.interactable = host && strength > HordeRules.LeastStrength + 0.001f;
 		_strengthMore.interactable = host && strength < HordeRules.MostStrength - 0.001f;
 		SetText(_info, "The horde's health, damage and size scale with its strength." + (host ? " Host only." : " The host decides."));

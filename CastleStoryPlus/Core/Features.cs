@@ -702,10 +702,16 @@ internal static class Features
 	public const string CrystalsTogether = "CrystalsTogether";
 
 	public const string CrystalsTogetherInfo = "Invasion with several teams (co-op allies): with \"crystals together\" on (the host's choice in the lobby, [Horde] CrystalsTogether), every team's starting crystal, its bricktrons and its gather point are placed in a ring four voxels around the first team's, on free ground at about the same height, so the friends build one castle. A wave aims at a random crystal as before. Single player and the setting off: as the game does.";
+
+	public const string SeparateColours = "SeparateColours";
+
+	public const string SeparateColoursInfo = "Co-op Invasion: every player gets a colour of their own (own bricktrons and crystal) in one allied team, instead of the game's one colour for everyone (the host's choice in the lobby, [Horde] SeparateColours; four colours, so a fifth player shares one). The starting crystals then always stand together in a ring. A saved game with several colours loads with them. Single player and other game modes: as the game does.";
+
 	public const string LastCrystalStanding = "LastCrystalStanding";
 
 	public const string LastCrystalStandingInfo = "Invasion with several players: the allies lose together when the last player's crystal falls, not when the first one does (the game ended it for a player as soon as their own or the first team's crystal exploded). Single player: as the game does.";
 
 	public const string SharedStorage = "SharedStorage";
+
 	public const string SharedStorageInfo = "Co-op, allies that are separate factions: with the host's \"shared storage\" setting on, bricktrons use an allied player's stockpiles and weapon racks as their own (take material, store goods, equip and store gear), and the stock counters, build menu and shortage lists add up the allies' stock. Off: as the game. (The game's co-op presets put all players in one faction, which shares already.)";
 }

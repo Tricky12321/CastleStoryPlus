@@ -15,8 +15,8 @@ namespace CastleStoryPlus.Invasion;
 // the start of a new game; a save already holds the crystals). The crystals and bricktrons it makes are the host's
 // objects, sent to the clients like any others, so no other peer works the spot out: the host's choice is what everyone
 // gets, and the setting is read on the host only. Single player and the setting off: the script is untouched in effect
-// (the spot given back is the starting point itself). A wave's target is a random crystal of the allies (DoWaveSpawns),
-// which are all within a few voxels now, so it needs no change.
+// (the spot given back is the starting point itself). A wave's target is a random standing player crystal
+// (WaveWithoutCrystal), which are all within a few voxels now. With separate colours (SeparateColours) the ring is always on.
 [Feature(Features.CrystalsTogether, Features.CrystalsTogetherInfo)]
 internal static class CrystalsTogether
 {
@@ -40,9 +40,17 @@ internal static class CrystalsTogether
 			float z = (float)args[2].Number;
 			int team = (int)args[3].Number;
 			int teams = (int)args[4].Number;
-			if (HordeSettings.CurrentCrystalsTogether && team > 0 && teams > 1 && Place(team, teams, ref x, ref y, ref z))
+			// Separate colours (every faction's crystal is made on the first starting point) force the ring on.
+			if (SeparateColoursRules.CrystalsTogether(HordeSettings.CurrentCrystalsTogether, SeparateColours.ActiveNow) && team > 0 && teams > 1)
 			{
-				Plugin.Log.LogInfo("CrystalsTogether: team " + (team + 1) + " of " + teams + " starts at " + Mathf.RoundToInt(x) + "," + Mathf.RoundToInt(y) + "," + Mathf.RoundToInt(z));
+				if (Place(team, teams, ref x, ref y, ref z))
+				{
+					Plugin.Log.LogInfo("CrystalsTogether: team " + (team + 1) + " of " + teams + " starts at " + Mathf.RoundToInt(x) + "," + Mathf.RoundToInt(y) + "," + Mathf.RoundToInt(z));
+				}
+				else
+				{
+					Plugin.Log.LogError("CrystalsTogether: no free ground for team " + (team + 1) + " of " + teams + ", its crystal stands on the first one's point");
+				}
 			}
 			return DynValue.NewTuple(DynValue.NewNumber(x), DynValue.NewNumber(y), DynValue.NewNumber(z));
 		});
