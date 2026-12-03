@@ -234,6 +234,7 @@ switched off on the host no edition is sent either.
 | `SidePlanks` | Out (borderline) | Changes the building support rules |
 | `SoldierPosts` | Out | A new order |
 | `SpawnDistance` | Out | Balance: where waves spawn |
+| `HordeStrength` | Out | Balance: enemy wave size, health, damage |
 | `SpeedKeys` | Out | New controls |
 | `Sprint` | Out | A new ability |
 | `SteamRelay` | In | Multiplayer fix: the game's NAT server is gone |

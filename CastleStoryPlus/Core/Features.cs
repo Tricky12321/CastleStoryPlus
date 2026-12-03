@@ -459,6 +459,10 @@ internal static class Features
 
 	public const string CraftLoopLimitInfo = "A workshop's looping queue can loop until a stock limit per product (\"-  20  +\" on every recipe row): a recipe waits while the stockpiles hold enough of what it makes and starts again when the stock drops.";
 
+	public const string HordeStrength = "HordeStrength";
+
+	public const string HordeStrengthInfo = "Invasion: the host's horde strength (0.5x to 3x, 1x = the game's own) scales the enemy waves' size (up to [HordeStrength] MaxWaveUnits enemies), health and damage; above 1x a wave comes from two sides (second spawn point, [HordeStrength] Flanking). Host only; the lobby's choice is sent to every player.";
+
 	public const string SpawnDistance = "SpawnDistance";
 
 	public const string SpawnDistanceInfo = "Corruptron waves spawn at least 60 blocks from the nearest block a player has built, when the map has a spawn point that far, and the farther a spawn point is from the players' blocks the likelier it is picked; otherwise a random one as before ([SpawnDistance] MinBlocks).";
