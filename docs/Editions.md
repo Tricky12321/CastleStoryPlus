@@ -286,5 +286,6 @@ switched off on the host no edition is sent either.
 | `WorkSpotReserve` | In | Bug fix: blueprints on a workshop's work spot were blocked for good |
 | `WorldSearch` | Out | A new tool |
 | `WornPaths` | Out | New world behaviour |
+| `WorldSettings` | Out | Gameplay: the game settings are kept with the save |
 
 In: 65 features. Out: 100 features.

@@ -50,13 +50,61 @@ internal static class HordeSettings
 		ResetToLocal();
 	}
 
-	// The host's own config values (a single player game, or before the host's values arrive).
+	// The settings a loaded save was made with (WorldSettings), or null: they stand in for the config while that save is the
+	// game that is set up or played. A change in the lobby makes them the host's own first (AdoptWorld).
+	internal static WorldSettingsRules.Values WorldOverride { get; set; }
+
+	// The host's own config values.
+	internal static WorldSettingsRules.Values FromConfig()
+	{
+		return new WorldSettingsRules.Values
+		{
+			CrystalsTogether = CrystalsTogether.Value,
+			SharedStorage = SharedStorage.Value,
+			SeparateColours = SeparateColours.Value,
+			StrengthMultiplier = StrengthMultiplier.Value,
+			PerPlayerStrength = PerPlayerStrength.Value
+		};
+	}
+
+	// The values of the game now: the loaded save's own (when it kept some) or the host's config values.
+	internal static WorldSettingsRules.Values Now()
+	{
+		return new WorldSettingsRules.Values
+		{
+			CrystalsTogether = CurrentCrystalsTogether,
+			SharedStorage = CurrentSharedStorage,
+			SeparateColours = CurrentSeparateColours,
+			StrengthMultiplier = CurrentStrengthMultiplier,
+			PerPlayerStrength = CurrentPerPlayerStrength
+		};
+	}
+
+	// The host's own values (a single player game, or before the host's values arrive), or the loaded save's.
 	internal static void ResetToLocal()
 	{
-		CurrentCrystalsTogether = CrystalsTogether.Value;
-		CurrentSharedStorage = SharedStorage.Value;
-		CurrentSeparateColours = SeparateColours.Value;
-		CurrentStrengthMultiplier = StrengthMultiplier.Value;
-		CurrentPerPlayerStrength = PerPlayerStrength.Value;
+		WorldSettingsRules.Values values = WorldOverride ?? FromConfig();
+		CurrentCrystalsTogether = values.CrystalsTogether;
+		CurrentSharedStorage = values.SharedStorage;
+		CurrentSeparateColours = values.SeparateColours;
+		CurrentStrengthMultiplier = values.StrengthMultiplier;
+		CurrentPerPlayerStrength = values.PerPlayerStrength;
+	}
+
+	// The loaded save's settings become the host's own (the config), before the host changes one of them: the others keep the
+	// values they were shown with, whatever the config said.
+	internal static void AdoptWorld()
+	{
+		WorldSettingsRules.Values world = WorldOverride;
+		if (world == null)
+		{
+			return;
+		}
+		WorldOverride = null;
+		CrystalsTogether.Value = world.CrystalsTogether;
+		SharedStorage.Value = world.SharedStorage;
+		SeparateColours.Value = world.SeparateColours;
+		StrengthMultiplier.Value = world.StrengthMultiplier;
+		PerPlayerStrength.Value = world.PerPlayerStrength;
 	}
 }
