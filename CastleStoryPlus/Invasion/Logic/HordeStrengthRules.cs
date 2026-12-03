@@ -11,6 +11,10 @@ internal static class HordeStrengthRules
 	// biftron 20, magitron 30; the presets cost about 6 per enemy). It turns the cap in enemies into a budget.
 	internal const float AverageUnitCost = 6f;
 
+	// The same for a Conquest raid's size, which the game counts in aggro (a corruptron is 3: Raid.lua's "hardcoded
+	// corruptron aggro").
+	internal const float AverageUnitAggro = 3f;
+
 	// A second front must start at least this far (blocks) from the first one, or both come from the same side.
 	internal const float MinFlankSeparation = 60f;
 
@@ -22,6 +26,26 @@ internal static class HordeStrengthRules
 	// what the game would have spent: a wave already bigger than the cap stays as it was.
 	internal static float WaveBudget(float budget, float multiplier, int maxUnits)
 	{
+		return Scaled(budget, multiplier, maxUnits, AverageUnitCost);
+	}
+
+	// A Conquest attack squad's size (the aggro the game wants to send), scaled the same way and capped at maxUnits enemies.
+	internal static float RaidAggro(float aggro, float multiplier, int maxUnits)
+	{
+		return Scaled(aggro, multiplier, maxUnits, AverageUnitAggro);
+	}
+
+	// Whether an enemy unit takes part in the strength setting: an enemy faction's unit in a raid that is not a treasure
+	// guards'. In Invasion that is a wave (it has a wave number); in Conquest the raids have none, so it is an attacker: a
+	// raid sent against a player's crystal. The crystals' own defenders (a raid of a neutral or corrupted crystal) stay as
+	// the game makes them, as the guards do.
+	internal static bool IsHordeUnit(bool enemyFaction, bool guardRaid, int waveNumber, bool attacksPlayerCrystal)
+	{
+		return enemyFaction && !guardRaid && (waveNumber > 0 || attacksPlayerCrystal);
+	}
+
+	private static float Scaled(float budget, float multiplier, int maxUnits, float costPerUnit)
+	{
 		if (budget <= 0f || float.IsNaN(multiplier) || multiplier <= 0f)
 		{
 			return budget;
@@ -31,7 +55,7 @@ internal static class HordeStrengthRules
 		{
 			return scaled;
 		}
-		float cap = Math.Max(budget, Math.Max(0, maxUnits) * AverageUnitCost);
+		float cap = Math.Max(budget, Math.Max(0, maxUnits) * costPerUnit);
 		return Math.Min(scaled, cap);
 	}
 

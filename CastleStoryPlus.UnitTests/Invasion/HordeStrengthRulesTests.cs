@@ -83,4 +83,50 @@ public class HordeStrengthRulesTests
 		Assert.That(HordeStrengthRules.PickFlank(points, 0f, 0f, 0.05), Is.EqualTo(0));
 		Assert.That(HordeStrengthRules.PickFlank(points, 0f, 0f, 0.5), Is.EqualTo(1));
 	}
+
+	[Test]
+	public void AConquestAttackGrowsAndShrinksWithTheStrength()
+	{
+		Assert.That(HordeStrengthRules.RaidAggro(12f, 2f, 150), Is.EqualTo(24f));
+		Assert.That(HordeStrengthRules.RaidAggro(12f, 0.5f, 150), Is.EqualTo(6f));
+		Assert.That(HordeStrengthRules.RaidAggro(12f, 1f, 150), Is.EqualTo(12f));
+	}
+
+	[Test]
+	public void AConquestAttackStopsAtTheCapInAggro()
+	{
+		Assert.That(HordeStrengthRules.RaidAggro(400f, 3f, 150), Is.EqualTo(150f * HordeStrengthRules.AverageUnitAggro));
+		Assert.That(HordeStrengthRules.RaidAggro(900f, 3f, 150), Is.EqualTo(900f));
+	}
+
+	[Test]
+	public void AnInvasionWaveEnemyCounts()
+	{
+		Assert.That(HordeStrengthRules.IsHordeUnit(true, false, 3, false), Is.True);
+	}
+
+	[Test]
+	public void AConquestAttackerOfAPlayersCrystalCounts()
+	{
+		Assert.That(HordeStrengthRules.IsHordeUnit(true, false, 0, true), Is.True);
+	}
+
+	[Test]
+	public void ACrystalDefenderDoesNot()
+	{
+		Assert.That(HordeStrengthRules.IsHordeUnit(true, false, 0, false), Is.False);
+	}
+
+	[Test]
+	public void ATreasureGuardDoesNot()
+	{
+		Assert.That(HordeStrengthRules.IsHordeUnit(true, true, 0, true), Is.False);
+		Assert.That(HordeStrengthRules.IsHordeUnit(true, true, 2, false), Is.False);
+	}
+
+	[Test]
+	public void AUnitOfAPlayerFactionDoesNot()
+	{
+		Assert.That(HordeStrengthRules.IsHordeUnit(false, false, 3, true), Is.False);
+	}
 }

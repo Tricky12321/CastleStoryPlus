@@ -461,7 +461,7 @@ internal static class Features
 
 	public const string HordeStrength = "HordeStrength";
 
-	public const string HordeStrengthInfo = "Invasion: the host's horde strength (0.5x to 3x, 1x = the game's own) scales the enemy waves' size (up to [HordeStrength] MaxWaveUnits enemies), health and damage; above 1x a wave comes from two sides (second spawn point, [HordeStrength] Flanking). Host only; the lobby's choice is sent to every player.";
+	public const string HordeStrengthInfo = "Invasion and Conquest: the host's horde strength (0.5x to 3x, 1x = the game's own) scales the enemy waves' (Conquest: the attacks on a player's crystal; not the crystals' defenders) size (up to [HordeStrength] MaxWaveUnits enemies), health and damage; above 1x a wave comes from two sides (second spawn point, [HordeStrength] Flanking). Host only; the lobby's choice is sent to every player.";
 
 	public const string SpawnDistance = "SpawnDistance";
 

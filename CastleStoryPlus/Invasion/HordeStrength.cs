@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Reflection;
 using BepInEx.Configuration;
+using Brix.Game;
 using Brix.Game.AI;
 using Brix.Game.AI.Damage;
 using CastleStoryPlus.Core;
@@ -13,9 +14,11 @@ using UnityEngine.Networking;
 namespace CastleStoryPlus.Invasion;
 
 // Horde strength (the host's choice in the lobby, HordeSettings.CurrentStrengthMultiplier, 0.5 to 3, 1 = the game's
-// own): the Corruptron waves of an Invasion game get more or fewer enemies, with more or less health, that hit harder or
-// softer. Only wave enemies count (a unit of a raid with a wave number, not a treasure guard), nothing else the enemy
-// faction owns.
+// own): the Corruptron waves of an Invasion game and the attacks on the players' crystals in Conquest get more or fewer
+// enemies, with more or less health, that hit harder or softer. Only those enemies count (HordeStrengthRules.IsHordeUnit:
+// an Invasion wave, a Conquest attacker), not the crystals' defenders, not a treasure guard, nothing else the enemy
+// faction owns. The sandbox has no enemies of this kind.
+// - Conquest: the size of the attack squad (Raid.lua SendPlayerAttack) is scaled the same way, in aggro, with the same cap.
 // - Wave size: the invasion script spends a budget on raid presets until none is affordable. The budget is scaled
 //   (Lua patch), the enemy count follows. Above 1 it is capped at MaxWaveUnits enemies' worth: every enemy is an AI
 //   unit with its own route searches, and the game's hardest preset reaches about 40 enemies in its last wave, so 150
@@ -61,6 +64,25 @@ internal static class HordeStrength
 			}
 			return DynValue.NewNumber(scaled);
 		});
+		// CastleStoryPlus.HordeRaidAggro(aggro): the size (in aggro) of the Conquest attack squad about to be put together.
+		LuaInjection.AddFunction("HordeRaidAggro", (ScriptExecutionContext context, CallbackArguments args) =>
+		{
+			if (args.Count < 1 || args[0].Type != DataType.Number || !SettingScope.Applies(SettingScopeRules.Setting.EnemyStrength))
+			{
+				return DynValue.Nil;
+			}
+			double aggro = args[0].Number;
+			float scaled = HordeStrengthRules.RaidAggro((float)aggro, Multiplier, _maxWaveUnits.Value);
+			if (scaled != (float)aggro)
+			{
+				Plugin.Log.LogInfo("HordeStrength: Conquest attack " + aggro.ToString("0.#") + " -> " + scaled.ToString("0.#") + " (strength " + Multiplier.ToString("0.##") + ")");
+			}
+			return DynValue.NewNumber(scaled);
+		});
+		// Conquest: the attack on a player's crystal (SendPlayerAttack). The crystals' defenders (SpawnDefenders) and the
+		// corruptrons' own moves against neutral crystals stay as the game makes them.
+		LuaInjection.AddPatch(Features.HordeStrength, "Gamemodes/conquest/Raid.lua", "local targetAggro = sv_Settings.baseCorruptronOffense + (Registry.currentLevel * sv_Settings.offenseIncreasePerLevel)\n", LuaInjection.Mode.InsertAfter,
+			"    ---Castle Story Plus (HordeStrength): the size of the attack\n    targetAggro = CastleStoryPlus.HordeRaidAggro(targetAggro) or targetAggro\n");
 		// CastleStoryPlus.HordeFlank({x1, z1, clear1, ...}, firstX, firstZ): a 1-based index of the second front's spawn
 		// point, or nil for no second front.
 		LuaInjection.AddFunction("HordeFlank", (ScriptExecutionContext context, CallbackArguments args) =>
@@ -118,21 +140,28 @@ end
 		get { return Mathf.Clamp(HordeSettings.CurrentStrengthMultiplier, 0.5f, 3f); }
 	}
 
-	// Whether the unit is an enemy of an invasion wave: the enemy faction's, in a raid with a wave number that is no
-	// treasure guards' (the guards' beasts are never part of a wave).
-	internal static bool IsWaveUnit(GameObject go)
+	// Whether the unit is an enemy the strength applies to (HordeStrengthRules.IsHordeUnit): an Invasion wave, or a
+	// Conquest raid on its way to a player's crystal, judged by the unit's raid as it is now (units change raids); not a
+	// crystal's defender, not a treasure guard, and only in the game modes with such enemies (the sandbox has none).
+	internal static bool IsHordeUnit(GameObject go)
 	{
-		return go != null && IsWaveUnit(go.GetComponent<Labor>());
+		return go != null && IsHordeUnit(go.GetComponent<Labor>());
 	}
 
-	internal static bool IsWaveUnit(Labor labor)
+	internal static bool IsHordeUnit(Labor labor)
 	{
 		if (labor == null || labor.faction == null || !labor.faction.isAI)
 		{
 			return false;
 		}
 		RaidProject raid = labor.Project as RaidProject;
-		return raid != null && raid.data != null && raid.data.WaveNumber > 0 && !Treasure.TreasureChests.IsGuardRaid(raid.gameObject);
+		if (raid == null || raid.data == null)
+		{
+			return false;
+		}
+		Faction target = (raid.AssignedCrystal != null) ? raid.AssignedCrystal.faction : null;
+		bool attacksPlayer = target != null && target != Faction.DefaultNeutral && !target.isAI && !target.IsSpectator;
+		return HordeStrengthRules.IsHordeUnit(true, Treasure.TreasureChests.IsGuardRaid(raid.gameObject), raid.data.WaveNumber, attacksPlayer) && SettingScope.Applies(SettingScopeRules.Setting.EnemyStrength);
 	}
 }
 
@@ -151,7 +180,7 @@ internal static class HordeDamagePatch
 
 	private static void Prefix(ref float value, GameObject attacker)
 	{
-		if (value > 0f && attacker != null && HordeSettings.CurrentStrengthMultiplier != 1f && NetworkServer.active && HordeStrength.IsWaveUnit(attacker))
+		if (value > 0f && attacker != null && HordeSettings.CurrentStrengthMultiplier != 1f && NetworkServer.active && HordeStrength.IsHordeUnit(attacker))
 		{
 			value *= HordeStrength.Multiplier;
 		}
@@ -165,7 +194,7 @@ internal static class HordeHealthPatch
 {
 	private static void Prefix(BricktronDamageReceiver __instance, ref float value)
 	{
-		if (value > 0f && HordeSettings.CurrentStrengthMultiplier != 1f && NetworkServer.active && HordeStrength.IsWaveUnit(__instance.Labor))
+		if (value > 0f && HordeSettings.CurrentStrengthMultiplier != 1f && NetworkServer.active && HordeStrength.IsHordeUnit(__instance.Labor))
 		{
 			value /= HordeStrength.Multiplier;
 		}

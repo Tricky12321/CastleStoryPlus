@@ -218,7 +218,7 @@ New blocks, new buildings and faster ways to build.
 | Invasion: a big warning before the next wave at 1 minute, 30 and 15 seconds, and a countdown from 5. | `WaveWarning` |
 | Invasion: an arrow on the screen points where the next wave will come from, 30 seconds before it. | `WaveDirection` |
 | Invasion: corruptron waves spawn at least 60 blocks from the nearest block a player has built, when the map has a spawn point that far (`[SpawnDistance] MinBlocks`), and the farther a spawn point is from the players' blocks the likelier it is picked; otherwise a random one. | `SpawnDistance` |
-| Invasion: the host's horde strength (0.5x to 3x, 1x = the game's own) scales the waves' size (capped by `[HordeStrength] MaxWaveUnits`), health and damage; above 1x a wave comes from two sides (`[HordeStrength] Flanking`). | `HordeStrength` |
+| Invasion and Conquest: the host's horde strength (0.5x to 3x, 1x = the game's own) scales the waves' (Conquest: the attacks on a player's crystal, not its defenders) size (capped by `[HordeStrength] MaxWaveUnits`), health and damage; above 1x a wave comes from two sides (`[HordeStrength] Flanking`). | `HordeStrength` |
 | Invasion: the units a warlock summons join its wave (its raid), so the wave is not over while they live, and the scoreboard counts them among the enemies left (#161). | `WarlockSummons` |
 | Respawn status under a dead worker's firefly (time left, missing energy). | `RespawnStatus` |
 | Energy hint above your home crystal when the firefly of a killed enemy or worker arrives ("+N energy"). | `EnergyHint` |
