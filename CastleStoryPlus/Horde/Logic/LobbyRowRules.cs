@@ -32,6 +32,12 @@ internal static class LobbyRowRules
 		return "+" + (int)Math.Round(perPlayer * 100f) + "%";
 	}
 
+	// The size of the icon PNG that suits the screen: 24 pixels up to a 1200 pixel high screen, 32 above (1440p and more).
+	internal static int IconSize(int screenHeight)
+	{
+		return (screenHeight > 1200) ? 32 : 24;
+	}
+
 	internal static string OnOffLabel(bool on)
 	{
 		return on ? "ON" : "OFF";

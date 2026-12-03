@@ -48,6 +48,7 @@ internal static class NativeLobbyRows
 		new Row
 		{
 			Setting = SettingScopeRules.Setting.CrystalsTogether,
+			Icon = "crystals-together",
 			Key = "Crystals together",
 			Options = OnOff,
 			Current = () => HordeSettings.CurrentCrystalsTogether ? 1 : 0,
@@ -56,6 +57,7 @@ internal static class NativeLobbyRows
 		new Row
 		{
 			Setting = SettingScopeRules.Setting.SeparateColours,
+			Icon = "separate-colours",
 			Key = "Separate colours",
 			Options = OnOff,
 			Current = () => HordeSettings.CurrentSeparateColours ? 1 : 0,
@@ -64,6 +66,7 @@ internal static class NativeLobbyRows
 		new Row
 		{
 			Setting = SettingScopeRules.Setting.SharedStorage,
+			Icon = "shared-storage",
 			Key = "Shared storage & racks",
 			Options = OnOff,
 			Current = () => HordeSettings.CurrentSharedStorage ? 1 : 0,
@@ -72,6 +75,7 @@ internal static class NativeLobbyRows
 		new Row
 		{
 			Setting = SettingScopeRules.Setting.EnemyStrength,
+			Icon = "enemy-strength",
 			Key = "Horde strength",
 			Options = () => LobbyRowRules.Labels(HordeRules.StrengthSteps, LobbyRowRules.StrengthLabel),
 			Current = () => LobbyRowRules.NearestIndex(HordeRules.StrengthSteps, HordeSettings.CurrentStrengthMultiplier),
@@ -80,6 +84,7 @@ internal static class NativeLobbyRows
 		new Row
 		{
 			Setting = SettingScopeRules.Setting.PerPlayerStrength,
+			Icon = "enemy-strength",
 			Key = "More per player",
 			Options = () => LobbyRowRules.Labels(HordeRules.PerPlayerSteps, LobbyRowRules.PerPlayerLabel),
 			Current = () => LobbyRowRules.NearestIndex(HordeRules.PerPlayerSteps, HordeSettings.CurrentPerPlayerStrength),
@@ -179,6 +184,7 @@ internal static class NativeLobbyRows
 		string[] options = row.Options();
 		int index = Mathf.Clamp(row.Current(), 0, options.Length - 1);
 		panel._keyLabel.text = row.Key;
+		ShowIcon(panel, row.Icon);
 		panel._keyLabel.color = BaseMenu.Colors.Black;
 		panel._valueLabel.color = BaseMenu.Colors.Black;
 		panel._arrowImage.color = BaseMenu.Colors.Black;
@@ -213,6 +219,38 @@ internal static class NativeLobbyRows
 			panel._valueLabel.text = options[chosen];
 			MenuSound.PlaySound(menu.SoundPrefix, MenuSound.Suffix.Select);
 		});
+	}
+
+	private const string IconName = "CSP_Icon";
+
+	// The row's icon at the left end of the row, the key text moved right to make room (once per panel; the panels are made
+	// again each time the screen opens). No icon file: the row stays as the game's own.
+	private static void ShowIcon(DropdownPanelComponent panel, string icon)
+	{
+		Transform host = panel._keyLabel.transform.parent;
+		if (string.IsNullOrEmpty(icon) || host == null || host.Find(IconName) != null)
+		{
+			return;
+		}
+		int size = ModIcons.SizeFor(Screen.height);
+		Sprite sprite = ModIcons.Get(icon, size);
+		if (sprite == null)
+		{
+			return;
+		}
+		GameObject go = new GameObject(IconName, typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+		go.transform.SetParent(host, false);
+		go.GetComponent<LayoutElement>().ignoreLayout = true;
+		Image image = go.GetComponent<Image>();
+		image.sprite = sprite;
+		image.raycastTarget = false;
+		RectTransform rect = go.GetComponent<RectTransform>();
+		rect.anchorMin = rect.anchorMax = new Vector2(0f, 0.5f);
+		rect.pivot = new Vector2(0f, 0.5f);
+		rect.anchoredPosition = new Vector2(8f, 0f);
+		rect.sizeDelta = new Vector2(size, size);
+		RectTransform label = panel._keyLabel.rectTransform;
+		label.offsetMin = new Vector2(label.offsetMin.x + size + 12f, label.offsetMin.y);
 	}
 
 	private static bool SameOptions(List<Dropdown.OptionData> have, string[] want)

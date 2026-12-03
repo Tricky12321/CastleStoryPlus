@@ -46,4 +46,14 @@ public class LobbyRowRulesTests
 		Assert.That(LobbyRowRules.PresetMaxFactions(null), Is.EqualTo(SeparateColoursRules.Unlimited));
 		Assert.That(LobbyRowRules.PresetMaxFactions("many"), Is.EqualTo(SeparateColoursRules.Unlimited));
 	}
+
+	[Test]
+	public void TheIconSizeFollowsTheScreenHeight()
+	{
+		Assert.That(LobbyRowRules.IconSize(720), Is.EqualTo(24));
+		Assert.That(LobbyRowRules.IconSize(1080), Is.EqualTo(24));
+		Assert.That(LobbyRowRules.IconSize(1200), Is.EqualTo(24));
+		Assert.That(LobbyRowRules.IconSize(1440), Is.EqualTo(32));
+		Assert.That(LobbyRowRules.IconSize(2160), Is.EqualTo(32));
+	}
 }

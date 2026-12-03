@@ -63,7 +63,7 @@
 
   <!-- Files shipped next to the plugin (Assets, Lua): Essentials has only its own logo. -->
   <ItemGroup Condition="'$(MSBuildProjectName)' == 'CastleStoryPlus'">
-    <EditionExcludedFile Condition="'$(Edition)' == 'Essentials'" Include="Assets/Beasts/**;Assets/Build/**;Assets/Market/**;Assets/Resources/**;Assets/Upgrades/**;Assets/logo.png;Assets/plus.png" />
+    <EditionExcludedFile Condition="'$(Edition)' == 'Essentials'" Include="Assets/Beasts/**;Assets/Build/**;Assets/Icons/**;Assets/Market/**;Assets/Resources/**;Assets/Upgrades/**;Assets/logo.png;Assets/plus.png" />
     <EditionExcludedFile Condition="'$(Edition)' != 'Essentials'" Include="Assets/logo_essentials.png;Assets/plus_essentials.png" />
     <None Remove="@(EditionExcludedFile)" />
   </ItemGroup>
