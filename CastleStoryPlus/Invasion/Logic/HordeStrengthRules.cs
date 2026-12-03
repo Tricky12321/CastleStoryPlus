@@ -11,6 +11,9 @@ internal static class HordeStrengthRules
 	// The strength the horde has with players players: the host's multiplier, and for every player beyond the first a
 	// further perPlayer share of it (1 + k per extra player). One player (or none) gets the multiplier as it is. The wave
 	// budget's cap (MaxWaveUnits) is applied on top of it, where the budget is scaled.
+	// Ceiling of the effective strength: with 8 players at the top settings it would reach 24x health and damage.
+	internal const float MaxEffective = 6f;
+
 	internal static float Effective(float multiplier, float perPlayer, int players)
 	{
 		if (float.IsNaN(multiplier) || multiplier <= 0f)
@@ -18,7 +21,7 @@ internal static class HordeStrengthRules
 			return 1f;
 		}
 		float k = float.IsNaN(perPlayer) ? 0f : Math.Max(0f, perPlayer);
-		return multiplier * (1f + k * Math.Max(0, players - 1));
+		return Math.Min(MaxEffective, multiplier * (1f + k * Math.Max(0, players - 1)));
 	}
 
 	// The strength as the lobby shows it: the result and where it comes from, e.g. "x2.0 (1.0 + 50% x 2 extra players)".

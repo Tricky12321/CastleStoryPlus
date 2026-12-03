@@ -169,4 +169,11 @@ public class HordeStrengthRulesTests
 		Assert.That(HordeStrengthRules.Describe(1.5f, 0.5f, 1), Is.EqualTo("x1.5"));
 		Assert.That(HordeStrengthRules.Describe(2f, 0f, 4), Is.EqualTo("x2.0"));
 	}
+
+	[Test]
+	public void EffectiveStrengthIsCappedForLargeGroups()
+	{
+		Assert.That(HordeStrengthRules.Effective(3f, 1f, 8), Is.EqualTo(HordeStrengthRules.MaxEffective));
+		Assert.That(HordeStrengthRules.Effective(1f, 0.5f, 3), Is.EqualTo(2f).Within(0.0001f));
+	}
 }
