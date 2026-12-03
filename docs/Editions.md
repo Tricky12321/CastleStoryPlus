@@ -187,6 +187,7 @@ switched off on the host no edition is sent either.
 | `LeanCoal` | Out | Balance (and coal comes from Metallurgy) |
 | `LoadRelief` | In | AI: workers no longer freeze with a load nothing can store |
 | `LobbyStart` | In | Multiplayer bug fix: the lobby hung at 0 % loaded |
+| `LobbyTeamCommands` | Out | New lobby commands (convenience) |
 | `LuaHeapShrink` | In | Performance: shorter garbage collection pauses |
 | `LuaStackShrink` | In | Performance: shorter garbage collection pauses |
 | `Market` | Out | A new building |
