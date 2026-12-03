@@ -26,8 +26,8 @@
     <Compile Remove="Combat/ArcherAccuracyPatch.cs;Combat/GlowTint.cs;Combat/ArtificerHealing.cs;Combat/CriticalHits.cs;Combat/Healtron.cs;Combat/HealtronPatches.cs;Combat/Retreat.cs;Combat/WallLean.cs;Combat/WorkerFear.cs;Combat/Logic/FearRules.cs" />
     <!-- Economy: new workshop and quarry controls, dark crystals, the energy multiplier. -->
     <Compile Remove="Economy/CraftLoopLimit.cs;Economy/DarkCrystalStockpileWheel.cs;Economy/DarkCrystals.cs;Economy/EnergyPatch.cs;Economy/QuarryDepth.cs;Economy/QuarryLimit.cs;Economy/WorkshopFetchRange.cs;Economy/WorkshopFetchRangeBlueprints.cs;Economy/WorkshopPriority.cs;Economy/WorkshopSetup.cs" />
-    <Compile Remove="Invasion/SpawnDistance.cs;Invasion/CrystalsTogether.cs;Invasion/Logic/CrystalRingRules.cs;Invasion/HordeStrength.cs;Invasion/Logic/HordeStrengthRules.cs" />
-    <Compile Remove="Horde/HordeSync.cs;UI/HordeLobby.cs" />
+    <Compile Remove="Invasion/SpawnDistance.cs;Invasion/CrystalsTogether.cs;Invasion/Logic/CrystalRingRules.cs;Invasion/HordeStrength.cs;Invasion/Logic/HordeStrengthRules.cs;Invasion/LastCrystalStanding.cs" />
+    <Compile Remove="Horde/HordeSync.cs;UI/HordeLobby.cs;Horde/PopulationCap.cs" />
     <Compile Remove="Menus/AutoContinue.cs;Menus/ContinueButtonPatch.cs;Menus/DialogButtonsPatch.cs;Menus/SpeedKeys.cs;Menus/WaveInterval.cs" />
     <Compile Remove="Multiplayer/GameChat.cs;Multiplayer/MaxPlayers.cs;Multiplayer/SharedPause.cs;Multiplayer/Logic/PauseRules.cs;Horde/SharedStorage.cs" />
     <Compile Remove="Nature/SaplingArea.cs;Nature/Saplings.cs;Nature/TreeFarm.cs;Nature/TreeStumps.cs;Nature/WildPlants.cs;Nature/WornPaths.cs;Nature/WiderVision.cs" />
