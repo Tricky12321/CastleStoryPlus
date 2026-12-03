@@ -8,26 +8,32 @@ public class SharedStorageRulesTests
 	[Test]
 	public void AlliedPlayerSharesWhenOn()
 	{
-		Assert.That(SharedStorageRules.Shares(true, false, true, true), Is.True);
+		Assert.That(SharedStorageRules.Shares(true, false, true, true, false), Is.True);
 	}
 
 	[Test]
 	public void OffIsVanilla()
 	{
-		Assert.That(SharedStorageRules.Shares(false, false, true, true), Is.False);
+		Assert.That(SharedStorageRules.Shares(false, false, true, true, false), Is.False);
 	}
 
 	[Test]
 	public void OwnFactionIsLeftToTheGame()
 	{
-		Assert.That(SharedStorageRules.Shares(true, true, true, true), Is.False);
+		Assert.That(SharedStorageRules.Shares(true, true, true, true, false), Is.False);
 	}
 
 	[Test]
 	public void NeutralAndEnemyOwnersNeverShare()
 	{
-		Assert.That(SharedStorageRules.Shares(true, false, false, true), Is.False);
-		Assert.That(SharedStorageRules.Shares(true, false, true, false), Is.False);
+		Assert.That(SharedStorageRules.Shares(true, false, false, true, false), Is.False);
+		Assert.That(SharedStorageRules.Shares(true, false, true, false, false), Is.False);
+	}
+
+	[Test]
+	public void AnAllyThatKeepsItsStorageIsNotUsed()
+	{
+		Assert.That(SharedStorageRules.Shares(true, false, true, true, true), Is.False);
 	}
 
 	[TestCase(10f, 48f, true)]

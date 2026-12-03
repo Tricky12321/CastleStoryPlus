@@ -29,7 +29,7 @@
     <Compile Remove="Invasion/SpawnDistance.cs;Invasion/CrystalsTogether.cs;Invasion/Logic/CrystalRingRules.cs;Invasion/HordeStrength.cs;Invasion/Logic/HordeStrengthRules.cs;Invasion/LastCrystalStanding.cs" />
     <Compile Remove="Horde/HordeSync.cs;UI/HordeLobby.cs;Horde/SeparateColours.cs" />
     <Compile Remove="Menus/AutoContinue.cs;Menus/ContinueButtonPatch.cs;Menus/DialogButtonsPatch.cs;Menus/SpeedKeys.cs;Menus/WaveInterval.cs" />
-    <Compile Remove="Multiplayer/GameChat.cs;Multiplayer/MaxPlayers.cs;Multiplayer/SharedPause.cs;Multiplayer/Logic/PauseRules.cs;Horde/SharedStorage.cs" />
+    <Compile Remove="Multiplayer/GameChat.cs;Multiplayer/MaxPlayers.cs;Multiplayer/SharedPause.cs;Multiplayer/Logic/PauseRules.cs;Horde/SharedStorage.cs;Horde/StorageSharing.cs" />
     <Compile Remove="Nature/SaplingArea.cs;Nature/Saplings.cs;Nature/TreeFarm.cs;Nature/TreeStumps.cs;Nature/WildPlants.cs;Nature/WornPaths.cs;Nature/WiderVision.cs" />
     <Compile Remove="Pathfinding/Ladders.cs;Pathfinding/NoGoZones.cs;Pathfinding/NoGoZonesSearch.cs;Pathfinding/NoGoZonesTool.cs;Pathfinding/Roads.cs;Pathfinding/RoadsSync.cs" />
     <Compile Remove="Saving/AutoSave.cs" />

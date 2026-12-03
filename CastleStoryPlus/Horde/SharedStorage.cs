@@ -50,7 +50,60 @@ internal static class SharedStorage
 			return false;
 		}
 		bool player = owner != Faction.DefaultNeutral && !owner.isAI && !owner.IsSpectator;
-		return SharedStorageRules.Shares(true, user == owner, player, player && Affiliation.IsAllied(user, owner));
+		return SharedStorageRules.Shares(true, user == owner, player, player && Affiliation.IsAllied(user, owner), HordeSettings.OptedOutFactions.Contains(owner.ID));
+	}
+
+	// Whether some other player's faction is allied to user's (whether it has anyone to share with), whatever they chose.
+	internal static bool HasAllyPlayer(Faction user)
+	{
+		if (user == null)
+		{
+			return false;
+		}
+		List<Faction> all = Faction.GetAllFactions();
+		for (int i = 0; i < all.Count; i++)
+		{
+			Faction other = all[i];
+			if (other != null && other != user && other != Faction.DefaultNeutral && !other.isAI && !other.IsSpectator && other.HasOwner() && Affiliation.IsAllied(user, other))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// The stock counters follow a change of who shares: the allied stockpiles that count are added to the local faction's
+	// storage, the others taken out (the observer only decides when a stockpile is built or destroyed).
+	internal static void RefreshCounters()
+	{
+		User local = User.LocalUser;
+		AutoList list = BrixSingleton<AutoList>.Instance;
+		if (!Active || local == null || local.faction == null || local.faction.Storage == null || list == null)
+		{
+			return;
+		}
+		HashSet<GameObject> piles = list.GetInstances(ObjetsDynamiques.Palette);
+		if (piles == null)
+		{
+			return;
+		}
+		foreach (GameObject go in piles)
+		{
+			Faction owner = (go != null) ? Faction.GetFaction(go) : null;
+			Recepteur recepteur = (owner != null && owner != local.faction) ? go.GetComponent<Recepteur>() : null;
+			if (recepteur == null)
+			{
+				continue;
+			}
+			if (IsAlliedStockpile(go.transform))
+			{
+				local.faction.Storage.storage.Add(recepteur);
+			}
+			else
+			{
+				local.faction.Storage.storage.Remove(recepteur);
+			}
+		}
 	}
 
 	// The own or an allied tool rack (the game's own test is Faction.IsSame).

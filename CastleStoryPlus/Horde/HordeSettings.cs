@@ -34,6 +34,11 @@ internal static class HordeSettings
 
 	internal static float CurrentPerPlayerStrength { get; set; } = HordeRules.DefaultPerPlayer;
 
+	// The player factions (Faction.ID) that turned "Share my storage" off in the game (StorageSharing). The host decides it
+	// from the players' choices and sends it with the other settings (HordeSync); a client holds the host's list. Not in
+	// the config: it is a choice of one game.
+	internal static readonly System.Collections.Generic.HashSet<int> OptedOutFactions = new System.Collections.Generic.HashSet<int>();
+
 	internal static void Bind(ConfigFile config)
 	{
 		CrystalsTogether = config.Bind("Horde", "CrystalsTogether", false, "Invasion with several players: every team's crystal spawns next to the others, so the castle is built together.");

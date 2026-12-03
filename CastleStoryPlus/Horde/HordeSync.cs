@@ -112,7 +112,7 @@ internal static class HordeSync
 		HordeSettings.ResetToLocal();
 		if (NetworkServer.active && Neo.IsMultiplayer)
 		{
-			int[] payload = HordeRules.Pack(HordeSettings.CurrentCrystalsTogether, HordeSettings.CurrentSharedStorage, HordeSettings.CurrentStrengthMultiplier, HordeSettings.CurrentSeparateColours, HordeSettings.CurrentPerPlayerStrength);
+			int[] payload = HordeRules.Pack(HordeSettings.CurrentCrystalsTogether, HordeSettings.CurrentSharedStorage, HordeSettings.CurrentStrengthMultiplier, HordeSettings.CurrentSeparateColours, HordeSettings.CurrentPerPlayerStrength, HordeSettings.OptedOutFactions);
 			string key = string.Join(",", payload);
 			if (key != _sent || Time.unscaledTime >= _nextBroadcast)
 			{
@@ -130,7 +130,7 @@ internal static class HordeSync
 		{
 			return;
 		}
-		if (!HordeRules.Unpack(message.Values, out bool crystals, out bool storage, out float strength, out bool separate, out float perPlayer))
+		if (!HordeRules.Unpack(message.Values, out bool crystals, out bool storage, out float strength, out bool separate, out float perPlayer, out int[] optedOut))
 		{
 			if (!_warnedLayout)
 			{
@@ -149,6 +149,13 @@ internal static class HordeSync
 		HordeSettings.CurrentStrengthMultiplier = strength;
 		HordeSettings.CurrentSeparateColours = separate;
 		HordeSettings.CurrentPerPlayerStrength = perPlayer;
+		// The host's list of players that keep their storage to themselves; the stock counters follow it.
+		if (!HordeSettings.OptedOutFactions.SetEquals(optedOut))
+		{
+			HordeSettings.OptedOutFactions.Clear();
+			HordeSettings.OptedOutFactions.UnionWith(optedOut);
+			SharedStorage.RefreshCounters();
+		}
 	}
 }
 
