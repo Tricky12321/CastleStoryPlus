@@ -319,6 +319,10 @@ internal static class Features
 
 	public const string StockpileFilterInfo = "A stockpile can be limited to some resources: select it and pick the resources it takes in a small window (stone, bricks, wood, planks, iron, coal, crystals, ...). A resource left out is no longer brought there; what is already on it stays. It is the game's own accept-only list, so it is saved with the stockpile and synced to the other players.";
 
+	public const string StorageFullWarning = "StorageFullWarning";
+
+	public const string StorageFullWarningInfo = "When workers keep finding no stockpile for what they carry, the game's chat says once that the stockpiles are full (naming the resource when it is a common one), then stays quiet for [Storage] FullWarningCooldown seconds (180). Only the host is told in a multiplayer game.";
+
 	public const string KitBundles = "KitBundles";
 
 	public const string KitBundlesInfo = "Every soldier kit is one item (Knight kit, Archer kit, ...): the kit recipes make one bundle with the summed cost and work instead of separate pieces, a soldier that equips a bundle unpacks it, one that hands in a whole kit packs it again, and loose whole kits on a weapon stand are packed into a bundle. Saves with kit bundles need the mod (bundles already made are still unpacked with this switched off).";

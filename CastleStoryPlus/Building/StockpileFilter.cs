@@ -76,6 +76,23 @@ internal static class StockpileFilter
 		return null;
 	}
 
+	// The name of the resource as the filter window shows it, or null for one it does not list.
+	internal static string NameOf(Ressource resource)
+	{
+		if (resource == null)
+		{
+			return null;
+		}
+		foreach (Kind kind in Kinds)
+		{
+			if (kind.Resource.GetType() == resource.GetType())
+			{
+				return kind.Name;
+			}
+		}
+		return null;
+	}
+
 	internal static bool Takes(Recepteur recepteur, int kind)
 	{
 		return recepteur != null && !recepteur.IsExcluding(Kinds[kind].Resource);

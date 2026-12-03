@@ -247,6 +247,7 @@ switched off on the host no edition is sent either.
 | `StockpileSpill` | Out (borderline) | Balance: demolished storage keeps its contents |
 | `StockpileTooltip` | Out | A new information display |
 | `StrandedItems` | In | Bug fix: items stuck on buildings where workers cannot reach them |
+| `StorageFullWarning` | Out | A new notice |
 | `StuckEscape` | In | Worker AI: a bricktron shut in a hole digs its way out |
 | `StuckReset` | In | AI failsafe: hanging workers start afresh |
 | `SystemLog` | In | Diagnostics (debug mode only) |
