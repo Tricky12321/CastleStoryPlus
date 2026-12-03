@@ -65,6 +65,7 @@ internal static class Routes
 		ExperimentEndpoints.Add(routes);
 		JitEndpoints.Add(routes);
 		NetEndpoints.Add(routes);
+		LobbyEndpoints.Add(routes);
 		VisionEndpoints.Add(routes);
 #if UNITY6
 		DesyncEndpoints.Add(routes);

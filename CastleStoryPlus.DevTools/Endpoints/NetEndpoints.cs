@@ -259,7 +259,7 @@ internal static class NetEndpoints
 			"cheats", CheatsState());
 	}
 
-	private static object Host(ApiRequest request)
+	internal static object Host(ApiRequest request)
 	{
 		RequireTitleScreen();
 		int port = request.Int("port", UNetManager.HostingPort);
@@ -270,7 +270,7 @@ internal static class NetEndpoints
 		return Obj("hosting", true, "port", port);
 	}
 
-	private static object Join(ApiRequest request)
+	internal static object Join(ApiRequest request)
 	{
 		RequireTitleScreen();
 		string address = request.String("address", null);
@@ -303,7 +303,7 @@ internal static class NetEndpoints
 		return Obj("ready", value);
 	}
 
-	private static object Start(ApiRequest request)
+	internal static object Start(ApiRequest request)
 	{
 		RequireLobby();
 		if (!LobbyMenu.Player.isHost)
@@ -319,7 +319,7 @@ internal static class NetEndpoints
 		return Obj("starting", true);
 	}
 
-	private static object Mode(ApiRequest request)
+	internal static object Mode(ApiRequest request)
 	{
 		RequireLobby();
 		if (!NetworkServer.active)
