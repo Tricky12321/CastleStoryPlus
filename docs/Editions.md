@@ -172,6 +172,7 @@ switched off on the host no edition is sent either.
 | `GuardianSounds` | Out | Sounds of the treasure guardians |
 | `Healtron` | Out | A new enemy |
 | `HiddenDeliveries` | In | Multiplayer bug fix |
+| `HordeLobby` | Out | Gameplay: co-op Invasion settings (crystals together, shared storage, strength) |
 | `IdleLog` | In | Diagnostics |
 | `ItemHint` | Out | A new information display |
 | `JobBoard` | In | Worker AI performance: idle workers skip tasks that just had nothing |

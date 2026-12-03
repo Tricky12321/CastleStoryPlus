@@ -683,6 +683,10 @@ internal static class Features
 
 	public const string CheatGuardInfo = "Multiplayer: no debug cheats unless the host allows them (\"Cheats\" in the lobby, off by default; the choice is sent to every player). While they are off the host refuses other players' spawn commands and every instant build or demolition, and the debug menu and the developer API refuse their cheats (energy, bricktrons, resources, enemies, waves, time of day, instant build, fog of war, x-ray, critical hits) on every player. Single player is not affected.";
 
+	public const string HordeLobby = "HordeLobby";
+
+	public const string HordeLobbyInfo = "Co-op Invasion settings, chosen by the host in the lobby (\"Invasion\" panel: crystals together, shared storage and weapon racks, horde strength 0.5x to 3x) and sent to every player; single player uses [Horde] in the config.";
+
 	public const string GameChat = "GameChat";
 
 	public const string GameChatInfo = "Multiplayer: chat messages in a game go away after [Multiplayer] ChatFadeSeconds (12; 0: they stay) and show again while the chat is open for typing; [Multiplayer] Chat = false switches the chat box in a game off (the lobby's chat stays).";
