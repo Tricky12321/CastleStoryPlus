@@ -469,7 +469,7 @@ internal static class Features
 
 	public const string HordeStrength = "HordeStrength";
 
-	public const string HordeStrengthInfo = "Invasion and Conquest: the host's horde strength (0.5x to 3x, 1x = the game's own) scales the enemy waves' (Conquest: the attacks on a player's crystal; not the crystals' defenders) size (up to [HordeStrength] MaxWaveUnits enemies), health and damage; above 1x a wave comes from two sides (second spawn point, [HordeStrength] Flanking). Host only; the lobby's choice is sent to every player.";
+	public const string HordeStrengthInfo = "Invasion and Conquest: the host's horde strength (0.5x to 3x, 1x = the game's own) scales the enemy waves' (Conquest: the attacks on a player's crystal; not the crystals' defenders) size (up to [HordeStrength] MaxWaveUnits enemies), health and damage; it grows by [Horde] PerPlayerStrength (50% by default) for every player beyond the first; above 1x a wave comes from two sides (second spawn point, [HordeStrength] Flanking). Host only; the lobby's choice is sent to every player.";
 
 	public const string SpawnDistance = "SpawnDistance";
 
@@ -697,7 +697,7 @@ internal static class Features
 
 	public const string HordeLobby = "HordeLobby";
 
-	public const string HordeLobbyInfo = "Co-op Invasion settings, chosen by the host in the lobby (\"Invasion\" panel: crystals together, shared storage and weapon racks, horde strength 0.5x to 3x) and sent to every player; single player uses [Horde] in the config.";
+	public const string HordeLobbyInfo = "Game settings, chosen by the host in the lobby and sent to every player, in two groups shown only where they do something: Game (crystals together, separate colours, shared storage and weapon racks) and Enemies (horde strength 0.5x to 3x, more per player 0% to 100%); single player uses [Horde] in the config.";
 
 	public const string GameChat = "GameChat";
 
@@ -709,7 +709,7 @@ internal static class Features
 
 	public const string CrystalsTogether = "CrystalsTogether";
 
-	public const string CrystalsTogetherInfo = "Invasion with several teams (co-op allies): with \"crystals together\" on (the host's choice in the lobby, [Horde] CrystalsTogether), every team's starting crystal, its bricktrons and its gather point are placed in a ring four voxels around the first team's, on free ground at about the same height, so the friends build one castle. A wave aims at a random crystal as before. Single player and the setting off: as the game does.";
+	public const string CrystalsTogetherInfo = "Allied players with a colour each (co-op Invasion, Conquest COOP, 2 against 2): with \"crystals together\" on (the host's choice in the lobby, [Horde] CrystalsTogether), the starting crystals of a team's factions, their bricktrons and gather points are placed in a ring four voxels around the team's first, on free ground at about the same height, so the friends build one castle; different teams stay apart. A wave aims at a random crystal as before. Single player and the setting off: as the game does.";
 
 	public const string SeparateColours = "SeparateColours";
 
@@ -721,5 +721,5 @@ internal static class Features
 
 	public const string SharedStorage = "SharedStorage";
 
-	public const string SharedStorageInfo = "Co-op, allies that are separate factions: with the host's \"shared storage\" setting on, bricktrons use an allied player's stockpiles and weapon racks as their own (take material, store goods, equip and store gear), and the stock counters, build menu and shortage lists add up the allies' stock. Off: as the game. (The game's co-op presets put all players in one faction, which shares already.)";
+	public const string SharedStorageInfo = "Co-op, allies that are separate factions: with the host's \"shared storage\" setting on, bricktrons use an allied player's stockpiles and weapon racks as their own (take material, store goods, equip and store gear), and the stock counters, build menu and shortage lists add up the allies' stock; each player can switch \"Share my storage\" off in the in-game settings sidebar. Off: as the game. (The game's co-op presets put all players in one faction, which shares already.)";
 }

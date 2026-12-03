@@ -137,7 +137,7 @@ switched off on the host no edition is sent either.
 | `CriticalHits` | Out | A new combat mechanic |
 | `CrowdPathing` | In | Pathfinding: units climb beside an ally instead of waiting below it |
 | `CsMenus` | In | Infrastructure: menus drawn in C# (Lua UI port) |
-| `CrystalsTogether` | Out | A new multiplayer game setting (co-op Invasion) |
+| `CrystalsTogether` | Out | A new multiplayer game setting (allied players start together, Invasion and Conquest) |
 | `CustomBlocks` | Out | New blocks |
 | `DarkCrystals` | Out | A new resource |
 | `DebugMenu` | In (borderline) | Diagnostics (debug mode only, cheats guarded in multiplayer); the in-game tests use it |
@@ -173,7 +173,7 @@ switched off on the host no edition is sent either.
 | `GuardianSounds` | Out | Sounds of the treasure guardians |
 | `Healtron` | Out | A new enemy |
 | `HiddenDeliveries` | In | Multiplayer bug fix |
-| `HordeLobby` | Out | Gameplay: co-op Invasion settings (crystals together, shared storage, strength) |
+| `HordeLobby` | Out | Gameplay: game and enemy settings in the lobby (crystals together, shared storage, strength) |
 | `IdleLog` | In | Diagnostics |
 | `ItemHint` | Out | A new information display |
 | `JobBoard` | In | Worker AI performance: idle workers skip tasks that just had nothing |
@@ -182,6 +182,7 @@ switched off on the host no edition is sent either.
 | `Ladders` | Out | A new building |
 | `LargerTasks` | Out | Task areas larger than the game allows |
 | `LargeStockpile` | Out | A new building |
+| `LastCrystalStanding` | Out | A new multiplayer rule (co-op Invasion: the allies lose together) |
 | `LauncherOptions` | In (borderline) | Bug fix: the launcher forgot its resolution and fullscreen choice |
 | `LeanCoal` | Out | Balance (and coal comes from Metallurgy) |
 | `LoadRelief` | In | AI: workers no longer freeze with a load nothing can store |
@@ -232,7 +233,7 @@ switched off on the host no edition is sent either.
 | `SaveAndLeave` | Out | New dialog buttons (convenience) |
 | `SavedTeams` | In (borderline) | Multiplayer fix: allies no longer start as enemies in a loaded save |
 | `SeparateColours` | Out | A new multiplayer game setting (co-op Invasion) |
-| `SharedStorage` | Out | Gameplay: allied players share stockpiles and weapon racks (host setting) |
+| `SharedStorage` | Out | Gameplay: allied players share stockpiles and weapon racks (host setting, each player can opt out) |
 | `SidePlanks` | Out (borderline) | Changes the building support rules |
 | `SoldierPosts` | Out | A new order |
 | `SpawnDistance` | Out | Balance: where waves spawn |
