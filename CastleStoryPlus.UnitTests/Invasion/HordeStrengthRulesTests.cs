@@ -129,4 +129,44 @@ public class HordeStrengthRulesTests
 	{
 		Assert.That(HordeStrengthRules.IsHordeUnit(false, false, 3, true), Is.False);
 	}
+
+	[Test]
+	public void EveryPlayerBeyondTheFirstAddsTheShare()
+	{
+		Assert.That(HordeStrengthRules.Effective(1f, 0.5f, 1), Is.EqualTo(1f));
+		Assert.That(HordeStrengthRules.Effective(1f, 0.5f, 2), Is.EqualTo(1.5f));
+		Assert.That(HordeStrengthRules.Effective(1f, 0.5f, 3), Is.EqualTo(2f));
+		Assert.That(HordeStrengthRules.Effective(2f, 0.5f, 3), Is.EqualTo(4f));
+		Assert.That(HordeStrengthRules.Effective(1.5f, 1f, 4), Is.EqualTo(6f));
+	}
+
+	[Test]
+	public void NoShareOrNoPlayersLeavesTheMultiplier()
+	{
+		Assert.That(HordeStrengthRules.Effective(1.5f, 0f, 4), Is.EqualTo(1.5f));
+		Assert.That(HordeStrengthRules.Effective(1.5f, 0.5f, 0), Is.EqualTo(1.5f));
+		Assert.That(HordeStrengthRules.Effective(1.5f, -1f, 4), Is.EqualTo(1.5f));
+		Assert.That(HordeStrengthRules.Effective(1.5f, float.NaN, 4), Is.EqualTo(1.5f));
+		Assert.That(HordeStrengthRules.Effective(float.NaN, 0.5f, 4), Is.EqualTo(1f));
+	}
+
+	[Test]
+	public void ThePlayersAreTheOwnersOfThePlayerFactions()
+	{
+		Assert.That(HordeStrengthRules.Players(new[] { 1, 1, 0, 0 }), Is.EqualTo(2));
+		// Five players on four colours, one colour shared.
+		Assert.That(HordeStrengthRules.Players(new[] { 1, 2, 1, 1 }), Is.EqualTo(5));
+		Assert.That(HordeStrengthRules.Players(new int[0]), Is.EqualTo(1));
+		Assert.That(HordeStrengthRules.Players(null), Is.EqualTo(1));
+		Assert.That(HordeStrengthRules.Players(new[] { 0, -2 }), Is.EqualTo(1));
+	}
+
+	[Test]
+	public void TheLobbyShowsTheResultAndWhereItComesFrom()
+	{
+		Assert.That(HordeStrengthRules.Describe(1f, 0.5f, 3), Is.EqualTo("x2.0 (1.0 + 50% x 2 extra players)"));
+		Assert.That(HordeStrengthRules.Describe(1f, 0.5f, 2), Is.EqualTo("x1.5 (1.0 + 50% x 1 extra player)"));
+		Assert.That(HordeStrengthRules.Describe(1.5f, 0.5f, 1), Is.EqualTo("x1.5"));
+		Assert.That(HordeStrengthRules.Describe(2f, 0f, 4), Is.EqualTo("x2.0"));
+	}
 }

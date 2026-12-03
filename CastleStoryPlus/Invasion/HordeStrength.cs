@@ -4,6 +4,7 @@ using BepInEx.Configuration;
 using Brix.Game;
 using Brix.Game.AI;
 using Brix.Game.AI.Damage;
+using Brix.Network;
 using CastleStoryPlus.Core;
 using CastleStoryPlus.Horde;
 using HarmonyLib;
@@ -14,7 +15,8 @@ using UnityEngine.Networking;
 namespace CastleStoryPlus.Invasion;
 
 // Horde strength (the host's choice in the lobby, HordeSettings.CurrentStrengthMultiplier, 0.5 to 3, 1 = the game's
-// own): the Corruptron waves of an Invasion game and the attacks on the players' crystals in Conquest get more or fewer
+// own, and for every player beyond the first a further share of it, HordeSettings.CurrentPerPlayerStrength: Effective =
+// multiplier x (1 + share x (players - 1)), HordeStrengthRules.Effective): the Corruptron waves of an Invasion game and the attacks on the players' crystals in Conquest get more or fewer
 // enemies, with more or less health, that hit harder or softer. Only those enemies count (HordeStrengthRules.IsHordeUnit:
 // an Invasion wave, a Conquest attacker), not the crystals' defenders, not a treasure guard, nothing else the enemy
 // faction owns. The sandbox has no enemies of this kind.
@@ -57,10 +59,10 @@ internal static class HordeStrength
 				return DynValue.Nil;
 			}
 			double budget = args[0].Number;
-			float scaled = HordeStrengthRules.WaveBudget((float)budget, Multiplier, _maxWaveUnits.Value);
+			float scaled = HordeStrengthRules.WaveBudget((float)budget, Effective, _maxWaveUnits.Value);
 			if (scaled != (float)budget)
 			{
-				Plugin.Log.LogInfo("HordeStrength: wave budget " + budget.ToString("0.#") + " -> " + scaled.ToString("0.#") + " (strength " + Multiplier.ToString("0.##") + ")");
+				Plugin.Log.LogInfo("HordeStrength: wave budget " + budget.ToString("0.#") + " -> " + scaled.ToString("0.#") + " (strength " + Effective.ToString("0.##") + ")");
 			}
 			return DynValue.NewNumber(scaled);
 		});
@@ -72,10 +74,10 @@ internal static class HordeStrength
 				return DynValue.Nil;
 			}
 			double aggro = args[0].Number;
-			float scaled = HordeStrengthRules.RaidAggro((float)aggro, Multiplier, _maxWaveUnits.Value);
+			float scaled = HordeStrengthRules.RaidAggro((float)aggro, Effective, _maxWaveUnits.Value);
 			if (scaled != (float)aggro)
 			{
-				Plugin.Log.LogInfo("HordeStrength: Conquest attack " + aggro.ToString("0.#") + " -> " + scaled.ToString("0.#") + " (strength " + Multiplier.ToString("0.##") + ")");
+				Plugin.Log.LogInfo("HordeStrength: Conquest attack " + aggro.ToString("0.#") + " -> " + scaled.ToString("0.#") + " (strength " + Effective.ToString("0.##") + ")");
 			}
 			return DynValue.NewNumber(scaled);
 		});
@@ -87,7 +89,7 @@ internal static class HordeStrength
 		// point, or nil for no second front.
 		LuaInjection.AddFunction("HordeFlank", (ScriptExecutionContext context, CallbackArguments args) =>
 		{
-			if (!_flanking.Value || Multiplier <= 1f || args.Count < 3 || args[0].Type != DataType.Table)
+			if (!_flanking.Value || Effective <= 1f || args.Count < 3 || args[0].Type != DataType.Table)
 			{
 				return DynValue.Nil;
 			}
@@ -140,6 +142,60 @@ end
 		get { return Mathf.Clamp(HordeSettings.CurrentStrengthMultiplier, 0.5f, 3f); }
 	}
 
+	private static float _effective = 1f;
+
+	private static float _effectiveAt = -10f;
+
+	// The strength in force now (every machine has the same multiplier and share from the host; the host's fights and
+	// waves use it): the multiplier, grown by the share for every player beyond the first when the per-player setting
+	// applies here (SettingScopeRules.PerPlayerStrength). Worked out once a second: a hit asks for it.
+	internal static float Effective
+	{
+		get
+		{
+			if (Time.unscaledTime - _effectiveAt >= 1f || Time.unscaledTime < _effectiveAt)
+			{
+				_effectiveAt = Time.unscaledTime;
+				bool perPlayer = SettingScope.Applies(SettingScopeRules.Setting.PerPlayerStrength);
+				float share = perPlayer ? HordeRules.ClampPerPlayer(HordeSettings.CurrentPerPlayerStrength) : 0f;
+				_effective = HordeStrengthRules.Effective(Multiplier, share, (share > 0f) ? PlayerCount() : 1);
+			}
+			return _effective;
+		}
+	}
+
+	// The players of the game: the users that own a player faction (several share a colour past four players), in the
+	// lobby, before the factions have owners, the players in the lobby's slots. Counting owners rather than factions is
+	// the robust choice: a game of five players on four colours, or the vanilla co-op presets that put everyone in one
+	// faction, still count every player, and a colour nobody plays counts none.
+	internal static int PlayerCount()
+	{
+		List<int> owners = new List<int>();
+		List<Faction> factions = Faction.GetAllFactions();
+		for (int i = 0; i < factions.Count; i++)
+		{
+			Faction faction = factions[i];
+			if (faction != null && !faction.isAI && !faction.IsSpectator && faction != Faction.DefaultNeutral)
+			{
+				owners.Add(faction.AllOwners.Count);
+			}
+		}
+		int players = HordeStrengthRules.Players(owners);
+		if (players <= 1 && UNetManager.instance != null && UNetManager.instance.lobbySlots != null)
+		{
+			int slots = 0;
+			foreach (NetworkLobbyPlayer slot in UNetManager.instance.lobbySlots)
+			{
+				if (slot != null)
+				{
+					slots++;
+				}
+			}
+			players = Mathf.Max(players, slots);
+		}
+		return players;
+	}
+
 	// Whether the unit is an enemy the strength applies to (HordeStrengthRules.IsHordeUnit): an Invasion wave, or a
 	// Conquest raid on its way to a player's crystal, judged by the unit's raid as it is now (units change raids); not a
 	// crystal's defender, not a treasure guard, and only in the game modes with such enemies (the sandbox has none).
@@ -180,9 +236,9 @@ internal static class HordeDamagePatch
 
 	private static void Prefix(ref float value, GameObject attacker)
 	{
-		if (value > 0f && attacker != null && HordeSettings.CurrentStrengthMultiplier != 1f && NetworkServer.active && HordeStrength.IsHordeUnit(attacker))
+		if (value > 0f && attacker != null && NetworkServer.active && HordeStrength.Effective != 1f && HordeStrength.IsHordeUnit(attacker))
 		{
-			value *= HordeStrength.Multiplier;
+			value *= HordeStrength.Effective;
 		}
 	}
 }
@@ -194,9 +250,9 @@ internal static class HordeHealthPatch
 {
 	private static void Prefix(BricktronDamageReceiver __instance, ref float value)
 	{
-		if (value > 0f && HordeSettings.CurrentStrengthMultiplier != 1f && NetworkServer.active && HordeStrength.IsHordeUnit(__instance.Labor))
+		if (value > 0f && NetworkServer.active && HordeStrength.Effective != 1f && HordeStrength.IsHordeUnit(__instance.Labor))
 		{
-			value /= HordeStrength.Multiplier;
+			value /= HordeStrength.Effective;
 		}
 	}
 }

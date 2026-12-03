@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace CastleStoryPlus.Invasion;
 
@@ -7,6 +8,47 @@ namespace CastleStoryPlus.Invasion;
 // point the second front of a wave uses. Unit tests: CastleStoryPlus.UnitTests/Invasion.
 internal static class HordeStrengthRules
 {
+	// The strength the horde has with players players: the host's multiplier, and for every player beyond the first a
+	// further perPlayer share of it (1 + k per extra player). One player (or none) gets the multiplier as it is. The wave
+	// budget's cap (MaxWaveUnits) is applied on top of it, where the budget is scaled.
+	internal static float Effective(float multiplier, float perPlayer, int players)
+	{
+		if (float.IsNaN(multiplier) || multiplier <= 0f)
+		{
+			return 1f;
+		}
+		float k = float.IsNaN(perPlayer) ? 0f : Math.Max(0f, perPlayer);
+		return multiplier * (1f + k * Math.Max(0, players - 1));
+	}
+
+	// The strength as the lobby shows it: the result and where it comes from, e.g. "x2.0 (1.0 + 50% x 2 extra players)".
+	internal static string Describe(float multiplier, float perPlayer, int players)
+	{
+		float effective = Effective(multiplier, perPlayer, players);
+		int extra = Math.Max(0, players - 1);
+		string result = "x" + effective.ToString("0.0", CultureInfo.InvariantCulture);
+		if (extra == 0 || perPlayer <= 0f || float.IsNaN(perPlayer))
+		{
+			return result;
+		}
+		return result + " (" + multiplier.ToString("0.0", CultureInfo.InvariantCulture) + " + " + (perPlayer * 100f).ToString("0", CultureInfo.InvariantCulture) + "% x " + extra + (extra == 1 ? " extra player)" : " extra players)");
+	}
+
+	// The number of players, from how many owners (users) each player faction has: a faction several players share
+	// counts all of them, a colour nobody plays counts none; never below 1 (a single player, or nobody asked yet).
+	internal static int Players(IList<int> ownersPerFaction)
+	{
+		int players = 0;
+		if (ownersPerFaction != null)
+		{
+			for (int i = 0; i < ownersPerFaction.Count; i++)
+			{
+				players += Math.Max(0, ownersPerFaction[i]);
+			}
+		}
+		return Math.Max(1, players);
+	}
+
 	// What one enemy costs in a wave's budget, on average over the game's raid presets (minitron 3, corruptron 5,
 	// biftron 20, magitron 30; the presets cost about 6 per enemy). It turns the cap in enemies into a budget.
 	internal const float AverageUnitCost = 6f;

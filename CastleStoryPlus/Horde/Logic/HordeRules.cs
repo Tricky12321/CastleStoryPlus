@@ -10,6 +10,15 @@ internal static class HordeRules
 
 	internal const float MostStrength = 3f;
 
+	// "Enemies: + per player": the share of its strength a horde gains for every player beyond the first.
+	internal const float LeastPerPlayer = 0f;
+
+	internal const float MostPerPlayer = 1f;
+
+	internal const float DefaultPerPlayer = 0.5f;
+
+	internal static readonly float[] PerPlayerSteps = { 0f, 0.25f, 0.5f, 0.75f, 1f };
+
 	// The horde strengths the lobby steps through: a few useful ones, not every tenth.
 	internal static readonly float[] StrengthSteps = { 0.5f, 0.75f, 1f, 1.5f, 2f, 3f };
 
@@ -22,7 +31,8 @@ internal static class HordeRules
 	// The fields of the first version of the layout (marker, crystals together, shared storage, strength).
 	private const int BaseLength = 4;
 
-	private const int Length = 5;
+	// Marker, the four fields, separate colours (the fifth), strength per player in hundredths (the sixth).
+	private const int Length = 6;
 
 	internal const int Marker = 0x40000000 | (Layout << 8) | Length;
 
@@ -31,6 +41,11 @@ internal static class HordeRules
 	internal static float ClampStrength(float strength)
 	{
 		return Math.Max(LeastStrength, Math.Min(MostStrength, strength));
+	}
+
+	internal static float ClampPerPlayer(float perPlayer)
+	{
+		return float.IsNaN(perPlayer) ? DefaultPerPlayer : Math.Max(LeastPerPlayer, Math.Min(MostPerPlayer, perPlayer));
 	}
 
 	// The strength one step up or down; a value between two steps goes to the next one in that direction.
@@ -58,20 +73,48 @@ internal static class HordeRules
 		return steps[0];
 	}
 
-	// The payload the host sends: marker, crystals together, shared storage, strength in hundredths, separate colours.
-	internal static int[] Pack(bool crystalsTogether, bool sharedStorage, float strength, bool separateColours)
+	// The strength per player one step up or down (a value between two steps goes to the next one in that direction).
+	internal static float StepPerPlayer(float perPlayer, int direction)
 	{
-		return new[] { Marker, crystalsTogether ? 1 : 0, sharedStorage ? 1 : 0, (int)Math.Round(ClampStrength(strength) * 100f), separateColours ? 1 : 0 };
+		float[] steps = PerPlayerSteps;
+		if (direction > 0)
+		{
+			foreach (float step in steps)
+			{
+				if (step > perPlayer + 0.001f)
+				{
+					return step;
+				}
+			}
+			return steps[steps.Length - 1];
+		}
+		for (int i = steps.Length - 1; i >= 0; i--)
+		{
+			if (steps[i] < perPlayer - 0.001f)
+			{
+				return steps[i];
+			}
+		}
+		return steps[0];
+	}
+
+	// The payload the host sends: marker, crystals together, shared storage, strength in hundredths, separate
+	// colours, strength per player in hundredths.
+	internal static int[] Pack(bool crystalsTogether, bool sharedStorage, float strength, bool separateColours, float perPlayer)
+	{
+		return new[] { Marker, crystalsTogether ? 1 : 0, sharedStorage ? 1 : 0, (int)Math.Round(ClampStrength(strength) * 100f), separateColours ? 1 : 0, (int)Math.Round(ClampPerPlayer(perPlayer) * 100f) };
 	}
 
 	// A client: the host's settings from a payload, or false for one of another layout. A payload with fewer fields than
-	// this version has (an older host of the layout) leaves the missing ones at their default (separate colours on).
-	internal static bool Unpack(int[] payload, out bool crystalsTogether, out bool sharedStorage, out float strength, out bool separateColours)
+	// this version has (an older host of the layout) leaves the missing ones at their default (separate colours on,
+	// strength per player at its default).
+	internal static bool Unpack(int[] payload, out bool crystalsTogether, out bool sharedStorage, out float strength, out bool separateColours, out float perPlayer)
 	{
 		crystalsTogether = false;
 		sharedStorage = false;
 		strength = 1f;
 		separateColours = true;
+		perPlayer = DefaultPerPlayer;
 		if (payload == null || payload.Length < BaseLength || (payload[0] & LayoutMask) != (Marker & LayoutMask))
 		{
 			return false;
@@ -85,9 +128,13 @@ internal static class HordeRules
 		crystalsTogether = payload[1] != 0;
 		sharedStorage = payload[2] != 0;
 		strength = ClampStrength(payload[3] / 100f);
-		if (declared > BaseLength)
+		if (declared > 4)
 		{
 			separateColours = payload[4] != 0;
+		}
+		if (declared > 5)
+		{
+			perPlayer = ClampPerPlayer(payload[5] / 100f);
 		}
 		return true;
 	}

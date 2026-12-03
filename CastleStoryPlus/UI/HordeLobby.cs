@@ -4,6 +4,7 @@ using Brix.Network;
 using Brix.UI.Builder.Menu;
 using CastleStoryPlus.Core;
 using CastleStoryPlus.Horde;
+using CastleStoryPlus.Invasion;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -38,6 +39,18 @@ internal class HordeLobby : MonoBehaviour
 	private Button _strengthLess;
 
 	private Button _strengthMore;
+
+	private int _players = 1;
+
+	private float _playersAt = -10f;
+
+	private Text _perPlayer;
+
+	private Text _effective;
+
+	private Button _perPlayerLess;
+
+	private Button _perPlayerMore;
 
 	private Button _crystals;
 
@@ -101,6 +114,16 @@ internal class HordeLobby : MonoBehaviour
 		Fixed(_strength.gameObject, 52f, 24f);
 		_strengthMore = CreateButton(strengthRow, "+", 28f, () => ChangeStrength(1));
 
+		Transform perPlayerRow = Row(panel.transform, SettingScopeRules.Setting.PerPlayerStrength);
+		Flexible(CreateText(perPlayerRow, "More per player", 17, TextColor, TextAnchor.MiddleLeft).gameObject);
+		_perPlayerLess = CreateButton(perPlayerRow, "-", 28f, () => ChangePerPlayer(-1));
+		_perPlayer = CreateText(perPlayerRow, string.Empty, 18, Yellow, TextAnchor.MiddleCenter);
+		Fixed(_perPlayer.gameObject, 52f, 24f);
+		_perPlayerMore = CreateButton(perPlayerRow, "+", 28f, () => ChangePerPlayer(1));
+		Transform effectiveRow = Row(panel.transform, SettingScopeRules.Setting.PerPlayerStrength);
+		_effective = CreateText(effectiveRow, string.Empty, 15, TextColor, TextAnchor.MiddleLeft);
+		Flexible(_effective.gameObject);
+
 		_info = CreateText(panel.transform, string.Empty, 15, TextColor, TextAnchor.UpperLeft);
 		_canvas.SetActive(false);
 	}
@@ -126,6 +149,15 @@ internal class HordeLobby : MonoBehaviour
 		if (HordeSync.CanChoose)
 		{
 			HordeSettings.StrengthMultiplier.Value = HordeRules.StepStrength(HordeSettings.StrengthMultiplier.Value, direction);
+			HordeSync.Changed();
+		}
+	}
+
+	private static void ChangePerPlayer(int direction)
+	{
+		if (HordeSync.CanChoose)
+		{
+			HordeSettings.PerPlayerStrength.Value = HordeRules.StepPerPlayer(HordeSettings.PerPlayerStrength.Value, direction);
 			HordeSync.Changed();
 		}
 	}
@@ -195,9 +227,19 @@ internal class HordeLobby : MonoBehaviour
 		SetActive(_gameHeading, SettingScope.GroupApplies(SettingScopeRules.Group.Game));
 		SetActive(_enemiesHeading, SettingScope.GroupApplies(SettingScopeRules.Group.Enemies));
 		SetOnOff(_separate, HordeSettings.CurrentSeparateColours, host);
+		float perPlayer = HordeSettings.CurrentPerPlayerStrength;
+		SetText(_perPlayer, "+" + Mathf.RoundToInt(perPlayer * 100f) + "%");
+		if (Time.unscaledTime - _playersAt >= 0.5f)
+		{
+			_playersAt = Time.unscaledTime;
+			_players = HordeStrength.PlayerCount();
+		}
+		SetText(_effective, "Strength now: " + HordeStrengthRules.Describe(strength, perPlayer, _players));
+		_perPlayerLess.interactable = host && perPlayer > HordeRules.LeastPerPlayer + 0.001f;
+		_perPlayerMore.interactable = host && perPlayer < HordeRules.MostPerPlayer - 0.001f;
 		_strengthLess.interactable = host && strength > HordeRules.LeastStrength + 0.001f;
 		_strengthMore.interactable = host && strength < HordeRules.MostStrength - 0.001f;
-		SetText(_info, "The horde's health, damage and size scale with its strength." + (host ? " Host only." : " The host decides."));
+		SetText(_info, "The horde's health, damage and size scale with its strength, and grow with every extra player." + (host ? " Host only." : " The host decides."));
 	}
 
 	private static void SetActive(GameObject go, bool active)

@@ -16,6 +16,8 @@ internal static class HordeSettings
 
 	internal static ConfigEntry<float> StrengthMultiplier;
 
+	internal static ConfigEntry<float> PerPlayerStrength;
+
 	private static ConfigEntry<float> _sharedStorageRange;
 
 	// How far (straight line, blocks) a worker goes for an ally's stockpile or rack. The workers' decisions run on the host,
@@ -30,12 +32,15 @@ internal static class HordeSettings
 
 	internal static float CurrentStrengthMultiplier { get; set; } = 1f;
 
+	internal static float CurrentPerPlayerStrength { get; set; } = HordeRules.DefaultPerPlayer;
+
 	internal static void Bind(ConfigFile config)
 	{
 		CrystalsTogether = config.Bind("Horde", "CrystalsTogether", false, "Invasion with several players: every team's crystal spawns next to the others, so the castle is built together.");
 		SharedStorage = config.Bind("Horde", "SharedStorage", false, "Allies use each other's stockpiles and weapon racks as their own.");
 		SeparateColours = config.Bind("Horde", "SeparateColours", true, "Co-op Invasion: every player picks their own colour (own bricktrons and crystal), all in one team; the game's presets put everyone in one colour. Applies to multiplayer Invasion; a saved game with several colours always loads with them.");
 		StrengthMultiplier = config.Bind("Horde", "StrengthMultiplier", 1f, new ConfigDescription("Corruptron health, damage and wave size relative to the game's own.", new AcceptableValueRange<float>(0.5f, 3f)));
+		PerPlayerStrength = config.Bind("Horde", "PerPlayerStrength", HordeRules.DefaultPerPlayer, new ConfigDescription("Enemies get this much stronger for every player beyond the first: strength x (1 + this x (players - 1)); 0.5 = +50 % per extra player, 0 = off. Applies to the enemy settings only (Invasion waves, Conquest raids).", new AcceptableValueRange<float>(HordeRules.LeastPerPlayer, HordeRules.MostPerPlayer)));
 		_sharedStorageRange = config.Bind("Horde", "SharedStorageRange", 48f, new ConfigDescription("Shared storage: the farthest (straight line, in blocks) a worker goes for an ally's stockpile or weapon rack; 0 = any distance.", new AcceptableValueRange<float>(0f, 500f)));
 		ResetToLocal();
 	}
@@ -47,5 +52,6 @@ internal static class HordeSettings
 		CurrentSharedStorage = SharedStorage.Value;
 		CurrentSeparateColours = SeparateColours.Value;
 		CurrentStrengthMultiplier = StrengthMultiplier.Value;
+		CurrentPerPlayerStrength = PerPlayerStrength.Value;
 	}
 }
