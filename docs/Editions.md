@@ -242,6 +242,7 @@ switched off on the host no edition is sent either.
 | `SteamRelay` | In | Multiplayer fix: the game's NAT server is gone |
 | `StockpileChoice` | In | Worker AI: the nearest stockpile instead of a far, fuller one |
 | `StockpileConsolidation` | Out (borderline) | A new chore for idle workers |
+| `StockpileFilter` | Out | A new storage setting |
 | `StockpilePickup` | In | Bug fix: fetching no longer fails when the chosen item was taken |
 | `StockpileSpill` | Out (borderline) | Balance: demolished storage keeps its contents |
 | `StockpileTooltip` | Out | A new information display |

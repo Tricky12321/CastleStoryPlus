@@ -315,6 +315,10 @@ internal static class Features
 
 	public const string RackFilterInfo = "A weapon stand can be limited to some soldier classes: select the stand and pick the classes whose gear may be put on it (knight, archer, arbalist, alchemist, artificer, halberdier). Gear of the other classes is no longer brought there; what is already on it stays. Saved with the stand and synced to the other players.";
 
+	public const string StockpileFilter = "StockpileFilter";
+
+	public const string StockpileFilterInfo = "A stockpile can be limited to some resources: select it and pick the resources it takes in a small window (stone, bricks, wood, planks, iron, coal, crystals, ...). A resource left out is no longer brought there; what is already on it stays. It is the game's own accept-only list, so it is saved with the stockpile and synced to the other players.";
+
 	public const string KitBundles = "KitBundles";
 
 	public const string KitBundlesInfo = "Every soldier kit is one item (Knight kit, Archer kit, ...): the kit recipes make one bundle with the summed cost and work instead of separate pieces, a soldier that equips a bundle unpacks it, one that hands in a whole kit packs it again, and loose whole kits on a weapon stand are packed into a bundle. Saves with kit bundles need the mod (bundles already made are still unpacked with this switched off).";
