@@ -327,6 +327,10 @@ internal static class Features
 
 	public const string LobbyTeamCommandsInfo = "Lobby chat commands for the teams: the host's /teams puts every player into a team of his own (in the lobby's order), anyone's /team N moves himself into team N (0 up to the game's team count, less one). The command is not shown to the other players; the team goes through the game's own team call, so a loaded save's saved teams take it as the player's own choice.";
 
+	public const string NetworkWatch = "NetworkWatch";
+
+	public const string NetworkWatchInfo = "Heartbeat for multiplayer: every player and the host send a small message every [Multiplayer] BeatSeconds (2), on the real clock; a player (or the host) that is silent for [Multiplayer] SilentSeconds (8) is named in the chat, and named again when it answers. It only tells, it drops nobody. All players need the same release.";
+
 	public const string KitBundles = "KitBundles";
 
 	public const string KitBundlesInfo = "Every soldier kit is one item (Knight kit, Archer kit, ...): the kit recipes make one bundle with the summed cost and work instead of separate pieces, a soldier that equips a bundle unpacks it, one that hands in a whole kit packs it again, and loose whole kits on a weapon stand are packed into a bundle. Saves with kit bundles need the mod (bundles already made are still unpacked with this switched off).";
