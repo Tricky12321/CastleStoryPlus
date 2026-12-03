@@ -103,7 +103,7 @@ internal static class SharedStorage
 			float best = (found != null) ? Distance(kind, source, found, what) : float.MaxValue;
 			foreach (IGameComponent gc in known)
 			{
-				if (gc == null || gc.faction == faction || !Shares(faction, gc.faction) || !LocalFactionVision.ObjectIsVisibleForFaction(gc, faction) || !Test(kind, gc, source, what))
+				if (gc == null || gc.faction == faction || !Shares(faction, gc.faction) || !InReach(source, gc) || !LocalFactionVision.ObjectIsVisibleForFaction(gc, faction) || !Test(kind, gc, source, what))
 				{
 					continue;
 				}
@@ -120,6 +120,14 @@ internal static class SharedStorage
 			known.Dispose();
 		}
 		return found;
+	}
+
+	// An ally's stockpile far from the worker is not used: without this, a worker whose own side had no room (or none
+	// of a resource) carried its load to the ally's base however far it was, across the map.
+	private static bool InReach(Labor source, IGameComponent gc)
+	{
+		GameObject go = gc.GameObject;
+		return go != null && SharedStorageRules.InReach(Vector3.Distance(source.transform.position, go.transform.position), HordeSettings.SharedStorageRange);
 	}
 
 	private static bool Test(int kind, IGameComponent gc, Labor source, object what)

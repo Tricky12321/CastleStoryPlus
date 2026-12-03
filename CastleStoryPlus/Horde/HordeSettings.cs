@@ -14,6 +14,12 @@ internal static class HordeSettings
 
 	internal static ConfigEntry<float> StrengthMultiplier;
 
+	private static ConfigEntry<float> _sharedStorageRange;
+
+	// How far (straight line, blocks) a worker goes for an ally's stockpile or rack. The workers' decisions run on the host,
+	// so the host's value is the one that counts; it is not sent to the clients.
+	internal static float SharedStorageRange => (_sharedStorageRange != null) ? _sharedStorageRange.Value : 48f;
+
 	internal static bool CurrentCrystalsTogether { get; set; }
 
 	internal static bool CurrentSharedStorage { get; set; }
@@ -25,6 +31,7 @@ internal static class HordeSettings
 		CrystalsTogether = config.Bind("Horde", "CrystalsTogether", false, "Invasion with several players: every team's crystal spawns next to the others, so the castle is built together.");
 		SharedStorage = config.Bind("Horde", "SharedStorage", false, "Allies use each other's stockpiles and weapon racks as their own.");
 		StrengthMultiplier = config.Bind("Horde", "StrengthMultiplier", 1f, new ConfigDescription("Corruptron health, damage and wave size relative to the game's own.", new AcceptableValueRange<float>(0.5f, 3f)));
+		_sharedStorageRange = config.Bind("Horde", "SharedStorageRange", 48f, new ConfigDescription("Shared storage: the farthest (straight line, in blocks) a worker goes for an ally's stockpile or weapon rack; 0 = any distance.", new AcceptableValueRange<float>(0f, 500f)));
 		ResetToLocal();
 	}
 

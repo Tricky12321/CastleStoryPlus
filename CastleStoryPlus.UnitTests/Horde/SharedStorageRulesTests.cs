@@ -29,4 +29,13 @@ public class SharedStorageRulesTests
 		Assert.That(SharedStorageRules.Shares(true, false, false, true), Is.False);
 		Assert.That(SharedStorageRules.Shares(true, false, true, false), Is.False);
 	}
+
+	[TestCase(10f, 48f, true)]
+	[TestCase(48f, 48f, true)]
+	[TestCase(130f, 48f, false)]
+	[TestCase(500f, 0f, true)]
+	public void AnAllyStockpileFarAwayIsNotUsed(float distance, float range, bool used)
+	{
+		Assert.That(SharedStorageRules.InReach(distance, range), Is.EqualTo(used));
+	}
 }

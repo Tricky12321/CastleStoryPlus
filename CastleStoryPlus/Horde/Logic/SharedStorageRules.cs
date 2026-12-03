@@ -11,4 +11,10 @@ internal static class SharedStorageRules
 	{
 		return enabled && !sameFaction && ownerIsPlayer && allied;
 	}
+
+	// Whether an ally's stockpile at straightDistance blocks from the worker is close enough to use (range 0: any).
+	internal static bool InReach(float straightDistance, float range)
+	{
+		return range <= 0f || straightDistance <= range;
+	}
 }
