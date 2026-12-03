@@ -11,7 +11,7 @@ using static CastleStoryPlus.UI.UiKit;
 
 namespace CastleStoryPlus.UI;
 
-// The lobby's "Invasion" choices (HordeSync): crystals together, shared storage and weapon racks, and
+// The lobby's game settings (HordeSync): crystals together, shared storage and weapon racks, and
 // horde strength, in the left column above "Max bricktrons per task" and "Cheats". The host changes them (each write goes
 // back to its [Horde] config), the other players see what the host chose. They show for every game mode: a lobby
 // panel that follows the mode would need the mode's own settings, which a client does not have before the map loads.
@@ -66,7 +66,7 @@ internal class HordeLobby : MonoBehaviour
 		panel.AddComponent<ContentSizeFitter>().verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
 		Transform header = CreateRow(panel.transform, 28f);
-		Text title = CreateText(header, "INVASION", 22, Yellow, TextAnchor.MiddleLeft);
+		Text title = CreateText(header, "GAME SETTINGS", 22, Yellow, TextAnchor.MiddleLeft);
 		title.fontStyle = FontStyle.Bold;
 		Flexible(title.gameObject);
 
