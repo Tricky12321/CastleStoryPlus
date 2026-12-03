@@ -13,7 +13,10 @@ using static CastleStoryPlus.UI.UiKit;
 
 namespace CastleStoryPlus.UI;
 
-// The lobby's game settings (HordeSync), in the left column above "Max bricktrons per task" and "Cheats", in two groups:
+// The old, floating panel of the lobby's game settings: the settings are now rows of the game's own settings list
+// (NativeLobbyRows), and this panel shows only when the lobby has been open for a few seconds and none of those rows was
+// ever refreshed, i.e. the game's list was not found (the log says so once). It is the same settings in the left column
+// above "Max bricktrons per task" and "Cheats", in two groups:
 // "Game" (crystals together, separate colours, shared storage and weapon racks) and "Enemies" (horde
 // strength). The host changes them (each write goes back to its [Horde] config), the other players see what the host
 // chose. A row shows only where it does something in the game mode and preset the host picked (SettingScopeRules, read
@@ -23,6 +26,14 @@ internal class HordeLobby : MonoBehaviour
 {
 	// Set by the lobby menu opening and closing (HordeLobbyOpenPatch).
 	internal static bool LobbyOpen;
+
+	// When the lobby opened (HordeLobbyOpenPatch).
+	internal static float OpenedAt;
+
+	// How long the lobby may be open without a native row refreshing before the old panel takes over.
+	private const float NativeGraceSeconds = 4f;
+
+	private static bool _loggedFallback;
 
 	private const float Bottom = 200f;
 
@@ -128,6 +139,18 @@ internal class HordeLobby : MonoBehaviour
 		_canvas.SetActive(false);
 	}
 
+	// The lobby has been open past the grace time and no native row has refreshed since it opened.
+	private static bool NativeRowsMissing()
+	{
+		bool missing = Time.unscaledTime - OpenedAt > NativeGraceSeconds && NativeLobbyRows.LastRefresh < OpenedAt;
+		if (missing && !_loggedFallback)
+		{
+			_loggedFallback = true;
+			Plugin.Log.LogWarning("HordeLobby: the game's settings list was not found in this lobby, showing the old settings panel instead");
+		}
+		return missing;
+	}
+
 	private Transform Row(Transform parent, SettingScopeRules.Setting setting)
 	{
 		Transform row = CreateRow(parent, 28f);
@@ -203,7 +226,7 @@ internal class HordeLobby : MonoBehaviour
 
 	private void Update()
 	{
-		bool shown = LobbyOpen && Neo.IsMultiplayer && UNetManager.instance != null && UNetManager.instance.LocalLobbyPlayer != null && SceneManager.GetActiveScene().name == "SceneMenu";
+		bool shown = LobbyOpen && Neo.IsMultiplayer && UNetManager.instance != null && UNetManager.instance.LocalLobbyPlayer != null && SceneManager.GetActiveScene().name == "SceneMenu" && NativeRowsMissing();
 		if (_canvas.activeSelf != shown)
 		{
 			_canvas.SetActive(shown);
@@ -284,6 +307,7 @@ internal static class HordeLobbyOpenPatch
 	private static void Postfix()
 	{
 		HordeLobby.LobbyOpen = true;
+		HordeLobby.OpenedAt = Time.unscaledTime;
 	}
 }
 
