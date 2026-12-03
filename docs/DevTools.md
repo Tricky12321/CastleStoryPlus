@@ -313,6 +313,38 @@ Units, stockpiles and workshops a test made are destroyed by its clean-up (`Scen
 | `WorkerOrderTests.TwelveOnOneQuarry` | With at most 12 bricktrons per task a new quarry (keeping nothing) starts at 8 and grows to 12: twelve builders put on it join its crew, a thirteenth does not, more than 8 work on it at once, "Workers at a time" steps up to 12, and a limit of 5 cuts the crew to 5 (#88) |
 | `WorkerOrderTests.AssignedWorkerLeavesLooseLogs` | Two builders put on a quarry leave loose logs by a stockpile next to it alone (no idle cleanup for workers on a task) (#81) |
 
+### Co-op smoke test
+
+`tools/coop-smoke.py` plays a two-player co-op game on one machine without a person: two headless players (API ports 27870 and 27871, never 27860) on the loopback address. The host picks a mode, preset and the mod's settings, the second player joins, every player takes a colour of its own, the host starts, and the script checks what the game made of it. It writes `reports/coop-smoke-<date>/report.md` (and `report.json`) with both players' logs and exits 0 when every check is as expected, 1 when a check failed, 2 when the run itself broke (a player did not start, the lobby did not open). The lobby steps are the `/api/lobby/*` endpoints above and `/api/net/ready`, so a person or Claude can take the same steps by hand with the MCP tools `lobby_host`, `lobby_join` and `lobby_state`, or run the whole thing with `coop_smoke`.
+
+```sh
+python tools/coop-smoke.py --dry-run                   # the plan; nothing is started or changed
+python tools/coop-smoke.py --make-test-install         # once: the test install
+python tools/coop-smoke.py --update-build              # after a build (dotnet build -c Release -p:UnityTarget=player -p:SkipInstall=true): this build into the test install
+python tools/coop-smoke.py --gamemode invasion --preset invasion_coopnormal --setting SeparateColours=true
+python tools/coop-smoke.py --players 3 --setting SharedStorage=true --setting SharedStorage=true
+python tools/coop-smoke.py --matrix                    # invasion coop, conquest COOP, sandbox x SeparateColours x SharedStorage: 8 cells
+```
+
+Options: `--gamemode`, `--preset` (default `invasion_coopnormal`, conquest `COOPNormal`), `--map`, `--setting NAME=VALUE` (repeatable; the names are the `settings` of `GET /api/lobby`), `--players 2|3`, `--matrix`, `--dry-run`, `--game-dir`, `--work`, `--report-dir`, `--port` / `--game-port`, `--soak`, `--allow REGEX` (a log line that is not an error), `--keep`, `--raw`, `--attach`.
+
+It runs in a test install of its own, never the one a person plays (`--game-dir` inside a Steam library is refused): `--make-test-install` copies the player folder once (about 2.3 GB, without logs) and the game's `Info` folder without saves, and puts this worktree's build into it. Every run gives each player a clone of it: files hard-linked, `BepInEx/config` and the other files the game writes copied, `Info` without saves. So the players share no config or saves with each other or with the real game, and a run costs little disk. A cell starts its own players (a fresh game every time).
+
+| Check | Read from | Passes when |
+|---|---|---|
+| `colours` | `GET /api/lobby` of the host after the colour picks, `GET /api/status` (`faction`) of every player in the game | every player picked its colour (the lobby did not refuse it) and the colours and factions are all different |
+| `alliance` | `GET /api/net/alliances` of every player | each faction with a player is allied to every other, as every player sees it |
+| `crystals` | `GET /api/base` of every player | one home crystal per player, not on the same spot; with SeparateColours (Invasion) or CrystalsTogether on, within the crystal ring (at most 15 voxels apart) |
+| `settings` | `GET /api/lobby` `settings[].current` of every player | the host runs what was asked, and every other player runs the host's values |
+| `population` | `GET /api/net/rules` of every player | the same bricktron limit everywhere |
+| `log` | `BepInEx/LogOutput.log` of every player | no `Exception`, no "Lua patch ... not applied" |
+| `desync` | `GET /api/desync` and `GET /api/bricktrons?all=true` of every player after `--soak` seconds (default 60, at normal speed: the game keeps multiplayer at 1x) | no chunk out of sync, the same number of units everywhere |
+| `wave` | | not automated (SKIP): a wave's target cannot be read through the API yet |
+
+Expected on today's game: `invasion` with `invasion_coopnormal` and `SeparateColours=false` **fails** `colours` (the preset allows one colour, so the lobby refuses the second player's pick with 409; the script counts that as the expected result and prints "ok (expected fail)", and `crystals`, `alliance` and `population` are then not pinned); with `SeparateColours=true` **everything passes**; `conquest` `COOPNormal` **passes**. A check that passes where a failure is expected is "UNEXPECTED PASS" (exit 1): the table in `expected_results` is stale or the bug is fixed. `--raw` counts every failed check as a failure.
+
+Tests of the script itself need no game: `python -m unittest tools/test_coop_smoke.py` (the checks on made-up answers, the clone, and a whole run against a small fake of the API that behaves as the lobby does).
+
 ### Multiplayer checks
 
 `tools/run-multiplayer-tests.py` checks what a client gets from the host: it starts two test players of the player folder (a host on `--port`, default 27890, and a client on the next port), each on its own copy of a game root without saves, hosts a game on the loopback address, picks Invasion in the lobby (`POST /api/net/mode`), allows cheats (`POST /api/net/cheats`) and sets 12 bricktrons per task there (`POST /api/net/taskcrew`, put back afterwards), joins the client, starts and closes both introductions, then runs its checks through both APIs and saves and closes the players.
@@ -363,6 +395,7 @@ Claude Code then has these tools:
 - `tests_run`, which waits for the results; `speed` runs the tests faster
 - `tests_results`
 - `tests_stop`
+- `lobby_state`, `lobby_host`, `lobby_join` and `coop_smoke`: the lobby steps and the co-op smoke test above. `lobby_host` and `lobby_join` change a game and need `apiPort`, the API port of the player to act on (never 27860, the port of a person's own game); `lobby_state` reads the player of `CSP_API_PORT` unless given one. `coop_smoke` runs `tools/coop-smoke.py` (arguments: `gamemode`, `preset`, `settings` as `Name=Value` lines, `players`, `matrix`, `dryRun`, `gameDir`, `soak`, `raw`), waits for it and answers the exit code and the report; `CSP_PYTHON` names the Python, `CSP_REPO` the repository
 - `api_call`, for any endpoint
 
 The game must be running with the DevTools plugin for them to answer. Set the environment variable `CSP_API_PORT` in `.mcp.json` if the port is changed.

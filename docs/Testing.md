@@ -8,6 +8,8 @@ Most of the mod's logic is tested by fast unit tests that need neither the game 
 | `CastleStoryPlus.UnitTests` | Unit tests of the pure logic (NUnit) | no | `dotnet test CastleStoryPlus.UnitTests` | yes, "Unit tests" |
 | `CastleStoryPlus.Tests` | Harmony patch audit, tests of mod types that touch game types | its assemblies (the port player's) | `dotnet test CastleStoryPlus.Tests` | no |
 | `CastleStoryPlus.DevTools/Tests` | In-game integration tests | the running game | `tools/run-game-tests.py` | no |
+| `tools/coop-smoke.py` | Two-player co-op smoke test: two headless players host, join, pick colours and start; colours, alliance, crystals, settings, log and desync are checked ([DevTools](DevTools.md#co-op-smoke-test)) | the test install | `python tools/coop-smoke.py` | no |
+| `tools/test_coop_smoke.py` | The script's own checks, against a fake API | no | `python -m unittest tools/test_coop_smoke.py` | no |
 
 ## Architecture: patches and components are thin, decisions are pure
 
