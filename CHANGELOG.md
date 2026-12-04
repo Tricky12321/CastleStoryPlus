@@ -5,6 +5,8 @@ All changes compared to the original Castle Story game. Every entry has one tag:
 
 ## Unreleased
 
+- [FIX] **Erased no-go zones came back when a save was loaded (#242):** no-go zones that were all deleted were back the next time the save was loaded. The fast save (`FastSave`) writes a save into a new, empty folder and copied the old save's other files in only after the save, so the old `castlestoryplus_nogo.json` the no-go zones had nothing to write over came back with all the old zones; the same could bring back a pending move or demolition that had ended (`castlestoryplus_moves.json`, `castlestoryplus_demolitions.json`) or old weather with rain switched off (`castlestoryplus_weather.json`). The mod's own files beside a save are now copied from the old save into the new folder before the save, as the game's own save does, so each feature empties, rewrites or deletes its file there, and they are never copied in after it. A world with no zones left now has no zones file at all. Part of `FastSave` (and `NoGoZones`). Unit tests for which files are copied when.
+
 ## 0.11.2 — 2026-11-30
 
 - [FIX] **The loading screen's logo hid the loading tip:** the Castle Story Plus logo on the loading screen's top curtain sat over the game's message box, so a loading tip (and a warning or error shown there) could not be read behind the title. The logo now fades out while the message box is shown over it and fades back in when it is hidden. Part of `PlusLogo`.

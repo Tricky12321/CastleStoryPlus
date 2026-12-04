@@ -28,6 +28,8 @@ namespace CastleStoryPlus.Saving;
 //   save, copy everything back. Now the big data files (game objects, plants, trees, blocks, terrain damage...) are
 //   collected on the main thread and written by a background thread into a new folder, the old save's other files
 //   are copied over, and the folder then takes the old one's place at once. If writing fails the old save is kept.
+//   The mod's own files beside the save are copied into the new folder before the save, so their save hooks can
+//   empty or delete them as in the game's save (FastSaveRules, #242).
 // - Game objects are written without indentation (about a third smaller; the game reads both).
 // Anything that reads saves (the save lists, loading, quitting) first waits for a save still being written.
 [Feature(Features.FastSave, Features.FastSaveInfo)]
@@ -130,6 +132,20 @@ internal class FastSave : MonoBehaviour
 		string oldFolder = map.IsShell() ? null : Folder(map._fullPath);
 		string stage = StagingRoot + Path.GetRandomFileName() + "/";
 		Directory.CreateDirectory(stage);
+		try
+		{
+			// The mod's own files of the old save, so its save hooks find them as in the game's save (#242).
+			if (oldFolder != null && Directory.Exists(oldFolder))
+			{
+				CopyModFiles(oldFolder, stage);
+			}
+		}
+		catch (Exception ex)
+		{
+			Plugin.Log.LogWarning("FastSave: could not copy the mod's files of the old save, the game saves its own way: " + ex.Message);
+			TryDelete(stage);
+			return false;
+		}
 		map._stagePath = stage;
 		List<Job> jobs = new List<Job>();
 		_jobs = jobs;
@@ -195,10 +211,11 @@ internal class FastSave : MonoBehaviour
 					WriteJson(job.Data, job.Path);
 				}
 			}
-			// The old save's files that this save did not write (the game copied the whole old save first).
+			// The old save's files that this save did not write (the game copied the whole old save first). The mod's
+			// own were copied before the save; one its hook deleted stays gone.
 			if (oldFolder != null && Directory.Exists(oldFolder))
 			{
-				CopyMissing(oldFolder, stage);
+				CopyMissing(oldFolder, stage, skipModFiles: true);
 			}
 			Swap(stage, finalFolder);
 			Plugin.Log.LogInfo("FastSave: " + name + " saved, " + mainMs + " ms in the game, " + watch.ElapsedMilliseconds + " ms writing in the background");
@@ -227,11 +244,17 @@ internal class FastSave : MonoBehaviour
 		_serializer.Serialize(json, data);
 	}
 
-	private static void CopyMissing(string from, string to)
+	// The files of a folder that the other lacks, sub-folders too; with skipModFiles not the mod's own files.
+	private static void CopyMissing(string from, string to, bool skipModFiles, bool topLevel = true)
 	{
 		foreach (string file in Directory.GetFiles(from))
 		{
-			string target = Path.Combine(to, Path.GetFileName(file));
+			string name = Path.GetFileName(file);
+			if (skipModFiles && !FastSaveRules.CopyAfterSave(name, topLevel))
+			{
+				continue;
+			}
+			string target = Path.Combine(to, name);
 			if (!File.Exists(target))
 			{
 				File.Copy(file, target);
@@ -241,7 +264,20 @@ internal class FastSave : MonoBehaviour
 		{
 			string target = Path.Combine(to, Path.GetFileName(folder));
 			Directory.CreateDirectory(target);
-			CopyMissing(folder, target);
+			CopyMissing(folder, target, skipModFiles, topLevel: false);
+		}
+	}
+
+	// The mod's own files beside the old save (no-go zones, pending moves, ...).
+	private static void CopyModFiles(string from, string to)
+	{
+		foreach (string file in Directory.GetFiles(from))
+		{
+			string name = Path.GetFileName(file);
+			if (FastSaveRules.CopyBeforeSave(name, topLevel: true))
+			{
+				File.Copy(file, Path.Combine(to, name), overwrite: true);
+			}
 		}
 	}
 
@@ -267,7 +303,7 @@ internal class FastSave : MonoBehaviour
 			if (!TryMove(from, to))
 			{
 				Directory.CreateDirectory(to);
-				CopyMissing(from, to);
+				CopyMissing(from, to, skipModFiles: false);
 				Directory.Delete(from, recursive: true);
 			}
 		}
