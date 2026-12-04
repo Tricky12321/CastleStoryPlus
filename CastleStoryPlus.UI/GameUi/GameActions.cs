@@ -16,21 +16,10 @@ internal static class GameActions
 {
 	private static LuaMenuComponent _scoreboard;
 
-	// UIGame.BackToWork: every soldier back to work.
+	// UIGame.BackToWork: every soldier back to work, and the builders a call to arms sent for a kit (#246).
 	internal static void BackToWork()
 	{
-		SoundEngine.Play("Back_To_Work");
-		if (UIGameObserver.bricktrons == null)
-		{
-			return;
-		}
-		foreach (Labor labor in UIGameObserver.bricktrons.CheckCreation())
-		{
-			if (labor != null && labor.Profession.OccupationType != Occupation.Type.Builder)
-			{
-				DirectOrderProject.AddBackToworkGoal(labor);
-			}
-		}
+		Army.BackToWork.Send();
 	}
 
 	// UIGame.CallToArms(the local player's crystal).

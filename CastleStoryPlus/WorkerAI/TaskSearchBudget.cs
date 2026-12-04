@@ -14,28 +14,20 @@ namespace CastleStoryPlus.WorkerAI;
 // game's estimated cost passed 1 unit. Each dig/mine voxel, tree or boulder is its own task costing 0.1-0.2
 // units, so only 5-10 were checked per tick: in a big mining area with hundreds of voxels a worker stood idle
 // for seconds after every block. The checks are cheap, so the pause now follows real time instead: all
-// searches together get FrameBudgetMs of CPU time per frame, then continue next frame.
+// searches together get SearchShare.FrameBudgetMs of CPU time per frame, then continue next frame. Each search gets
+// an equal share of it (SearchShare), so the searches that run first in a frame (one player's workers, a crowd of
+// soldiers just sent back to work) no longer leave the others a single task per tick (#246).
 [Feature(Features.FasterTaskSearch, Features.FasterTaskSearchInfo)]
 [HarmonyPatch(typeof(GoalSelector), nameof(GoalSelector.CheckEnoughTimeConsumed))]
 internal static class TaskSearchBudget
 {
-	private const double FrameBudgetMs = 3.0;
-
 	private static readonly Stopwatch Clock = Stopwatch.StartNew();
 
-	private static int _frame = -1;
-
-	private static double _frameStartMs;
+	private static readonly SearchShare Share = new SearchShare();
 
 	private static bool Prefix(GoalSelector.GoalSelectionData selectionData, ref bool __result)
 	{
-		double now = Clock.Elapsed.TotalMilliseconds;
-		if (Time.frameCount != _frame)
-		{
-			_frame = Time.frameCount;
-			_frameStartMs = now;
-		}
-		__result = now - _frameStartMs > FrameBudgetMs;
+		__result = Share.ShouldPause(selectionData, Time.frameCount, Clock.Elapsed.TotalMilliseconds, selectionData.timeConsumed);
 		if (__result)
 		{
 			selectionData.timeSkipped = selectionData.timeConsumed;
