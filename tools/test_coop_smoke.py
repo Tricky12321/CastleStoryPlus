@@ -180,6 +180,12 @@ class FakeGame:
         self.phase = None
         self.started = False
         self.lock = threading.Lock()
+        # The intro of a multiplayer game: shows after intro_after reads of /api/dialog per player, and closes for
+        # everyone once every player has pressed (never, with intro_sticks).
+        self.intro_after = None
+        self.intro_sticks = False
+        self.intro_reads = {}
+        self.intro_pressed = set()
 
     def max_factions(self):
         return -1 if self.settings["SeparateColours"] else 1
@@ -237,7 +243,17 @@ def make_handler(game, who):
                     players = [{"name": p["name"], "host": p["host"], "local": p["who"] == who, "ready": p["ready"], "colour": p["colour"], "team": 0, "ping": 0} for p in game.players]
                     limits = {"MaxFactions": game.max_factions(), "MaxTeams": 1}
                     return self.reply(200, {"inLobby": me is not None, "host": who == 0, "hostPhase": game.phase, "map": "m", "gamemode": "invasion", "preset": "p", "players": players, "limits": limits, "settings": settings})
+                if path == "/api/dialog/press":
+                    game.intro_pressed.add(who)
+                    return self.reply(200, {"pressed": "I'M READY!"})
                 if path == "/api/dialog":
+                    if game.intro_after is None or not game.started:
+                        return self.reply(200, {"open": False})
+                    game.intro_reads[who] = game.intro_reads.get(who, 0) + 1
+                    shown = game.intro_reads[who] > game.intro_after
+                    closed = not game.intro_sticks and len(game.intro_pressed) >= len(game.players)
+                    if shown and not closed:
+                        return self.reply(200, {"open": True, "title": "Invasion", "buttons": [{"index": 0, "title": "I'M READY!", "default": True}]})
                     return self.reply(200, {"open": False})
                 if path == "/api/base":
                     colour = me["colour"] if game.settings["SeparateColours"] else 0
@@ -265,8 +281,10 @@ def make_handler(game, who):
 
 
 class RunCell(unittest.TestCase):
-    def play(self, settings, players=2):
+    def play(self, settings, players=2, intro_after=None, intro_sticks=False):
         game = FakeGame(True)
+        game.intro_after = intro_after
+        game.intro_sticks = intro_sticks
         servers = []
         port = 28170
         for i in range(players):
@@ -274,8 +292,8 @@ class RunCell(unittest.TestCase):
             threading.Thread(target=server.serve_forever, daemon=True).start()
             servers.append(server)
         tmp = tempfile.mkdtemp()
-        old = cs.TITLE_WAIT
-        cs.TITLE_WAIT = 0
+        old = (cs.TITLE_WAIT, cs.INTRO_GRACE, cs.INTRO_TIMEOUT, cs.REPRESS)
+        cs.TITLE_WAIT, cs.INTRO_GRACE, cs.INTRO_TIMEOUT, cs.REPRESS = 0, 2, 4, 0.2
         try:
             args = cs.parse_args(["--attach", "--port", str(port), "--soak", "0", "--settle", "0", "--players", str(players), "--work", tmp, "--report-dir", os.path.join(tmp, "report")])
             cell = {"gamemode": "invasion", "preset": "invasion_coopnormal", "settings": settings}
@@ -283,7 +301,7 @@ class RunCell(unittest.TestCase):
             expected = cs.expected_results(cell["gamemode"], cell["preset"], outcome["settings"])
             return outcome, cs.judge(outcome["results"], expected), cs.judge(outcome["results"], expected, raw=True)
         finally:
-            cs.TITLE_WAIT = old
+            cs.TITLE_WAIT, cs.INTRO_GRACE, cs.INTRO_TIMEOUT, cs.REPRESS = old
             for server in servers:
                 server.shutdown()
                 server.server_close()
@@ -314,6 +332,45 @@ class RunCell(unittest.TestCase):
         outcome, (rows, good), _ = self.play({"SeparateColours": "true"}, players=3)
         self.assertEqual(self.statuses(outcome)["colours"], "pass", outcome["results"])
         self.assertTrue(good, rows)
+
+
+    def test_a_late_intro_is_closed_on_every_player(self):
+        outcome, (rows, good), _ = self.play({"SeparateColours": "true"}, players=3, intro_after=2)
+        self.assertEqual(self.statuses(outcome)["intro"], "pass", outcome["results"])
+        self.assertIn("intro closed on every player", "\n".join(outcome["timeline"]))
+        self.assertTrue(good, rows)
+
+    def test_an_intro_that_stays_open_fails(self):
+        outcome, (rows, good), _ = self.play({"SeparateColours": "true"}, intro_after=0, intro_sticks=True)
+        self.assertEqual(self.statuses(outcome)["intro"], "fail")
+        self.assertFalse(good)
+
+
+class Intro(unittest.TestCase):
+    OPEN = {"open": True, "title": "Invasion", "buttons": [{"index": 0}]}
+
+    def test_an_open_dialog_is_pressed(self):
+        self.assertEqual(cs.intro_action(self.OPEN, False, 0, 20), "press")
+        self.assertEqual(cs.intro_action(self.OPEN, True, 50, 20), "press")
+
+    def test_no_dialog_yet_is_waited_for_until_the_grace_ends(self):
+        self.assertEqual(cs.intro_action({"open": False}, False, 5, 20), "wait")
+        self.assertEqual(cs.intro_action(None, False, 5, 20), "wait")
+        self.assertEqual(cs.intro_action({"open": False}, False, 20, 20), "done")
+
+    def test_a_dialog_closed_after_a_press_is_done(self):
+        self.assertEqual(cs.intro_action({"open": False}, True, 1, 20), "done")
+
+    def test_a_dialog_without_buttons_is_not_pressed(self):
+        self.assertEqual(cs.intro_action({"open": True, "buttons": []}, False, 1, 20), "wait")
+
+    def test_check_intro(self):
+        self.assertEqual(cs.check_intro(["Host", "Guest1"], [{"open": False}, {"open": False}])["status"], "pass")
+        failed = cs.check_intro(["Host", "Guest1"], [{"open": False}, {"open": True, "title": "Invasion"}])
+        self.assertEqual(failed["status"], "fail")
+        self.assertIn("Guest1: Invasion", failed["detail"])
+        self.assertEqual(cs.check_intro(["Host"], [None])["status"], "skip")
+        self.assertEqual(cs.check_intro(["Host", "Guest1"], [None, {"open": False}])["status"], "pass")
 
 
 class Plan(unittest.TestCase):

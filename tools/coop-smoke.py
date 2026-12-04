@@ -52,7 +52,7 @@ GAME_PORT = 27880
 # of them are at most twice that apart; one voxel of rounding.
 RING_REACH = 2 * (4 + 3) + 1
 DEFAULT_PRESETS = {"invasion": "invasion_coopnormal", "conquest": "COOPNormal", "sandbox": None}
-CHECKS = ["colours", "alliance", "crystals", "settings", "population", "log", "desync", "wave"]
+CHECKS = ["colours", "alliance", "crystals", "settings", "population", "intro", "log", "desync", "wave"]
 # Lines of a log that fail the "log" check.
 LOG_BAD = [re.compile(r"Exception"), re.compile(r"Lua patch '.*' not applied")]
 START_TIMEOUT = 300
@@ -60,6 +60,12 @@ LOBBY_TIMEOUT = 180
 JOIN_TIMEOUT = 120
 LOAD_TIMEOUT = 900
 READY_TIMEOUT = 180
+# How long a player's intro dialog may take to show after its level is in (in multiplayer it comes later than the
+# level), and how long all of them may take to close.
+INTRO_GRACE = 60
+INTRO_TIMEOUT = 150
+# Seconds before a dialog still open after a press is pressed again.
+REPRESS = 3
 TITLE_WAIT = 8
 
 _print_lock = threading.Lock()
@@ -242,6 +248,28 @@ def check_population(caps):
     return result("population", "pass", "limit %d on every player" % caps[0])
 
 
+def intro_action(dialog, pressed, waited, grace):
+    """What to do with one player's intro: 'press' its open dialog, 'wait' for it to show (or to close after a press),
+    or 'done'. dialog: GET /api/dialog (None: no answer). A dialog that never showed within grace is taken as none."""
+    if dialog and dialog.get("open") and dialog.get("buttons"):
+        return "press"
+    if pressed or waited >= grace:
+        return "done"
+    return "wait"
+
+
+def check_intro(names, dialogs):
+    """Every player's dialog is closed once the level runs (the intro's "I'M READY" waits for a click, also in
+    multiplayer). dialogs: GET /api/dialog per player, None where the build has no such endpoint."""
+    known = [(n, d) for n, d in zip(names, dialogs) if d is not None]
+    if not known:
+        return result("intro", "skip", "no player answers GET /api/dialog")
+    still = ["%s: %s" % (n, d.get("title") or "untitled") for n, d in known if d.get("open")]
+    if still:
+        return result("intro", "fail", "a dialog is still open: " + "; ".join(still))
+    return result("intro", "pass", "no dialog open on %d players" % len(known))
+
+
 def check_log(logs, allow=()):
     """`logs`: {player: [lines]}; no Exception and no Lua patch that was not applied."""
     problems = []
@@ -352,7 +380,7 @@ def plan_lines(args, cells):
         "    3. player 0: POST /api/lobby/settings for every --setting",
         "    4. players 1..: POST /api/lobby/join 127.0.0.1:%d, wait until they are in the lobby" % args.game_port,
         "    5. every player: POST /api/lobby/colour value=<its number>; the others: POST /api/net/ready",
-        "    6. player 0: POST /api/lobby/start; wait for the level on every player, close the intro",
+        "    6. player 0: POST /api/lobby/start; wait for the level on every player, close the intro on all of them (it shows late in multiplayer)",
         "    7. soak %d s, then the checks: %s" % (args.soak, ", ".join(CHECKS)),
         "    8. close the players, remove their copies (--keep leaves them)",
     ]
@@ -625,8 +653,8 @@ def run_cell(args, cell, cell_dir, run_dir):
             raise RuntimeError("the host could not start: %s" % e.body)
         for p in players:
             p.wait_for("the level", lambda p=p: _in_game(p), LOAD_TIMEOUT, 2)
-        for p in players:
-            _close_intro(p)
+        left = _close_intros(players)
+        step("intro closed on every player" if not left else "intro still open on " + ", ".join(left))
         for p in players:
             p.wait_for("a home crystal", lambda p=p: (p.get("/api/base").get("homeCrystal") is not None), READY_TIMEOUT, 2)
         step("level ready on every player; soak %d s" % args.soak)
@@ -650,6 +678,7 @@ def run_cell(args, cell, cell_dir, run_dir):
         host_now = settings_by_name((host.try_get("/api/lobby") or {}).get("settings"))
         guests_now = [(lambda answer: settings_by_name(answer.get("settings")) if answer else None)(g.try_get("/api/lobby")) for g in guests]
         logs = {p.name: p.engine_log() for p in players}
+        dialogs = [p.try_get("/api/dialog") for p in players]
 
         results = [
             check_colours(len(players), picks, lobby_colours, factions),
@@ -657,6 +686,7 @@ def run_cell(args, cell, cell_dir, run_dir):
             check_crystals(len(players), positions, together),
             check_settings(host_now, guests_now, cell["settings"]),
             check_population(caps),
+            check_intro([p.name for p in players], dialogs),
             check_log(logs, args.allow),
             check_desync(desyncs, counts),
             result("wave", "skip", "not automated: a wave's target is not readable through the API yet"),
@@ -706,14 +736,33 @@ def _in_game(player):
     return bool(s.get("inGame")) and not s.get("loading")
 
 
-def _close_intro(player):
-    # The game mode's introduction waits for a click before the world runs.
-    for _ in range(10):
-        dialog = player.try_get("/api/dialog") or {}
-        if not dialog.get("open") or not dialog.get("buttons"):
-            return
-        player.post("/api/dialog/press", button=0)
-        time.sleep(0.5)
+def _close_intros(players, grace=None, timeout=None, interval=0.5):
+    """Presses the intro dialog's default button on every player until none has one open. In multiplayer the dialog
+    shows some seconds after the level and may stay open until every player has pressed, so all players are watched
+    together. Answers the names of the players whose dialog is still open at the end."""
+    grace = INTRO_GRACE if grace is None else grace
+    timeout = INTRO_TIMEOUT if timeout is None else timeout
+    started = time.time()
+    pressed = {p.name: 0 for p in players}
+    last = {p.name: -REPRESS for p in players}
+    done = set()
+    while time.time() - started < timeout:
+        for p in players:
+            if p.name in done:
+                continue
+            action = intro_action(p.try_get("/api/dialog"), pressed[p.name] > 0, time.time() - started, grace)
+            now = time.time() - started
+            # A pressed intro may wait for the other players: not pressed again at once, it might take it back.
+            if action == "press" and pressed[p.name] < 10 and now - last[p.name] >= REPRESS:
+                _try_post(p, "/api/dialog/press")
+                pressed[p.name] += 1
+                last[p.name] = now
+            elif action == "done":
+                done.add(p.name)
+        if len(done) == len(players):
+            return []
+        time.sleep(interval)
+    return [p.name for p in players if p.name not in done]
 
 
 def _try_post(player, path):

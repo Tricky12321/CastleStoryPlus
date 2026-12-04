@@ -337,6 +337,7 @@ It runs in a test install of its own, never the one a person plays (`--game-dir`
 | `crystals` | `GET /api/base` of every player | one home crystal per player, not on the same spot; with SeparateColours (Invasion) or CrystalsTogether on, within the crystal ring (at most 15 voxels apart) |
 | `settings` | `GET /api/lobby` `settings[].current` of every player | the host runs what was asked, and every other player runs the host's values |
 | `population` | `GET /api/net/rules` of every player | the same bricktron limit everywhere |
+| `intro` | `GET /api/dialog` of every player after the soak | no dialog is open: the intro ("I'M READY!"), which shows some seconds after the level in multiplayer, was waited for (up to 60 s) and pressed on every player |
 | `log` | `BepInEx/LogOutput.log` of every player | no `Exception`, no "Lua patch ... not applied" |
 | `desync` | `GET /api/desync` and `GET /api/bricktrons?all=true` of every player after `--soak` seconds (default 60, at normal speed: the game keeps multiplayer at 1x) | no chunk out of sync, the same number of units everywhere |
 | `wave` | | not automated (SKIP): a wave's target cannot be read through the API yet |
