@@ -76,6 +76,7 @@ internal static class MatchStats
 	private static void Clear()
 	{
 		Tally.Clear();
+		MatchStatsHarvestPatch.ForgetGoals();
 		_client = null;
 		_serverHandler = false;
 		Disconnect();
@@ -387,6 +388,12 @@ internal static class MatchStatsHarvestPatch
 {
 	// When each tree or plant last counted (game seconds, by the goal object): several workers end work on the same one.
 	private static readonly Dictionary<Goal, float> Counted = new Dictionary<Goal, float>(new ReferenceComparer());
+
+	// The goals of the game that ended are not kept alive by this list.
+	internal static void ForgetGoals()
+	{
+		Counted.Clear();
+	}
 
 	private sealed class ReferenceComparer : IEqualityComparer<Goal>
 	{

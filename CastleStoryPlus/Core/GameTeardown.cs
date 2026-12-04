@@ -11,7 +11,7 @@ namespace CastleStoryPlus.Core;
 // beacon on a destroyed icon, sending a task's crew to the free workers started network transactions with the network
 // already gone, and the game crashed in native code (exit to menu after a two-hour co-op game). The game's own
 // Architecte.termine does not cover this: the signal it reads is cleared with the scene. Active from the moment the
-// game is left (or the game scene is destroyed, or the application quits) until the next level is ready.
+// game is left (or the game scene is destroyed, or the application quits) until the next game scene starts (or its level is ready).
 internal static class GameTeardown
 {
 	private static bool _active;
@@ -57,6 +57,23 @@ internal static class GameTeardownDestroyPatch
 	private static void Prefix()
 	{
 		GameTeardown.Begin("game scene destroyed");
+	}
+}
+
+// The next game's scene starting ends the teardown, not only its level being ready: LevelReady comes at the very end of
+// loading (after the save's objects exist and, on a host, after every player reported), and until then every overhead icon
+// the game shows or hides while loading would be dropped by OverheadShowGuard. The old scene is not cut short by this:
+// with a single-scene load Unity destroys the old scene's objects (Architecte.OnDestroy, which begins the teardown, and the
+// OnDestroy of everything else in it) before any Awake of the new scene runs, so this Awake comes after all of it. If a
+// scene is ever loaded beside the old one, the old OnDestroy may come after this and begins the teardown again; then
+// LevelReady ends it as before.
+[Feature]
+[HarmonyPatch(typeof(Architecte), "Awake")]
+internal static class GameTeardownNewGamePatch
+{
+	private static void Prefix()
+	{
+		GameTeardown.End();
 	}
 }
 

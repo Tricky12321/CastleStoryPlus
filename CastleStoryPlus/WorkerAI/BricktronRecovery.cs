@@ -54,7 +54,7 @@ namespace CastleStoryPlus.WorkerAI;
 //   listen for, so a task stuck in a step that does not (a worker that stood next to a weapon stand for 15 minutes) kept
 //   its worker through every cancel, a player's order and the reset. The worker's behaviour is restarted and the task
 //   dropped, with its reservations: by the reset and the failsafe of a destroyed target (when the task is still there
-//   RecoveryRules.ResetGraceSeconds after), by StuckReset (a cancelled task that stays) and by a player's order that
+//   RecoveryRules.ResetGraceSeconds after and the worker has not moved), by StuckReset (a cancelled task that stays) and by a player's order that
 //   waits behind a task that can be interrupted.
 // Host only; the player's workers (builders and the like), never soldiers or members of a raid.
 [Feature(Features.StuckReset, Features.StuckResetInfo)]
@@ -97,9 +97,21 @@ internal sealed class BricktronRecovery : MonoBehaviour
 	// Teams whose reset was asked for while the game was paused (host): reset once it runs again.
 	private static readonly HashSet<Faction> PendingResets = new HashSet<Faction>();
 
-	// The task each worker was cancelled on (the reset, a destroyed target) and when: still its task after
-	// RecoveryRules.ResetGraceSeconds, it ignored the cancel.
-	private static readonly Dictionary<Labor, KeyValuePair<Task, float>> Cancelled = new Dictionary<Labor, KeyValuePair<Task, float>>();
+	// The task each worker was cancelled on (the reset, a destroyed target), where the worker stood and since when: still
+	// its task after RecoveryRules.ResetGraceSeconds without moving, it ignored the cancel. A worker that moves (a walk,
+	// a climb, a fall that ends) starts the wait afresh, so a step that is only slow to end is not cut off.
+	private sealed class CancelWatch
+	{
+		public Task Task;
+
+		public float Since;
+
+		public Vector3 Anchor;
+	}
+
+	private const float StillMeters = 0.5f;
+
+	private static readonly Dictionary<Labor, CancelWatch> Cancelled = new Dictionary<Labor, CancelWatch>();
 
 	// How many tasks were dropped by force (DevTools tests, the log).
 	internal static int Forced;
@@ -424,7 +436,7 @@ internal sealed class BricktronRecovery : MonoBehaviour
 	{
 		if (labor != null && labor.CurrentTask != null)
 		{
-			Cancelled[labor] = new KeyValuePair<Task, float>(labor.CurrentTask, Time.time);
+			Cancelled[labor] = new CancelWatch { Task = labor.CurrentTask, Since = Time.time, Anchor = labor.transform.position };
 		}
 	}
 
@@ -491,14 +503,21 @@ internal sealed class BricktronRecovery : MonoBehaviour
 			return;
 		}
 		List<Labor> due = null;
-		foreach (KeyValuePair<Labor, KeyValuePair<Task, float>> entry in Cancelled)
+		foreach (KeyValuePair<Labor, CancelWatch> entry in Cancelled)
 		{
 			Labor labor = entry.Key;
-			if (labor == null || !labor.gameObject.activeInHierarchy || labor.CurrentTask != entry.Value.Key)
+			if (labor == null || !labor.gameObject.activeInHierarchy || labor.CurrentTask != entry.Value.Task)
 			{
 				(due ?? (due = new List<Labor>())).Add(labor);
+				continue;
 			}
-			else if (RecoveryRules.CancelIgnored(Time.time - entry.Value.Value, RecoveryRules.ResetGraceSeconds))
+			Vector3 at = labor.transform.position;
+			if ((at - entry.Value.Anchor).sqrMagnitude > StillMeters * StillMeters)
+			{
+				entry.Value.Anchor = at;
+				entry.Value.Since = Time.time;
+			}
+			else if (RecoveryRules.CancelIgnored(Time.time - entry.Value.Since, RecoveryRules.ResetGraceSeconds))
 			{
 				(due ?? (due = new List<Labor>())).Add(labor);
 			}
@@ -509,9 +528,9 @@ internal sealed class BricktronRecovery : MonoBehaviour
 		}
 		foreach (Labor labor in due)
 		{
-			if (labor != null && Cancelled.TryGetValue(labor, out KeyValuePair<Task, float> entry) && labor.CurrentTask == entry.Key)
+			if (labor != null && Cancelled.TryGetValue(labor, out CancelWatch watch) && labor.CurrentTask == watch.Task)
 			{
-				ForceFree(labor, "still its task " + RecoveryRules.ResetGraceSeconds + " s after it was cancelled", false);
+				ForceFree(labor, "still its task " + RecoveryRules.ResetGraceSeconds + " s after it was cancelled, standing still", false);
 			}
 			Cancelled.Remove(labor);
 		}

@@ -67,8 +67,16 @@ internal static class LogArchive
 			_folder = null;
 			BepInEx.Logging.Logger.Listeners.Add(new FileListener(Path.Combine(SessionFolder, "LogOutput.log")));
 			string previous = LogArchiveRules.Previous(Names(root), name);
-			KeepPrevious(root, previous, start);
-			Prune(root, keep);
+			try
+			{
+				KeepPrevious(root, previous, start);
+				Prune(root, keep);
+			}
+			catch (Exception ex)
+			{
+				// A crash file that cannot be copied must not stop this session's logs from being followed.
+				Plugin.Log.LogWarning("Log archive: the previous session's logs: " + ex.Message);
+			}
 			_brix = new Followed(BrixLogPath(), Path.Combine(SessionFolder, "brix.log"));
 			_brix.SkipIfEarlier(start);
 			_timer = new Timer((object _) => Follow(), null, FollowMilliseconds, FollowMilliseconds);
