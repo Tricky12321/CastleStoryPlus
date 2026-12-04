@@ -438,7 +438,11 @@ class Player:
             command = [os.path.join(self.dir, "CastleStoryPlus.exe")]
         else:
             command = ["./run_bepinex.sh", "-force-glcore"]
-        command += ["-batchmode", "-nographics", "-logFile", self.log_file]
+        if args.windowed:
+            # Drawn in a window (for screenshots); needs a desktop session (start the script from one).
+            command += ["-popupwindow", "-screen-fullscreen", "0", "-screen-width", "1600", "-screen-height", "900", "-logFile", self.log_file]
+        else:
+            command += ["-batchmode", "-nographics", "-logFile", self.log_file]
         kwargs = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if WINDOWS else {"start_new_session": True}
         self.process = subprocess.Popen(command, cwd=self.dir, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **kwargs)
         log("[%s]" % self.name, "pid", self.process.pid, "api", self.port, "log", self.log_file)
@@ -531,6 +535,24 @@ def lobby_of(player):
     return player.get("/api/lobby")
 
 
+def _screenshots(players, cell_dir, step):
+    """--windowed: each player's screen (the world and the menus) into the cell's folder."""
+    os.makedirs(cell_dir, exist_ok=True)
+    for i, p in enumerate(players):
+        try:
+            answer = p.post("/api/screenshot")
+            time.sleep(2)
+            path = (answer or {}).get("path") or (answer or {}).get("file")
+            if path and os.path.exists(path):
+                target = os.path.join(cell_dir, "screen-player%d.png" % i)
+                shutil.copyfile(path, target)
+                step("screenshot of player %d: %s" % (i, target))
+            else:
+                step("screenshot of player %d: no file (%s)" % (i, answer))
+        except Exception as e:  # a screenshot never fails the run
+            step("screenshot of player %d failed: %s" % (i, e))
+
+
 def run_cell(args, cell, cell_dir, run_dir):
     """Plays one cell; answers {'results': [...], 'notes': [...], 'timeline': [...]}. Raises on a broken run."""
     timeline = []
@@ -609,6 +631,8 @@ def run_cell(args, cell, cell_dir, run_dir):
             p.wait_for("a home crystal", lambda p=p: (p.get("/api/base").get("homeCrystal") is not None), READY_TIMEOUT, 2)
         step("level ready on every player; soak %d s" % args.soak)
         time.sleep(args.soak)
+        if args.windowed:
+            _screenshots(players, cell_dir, step)
         for p in players:
             _try_post(p, "/api/desync/check")
         time.sleep(5)
@@ -857,6 +881,7 @@ def parse_args(argv=None):
     p.add_argument("--settle", type=int, default=5, help="seconds to let the colour choices reach the host")
     p.add_argument("--allow", action="append", default=[], metavar="REGEX", help="a log line matching this is not an error (repeatable)")
     p.add_argument("--keep", action="store_true", help="keep the players' copies afterwards")
+    p.add_argument("--windowed", action="store_true", help="draw the players in windows (not -batchmode) and save a screenshot of each after the soak; start the script from a desktop session")
     p.add_argument("--attach", action="store_true", help="use players already answering on --port, --port+1, ...; start and stop nothing")
     p.add_argument("--make-test-install", action="store_true", help="make the test install in --game-dir from a copy of the player folder and this worktree's build, then exit")
     p.add_argument("--update-build", action="store_true", help="copy this worktree's build into the test install, then exit")
