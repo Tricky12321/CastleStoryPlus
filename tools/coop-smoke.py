@@ -258,6 +258,13 @@ def check_log(logs, allow=()):
     return result("log", "pass", "no Exception, no unapplied Lua patch in %d log(s)" % len(logs))
 
 
+def player_units(answer):
+    """The players' bricktrons in a /api/bricktrons?all=true answer (builds without the "ai" field: all of them)."""
+    if not answer or "bricktrons" not in answer:
+        return None
+    return sum(1 for b in answer["bricktrons"] if not b.get("ai", False))
+
+
 def check_desync(views, counts):
     """After the soak: no chunk out of sync on any player, and the same number of units everywhere."""
     if all(v is None for v in views):
@@ -614,7 +621,8 @@ def run_cell(args, cell, cell_dir, run_dir):
         views = [p.try_get("/api/net/alliances") for p in players]
         caps = [(p.try_get("/api/net/rules") or {}).get("bricktronCap") for p in players]
         desyncs = [p.try_get("/api/desync") for p in players]
-        counts = [(lambda r: len(r["bricktrons"]) if r and "bricktrons" in r else None)(p.try_get("/api/bricktrons", all="true")) for p in players]
+        # The players' own units only: a client is sent enemies in its sight only (the host has them all).
+        counts = [player_units(p.try_get("/api/bricktrons", all="true")) for p in players]
         host_now = settings_by_name((host.try_get("/api/lobby") or {}).get("settings"))
         guests_now = [(lambda answer: settings_by_name(answer.get("settings")) if answer else None)(g.try_get("/api/lobby")) for g in guests]
         logs = {p.name: p.engine_log() for p in players}

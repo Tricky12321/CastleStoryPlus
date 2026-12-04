@@ -139,6 +139,8 @@ internal static class GameEndpoints
 				"position", Vec(labor.transform.position),
 				"carrying", (labor.recepteur == null || labor.recepteur.IsEmpty()) ? null : labor.recepteur.ContentString(),
 				"mine", local != null && local.IsSame(labor.gameObject),
+				"faction", (labor.faction != null) ? labor.faction.name : null,
+				"ai", labor.faction != null && labor.faction.isAI,
 #if !ESSENTIALS
 				"healtron", CastleStoryPlus.Combat.Healtron.IsHealtron(labor),
 #else
