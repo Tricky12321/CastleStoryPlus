@@ -77,7 +77,7 @@ internal static class BuildMenuTooltips
 				return DynValue.Nil;
 			}
 			string name = (args.Count > 1 && args[1].Type == DataType.String) ? args[1].String : key;
-			return DynValue.NewString("<color=#ffc50a><b>" + name + "</b></color>\n" + text);
+			return DynValue.NewString(GameUi.TooltipRules.Compose(name, text));
 		});
 		for (int group = 1; group <= 6; group++)
 		{
@@ -90,7 +90,7 @@ internal static class BuildMenuTooltips
 	internal static string For(string key, string name)
 	{
 		string text = Text(key);
-		return (text == null) ? null : "<color=#ffc50a><b>" + (name ?? key) + "</b></color>\n" + text;
+		return (text == null) ? null : GameUi.TooltipRules.Compose(name ?? key, text);
 	}
 
 	// What the building is for; the furnace and the forge also tell the mod's coal and steel recipes.
