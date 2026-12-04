@@ -82,12 +82,7 @@ internal static class SharedStorage
 		{
 			return;
 		}
-		HashSet<GameObject> piles = list.GetInstances(ObjetsDynamiques.Palette);
-		if (piles == null)
-		{
-			return;
-		}
-		foreach (GameObject go in piles)
+		foreach (GameObject go in StorageInstances(list))
 		{
 			Faction owner = (go != null) ? Faction.GetFaction(go) : null;
 			Recepteur recepteur = (owner != null && owner != local.faction) ? go.GetComponent<Recepteur>() : null;
@@ -104,6 +99,26 @@ internal static class SharedStorage
 				local.faction.Storage.storage.Remove(recepteur);
 			}
 		}
+	}
+
+	// Every stockpile kind the workers store in (pallets, large stockpiles, warehouses; tool racks excepted): the stock
+	// counters took the allied pallets only, so an ally's warehouse full of rope did not show in the local counts.
+	internal static List<GameObject> StorageInstances(AutoList list)
+	{
+		var result = new List<GameObject>();
+		foreach (Factory.AssetKey key in Knowledge.storageObjects)
+		{
+			if (key == ObjetsDynamiques.Toolrack)
+			{
+				continue;
+			}
+			HashSet<GameObject> instances = list.GetInstances(key);
+			if (instances != null)
+			{
+				result.AddRange(instances);
+			}
+		}
+		return result;
 	}
 
 	// The own or an allied tool rack (the game's own test is Faction.IsSame).
@@ -172,7 +187,24 @@ internal static class SharedStorage
 		{
 			known.Dispose();
 		}
+		if (found != null && found.faction != null && found.faction != faction)
+		{
+			NoteFirstUse(kind, faction, found.faction);
+		}
 		return found;
+	}
+
+	private static readonly HashSet<long> Noted = new HashSet<long>();
+
+	// One log line the first time a faction's workers use an ally's stock of a kind (proof in the log that sharing works).
+	private static void NoteFirstUse(int kind, Faction user, Faction owner)
+	{
+		long key = ((long)kind << 40) | ((long)(user.ID & 0xFFFFF) << 20) | (long)(owner.ID & 0xFFFFF);
+		if (Noted.Add(key))
+		{
+			string[] kinds = { "takes material from", "stores in", "takes a tool from", "puts a tool on" };
+			Plugin.Log.LogInfo("SharedStorage: a worker of faction " + user.ID + " " + kinds[Math.Max(0, Math.Min(3, kind))] + " faction " + owner.ID + "'s storage");
+		}
 	}
 
 	// An ally's stockpile far from the worker is not used: without this, a worker whose own side had no room (or none
@@ -320,12 +352,7 @@ internal static class SharedStorageAddPatch
 		{
 			return;
 		}
-		HashSet<GameObject> piles = list.GetInstances(ObjetsDynamiques.Palette);
-		if (piles == null)
-		{
-			return;
-		}
-		foreach (GameObject go in piles)
+		foreach (GameObject go in SharedStorage.StorageInstances(list))
 		{
 			Recepteur recepteur = (go != null && SharedStorage.IsAlliedStockpile(go.transform)) ? go.GetComponent<Recepteur>() : null;
 			if (recepteur != null)
