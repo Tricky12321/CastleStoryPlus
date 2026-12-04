@@ -66,35 +66,192 @@ public class TreasureRulesTests
 		Assert.That(TreasureRules.KeepsOut(opened: true, guarded: false), Is.False);
 	}
 
+
 	[Test]
 	public void AnOwnWalkIntoAGuardedRuinIsTurnedAway()
 	{
-		Assert.That(TreasureRules.TurnsWalkAway(destinationKeptOut: true, walkerKeptOut: false, playerOrder: false, fighting: false), Is.True);
+		Assert.That(TreasureRules.TurnsWalkAway(destinationKeptOut: true, walkerKeptOut: false, movesAway: false, playerOrder: false, fighting: false), Is.True);
+		// From outside, a walk that ends further from the chest than the walker stands is still a walk in.
+		Assert.That(TreasureRules.TurnsWalkAway(destinationKeptOut: true, walkerKeptOut: false, movesAway: true, playerOrder: false, fighting: false), Is.True);
 	}
 
 	[Test]
 	public void AWalkElsewhereIsNotTurnedAway()
 	{
-		Assert.That(TreasureRules.TurnsWalkAway(destinationKeptOut: false, walkerKeptOut: false, playerOrder: false, fighting: false), Is.False);
+		Assert.That(TreasureRules.TurnsWalkAway(destinationKeptOut: false, walkerKeptOut: false, movesAway: false, playerOrder: false, fighting: false), Is.False);
 		// Walking out of a ruin, or on past it, is never held up.
-		Assert.That(TreasureRules.TurnsWalkAway(destinationKeptOut: false, walkerKeptOut: true, playerOrder: false, fighting: false), Is.False);
+		Assert.That(TreasureRules.TurnsWalkAway(destinationKeptOut: false, walkerKeptOut: true, movesAway: false, playerOrder: false, fighting: false), Is.False);
 	}
 
 	[Test]
 	public void APlayersOrderStillSendsABricktronIn()
 	{
-		Assert.That(TreasureRules.TurnsWalkAway(destinationKeptOut: true, walkerKeptOut: false, playerOrder: true, fighting: false), Is.False);
+		Assert.That(TreasureRules.TurnsWalkAway(destinationKeptOut: true, walkerKeptOut: false, movesAway: false, playerOrder: true, fighting: false), Is.False);
+		Assert.That(TreasureRules.TurnsWalkAway(destinationKeptOut: true, walkerKeptOut: true, movesAway: false, playerOrder: true, fighting: false), Is.False);
 	}
 
 	[Test]
-	public void ABricktronAlreadyInTheRuinMovesAbout()
+	public void ABricktronInTheRuinIsNotLetWalkDeeperInOfItsOwnAccord()
 	{
-		Assert.That(TreasureRules.TurnsWalkAway(destinationKeptOut: true, walkerKeptOut: true, playerOrder: false, fighting: false), Is.False);
+		// #245: a bricktron already inside (sent there, or there when the guardians came back) went on to the chest.
+		Assert.That(TreasureRules.TurnsWalkAway(destinationKeptOut: true, walkerKeptOut: true, movesAway: false, playerOrder: false, fighting: false), Is.True);
+	}
+
+	[Test]
+	public void ABricktronInTheRuinMayWalkAwayFromTheChest()
+	{
+		Assert.That(TreasureRules.TurnsWalkAway(destinationKeptOut: true, walkerKeptOut: true, movesAway: true, playerOrder: false, fighting: false), Is.False);
 	}
 
 	[Test]
 	public void FightingIsNoErrand()
 	{
-		Assert.That(TreasureRules.TurnsWalkAway(destinationKeptOut: true, walkerKeptOut: false, playerOrder: false, fighting: true), Is.False);
+		Assert.That(TreasureRules.TurnsWalkAway(destinationKeptOut: true, walkerKeptOut: false, movesAway: false, playerOrder: false, fighting: true), Is.False);
+		Assert.That(TreasureRules.TurnsWalkAway(destinationKeptOut: true, walkerKeptOut: true, movesAway: false, playerOrder: false, fighting: true), Is.False);
+	}
+
+	[Test]
+	public void AWalkAwayIsOneThatEndsFurtherFromTheChest()
+	{
+		Assert.That(TreasureRules.MovesAway(4f, 0f, 8f, 0f, 0f, 0f), Is.True);
+		Assert.That(TreasureRules.MovesAway(4f, 0f, 2f, 0f, 0f, 0f), Is.False);
+		// The same distance (round the chest) is no walk away; height is not counted.
+		Assert.That(TreasureRules.MovesAway(4f, 0f, 0f, 4f, 0f, 0f), Is.False);
+		Assert.That(TreasureRules.MovesAway(4f, 0f, -5f, 0f, 0f, 0f), Is.True);
+	}
+
+	[Test]
+	public void OwnPackGuardsItsChestWhereverItRoams()
+	{
+		// #245: a pack lured 40 blocks off (beyond the old 22 and the leash) still guards its chest.
+		Assert.That(TreasureRules.GuardsChest(linked: true, linkDx: 0f, linkDz: 0f, gx: 40f, gy: 0f, gz: 0f), Is.True);
+		Assert.That(TreasureRules.GuardsChest(linked: true, linkDx: 1f, linkDz: -1f, gx: 2f, gy: 0f, gz: 2f), Is.True);
+		Assert.That(TreasureRules.GuardsChest(linked: true, linkDx: TreasureRules.LinkReach, linkDz: 0f, gx: 0f, gy: 0f, gz: 0f), Is.True);
+	}
+
+	[Test]
+	public void AnotherChestsPackDoesNotGuardIt()
+	{
+		Assert.That(TreasureRules.GuardsChest(linked: true, linkDx: 35f, linkDz: 0f, gx: 5f, gy: 0f, gz: 0f), Is.False);
+		Assert.That(TreasureRules.GuardsChest(linked: true, linkDx: TreasureRules.LinkReach + 0.1f, linkDz: 0f, gx: 0f, gy: 0f, gz: 0f), Is.False);
+	}
+
+	[Test]
+	public void AGuardianWithoutAPackGuardsWithinTheLeash()
+	{
+		Assert.That(TreasureRules.GuardsChest(linked: false, linkDx: 0f, linkDz: 0f, gx: 25f, gy: 0f, gz: 0f), Is.True);
+		Assert.That(TreasureRules.GuardsChest(linked: false, linkDx: 0f, linkDz: 0f, gx: TreasureRules.LeashRadius, gy: 0f, gz: 0f), Is.True);
+		Assert.That(TreasureRules.GuardsChest(linked: false, linkDx: 0f, linkDz: 0f, gx: TreasureRules.LeashRadius + 0.1f, gy: 0f, gz: 0f), Is.False);
+		Assert.That(TreasureRules.GuardsChest(linked: false, linkDx: 0f, linkDz: 0f, gx: 20f, gy: 20f, gz: 20f), Is.False);
+	}
+
+	[Test]
+	public void EveryChestIsGuardedWhileTheWorldSettles()
+	{
+		Assert.That(TreasureRules.Guarded(guardianGuards: false, now: 10f, settledAt: 10f + TreasureRules.SettleSeconds), Is.True);
+		Assert.That(TreasureRules.Guarded(guardianGuards: false, now: 15f, settledAt: 15f), Is.False);
+		Assert.That(TreasureRules.Guarded(guardianGuards: true, now: 100f, settledAt: 0f), Is.True);
+		Assert.That(TreasureRules.Guarded(guardianGuards: false, now: 100f, settledAt: 0f), Is.False);
+	}
+
+	[Test]
+	public void OnlyRealSoldiersAreFighters()
+	{
+		Assert.That(TreasureRules.IsSoldierJob("Knight"), Is.True);
+		Assert.That(TreasureRules.IsSoldierJob("Archer"), Is.True);
+		Assert.That(TreasureRules.IsSoldierJob("Halberdier"), Is.True);
+		Assert.That(TreasureRules.IsSoldierJob("Arbalist"), Is.True);
+		Assert.That(TreasureRules.IsSoldierJob("Builder"), Is.False);
+		Assert.That(TreasureRules.IsSoldierJob("Alchemist"), Is.False);
+		Assert.That(TreasureRules.IsSoldierJob("Artificer"), Is.False);
+		Assert.That(TreasureRules.IsSoldierJob(null), Is.False);
+	}
+
+	[Test]
+	public void TheOrdersThatGoOnToErrandsOfTheirOwn()
+	{
+		Assert.That(TreasureRules.ChainsErrands("CleanUp"), Is.True);
+		Assert.That(TreasureRules.ChainsErrands("PickUpAround"), Is.True);
+		Assert.That(TreasureRules.ChainsErrands("SmartTransfer"), Is.True);
+		Assert.That(TreasureRules.ChainsErrands("GoStoreInto"), Is.True);
+		Assert.That(TreasureRules.ChainsErrands("WalkToward"), Is.False);
+		Assert.That(TreasureRules.ChainsErrands(string.Empty), Is.False);
+		Assert.That(TreasureRules.ChainsErrands(null), Is.False);
+	}
+
+	[Test]
+	public void APlainOrderCoversItsWholeTask()
+	{
+		Assert.That(TreasureRules.PlayerOrderCovers(justOrdered: true, ordersTask: false, chains: false, pickKeptOut: false), Is.True);
+		Assert.That(TreasureRules.PlayerOrderCovers(justOrdered: false, ordersTask: true, chains: false, pickKeptOut: false), Is.True);
+		Assert.That(TreasureRules.PlayerOrderCovers(justOrdered: false, ordersTask: false, chains: false, pickKeptOut: true), Is.False);
+	}
+
+	[Test]
+	public void AChainingOrderCoversTheRuinOnlyWhenThePlayerPickedThere()
+	{
+		// #245: an area cleanup or pick up beside the ruin no longer sends the bricktron on into it.
+		Assert.That(TreasureRules.PlayerOrderCovers(justOrdered: true, ordersTask: true, chains: true, pickKeptOut: false), Is.False);
+		Assert.That(TreasureRules.PlayerOrderCovers(justOrdered: false, ordersTask: true, chains: true, pickKeptOut: false), Is.False);
+		Assert.That(TreasureRules.PlayerOrderCovers(justOrdered: false, ordersTask: true, chains: true, pickKeptOut: true), Is.True);
+		Assert.That(TreasureRules.PlayerOrderCovers(justOrdered: false, ordersTask: false, chains: true, pickKeptOut: true), Is.False);
+	}
+
+	[Test]
+	public void ABricktronAboutItsOwnWorkInTheRuinIsSteeredOut()
+	{
+		Assert.That(TreasureRules.SteersOut(inKeepOut: true, playerOrder: false, fighting: false, ownWork: true, now: 50f, steeredAt: -1000f), Is.True);
+		Assert.That(TreasureRules.SteersOut(inKeepOut: false, playerOrder: false, fighting: false, ownWork: true, now: 50f, steeredAt: -1000f), Is.False);
+		Assert.That(TreasureRules.SteersOut(inKeepOut: true, playerOrder: true, fighting: false, ownWork: true, now: 50f, steeredAt: -1000f), Is.False);
+		Assert.That(TreasureRules.SteersOut(inKeepOut: true, playerOrder: false, fighting: true, ownWork: true, now: 50f, steeredAt: -1000f), Is.False);
+		// An idle one (the player may have put it there) stays.
+		Assert.That(TreasureRules.SteersOut(inKeepOut: true, playerOrder: false, fighting: false, ownWork: false, now: 50f, steeredAt: -1000f), Is.False);
+	}
+
+	[Test]
+	public void ABricktronIsNotSteeredAgainAtOnce()
+	{
+		Assert.That(TreasureRules.SteersOut(inKeepOut: true, playerOrder: false, fighting: false, ownWork: true, now: 50f, steeredAt: 50f - TreasureRules.SteerSeconds + 0.5f), Is.False);
+		Assert.That(TreasureRules.SteersOut(inKeepOut: true, playerOrder: false, fighting: false, ownWork: true, now: 50f, steeredAt: 50f - TreasureRules.SteerSeconds), Is.True);
+	}
+
+	[Test]
+	public void TheWayOutLeadsStraightAwayBeyondTheKeepOut()
+	{
+		TreasureRules.WayOut(13f, 10f, 10f, 10f, out float ox, out float oz);
+		Assert.That(ox, Is.EqualTo(10f + TreasureRules.KeepOutRadius + TreasureRules.WayOutMargin).Within(0.001f));
+		Assert.That(oz, Is.EqualTo(10f).Within(0.001f));
+		TreasureRules.WayOut(10f, 6f, 10f, 10f, out ox, out oz);
+		Assert.That(ox, Is.EqualTo(10f).Within(0.001f));
+		Assert.That(oz, Is.EqualTo(10f - TreasureRules.KeepOutRadius - TreasureRules.WayOutMargin).Within(0.001f));
+		Assert.That(TreasureRules.InKeepOut(ox, 0f, oz, 10f, 0f, 10f), Is.False);
+	}
+
+	[Test]
+	public void OnTheChestTheWayOutStillLeadsOut()
+	{
+		TreasureRules.WayOut(10f, 10f, 10f, 10f, out float ox, out float oz);
+		Assert.That(float.IsNaN(ox) || float.IsNaN(oz), Is.False);
+		Assert.That(TreasureRules.InKeepOut(ox, 0f, oz, 10f, 0f, 10f), Is.False);
+	}
+
+	[Test]
+	public void OnlyABricktronWhoseWalkEndsAtTheChestIsHeadingForIt()
+	{
+		Assert.That(TreasureRules.HeadsForChest(walking: true, tx: 11f, tz: 11f, cx: 10f, cz: 10f), Is.True);
+		Assert.That(TreasureRules.HeadsForChest(walking: true, tx: 10f + TreasureRules.HintReach, tz: 10f, cx: 10f, cz: 10f), Is.True);
+		// A walk through the ruin to beyond it is passing by.
+		Assert.That(TreasureRules.HeadsForChest(walking: true, tx: 30f, tz: 10f, cx: 10f, cz: 10f), Is.False);
+		Assert.That(TreasureRules.HeadsForChest(walking: false, tx: 10f, tz: 10f, cx: 10f, cz: 10f), Is.False);
+	}
+
+	[Test]
+	public void TheChestWhoseKeepOutHoldsAPlace()
+	{
+		List<float> guarded = new List<float> { 0f, 0f, 0f, 100f, 20f, 100f };
+		Assert.That(TreasureRules.KeptOutBy(3f, 0f, 3f, guarded), Is.EqualTo(0));
+		Assert.That(TreasureRules.KeptOutBy(105f, 21f, 95f, guarded), Is.EqualTo(1));
+		Assert.That(TreasureRules.KeptOutBy(50f, 10f, 50f, guarded), Is.EqualTo(-1));
+		Assert.That(TreasureRules.KeptOutBy(0f, 0f, 0f, new List<float> { 0f, 0f }), Is.EqualTo(-1));
 	}
 }
