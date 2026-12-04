@@ -24,7 +24,7 @@ internal static class HordeSettings
 
 	// How far (straight line, blocks) a worker goes for an ally's stockpile or rack. The workers' decisions run on the host,
 	// so the host's value is the one that counts; it is not sent to the clients.
-	internal static float SharedStorageRange => (_sharedStorageRange != null) ? _sharedStorageRange.Value : 150f;
+	internal static float SharedStorageRange => (_sharedStorageRange != null) ? _sharedStorageRange.Value : 300f;
 
 	internal static bool CurrentCrystalsTogether { get; set; }
 
@@ -51,7 +51,7 @@ internal static class HordeSettings
 		SharedBuildings = config.Bind("Horde", "SharedBuildings", false, "Allied players see each other's blueprints (build orders) as their own; each player keeps their own crystal.");
 		StrengthMultiplier = config.Bind("Horde", "StrengthMultiplier", 1f, new ConfigDescription("Corruptron health, damage and wave size relative to the game's own.", new AcceptableValueRange<float>(0.5f, 3f)));
 		PerPlayerStrength = config.Bind("Horde", "PerPlayerStrength", HordeRules.DefaultPerPlayer, new ConfigDescription("Enemies get this much stronger for every player beyond the first: strength x (1 + this x (players - 1)); 0.5 = +50 % per extra player, 0 = off. Applies to the enemy settings only (Invasion waves, Conquest raids).", new AcceptableValueRange<float>(HordeRules.LeastPerPlayer, HordeRules.MostPerPlayer)));
-		_sharedStorageRange = config.Bind("Horde", "SharedStorageRange", 150f, new ConfigDescription("Shared storage: the farthest (straight line, in blocks) a worker goes for an ally's stockpile or weapon rack; 0 = any distance.", new AcceptableValueRange<float>(0f, 500f)));
+		_sharedStorageRange = config.Bind("Horde", "SharedStorageRange", 300f, new ConfigDescription("Shared storage: the farthest (straight line, in blocks) a worker goes for an ally's stockpile or weapon rack; 0 = any distance.", new AcceptableValueRange<float>(0f, 500f)));
 		ResetToLocal();
 	}
 
