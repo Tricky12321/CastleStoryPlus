@@ -223,34 +223,47 @@ internal static class NativeLobbyRows
 
 	private const string IconName = "CSP_Icon";
 
-	// The row's icon at the left end of the row, the key text moved right to make room (once per panel; the panels are made
-	// again each time the screen opens). No icon file: the row stays as the game's own.
+	private static readonly Vector3[] Corners = new Vector3[4];
+
+	// The row's icon just left of the dropdown arrow, where the row is empty: the left end holds the value and the key,
+	// and the game's layout puts them back where they were when they are moved. Made once per panel (the panels are made
+	// again each time the screen opens) and placed again on every refresh, since the row is laid out after it is made.
+	// No icon file: the row stays as the game's own.
 	private static void ShowIcon(DropdownPanelComponent panel, string icon)
 	{
 		Transform host = panel._keyLabel.transform.parent;
-		if (string.IsNullOrEmpty(icon) || host == null || host.Find(IconName) != null)
+		if (string.IsNullOrEmpty(icon) || host == null)
 		{
 			return;
 		}
 		int size = ModIcons.SizeFor(Screen.height);
-		Sprite sprite = ModIcons.Get(icon, size);
-		if (sprite == null)
+		Transform existing = host.Find(IconName);
+		RectTransform rect;
+		if (existing != null)
 		{
-			return;
+			rect = (RectTransform)existing;
 		}
-		GameObject go = new GameObject(IconName, typeof(RectTransform), typeof(Image), typeof(LayoutElement));
-		go.transform.SetParent(host, false);
-		go.GetComponent<LayoutElement>().ignoreLayout = true;
-		Image image = go.GetComponent<Image>();
-		image.sprite = sprite;
-		image.raycastTarget = false;
-		RectTransform rect = go.GetComponent<RectTransform>();
-		rect.anchorMin = rect.anchorMax = new Vector2(0f, 0.5f);
-		rect.pivot = new Vector2(0f, 0.5f);
-		rect.anchoredPosition = new Vector2(8f, 0f);
-		rect.sizeDelta = new Vector2(size, size);
-		RectTransform label = panel._keyLabel.rectTransform;
-		label.offsetMin = new Vector2(label.offsetMin.x + size + 12f, label.offsetMin.y);
+		else
+		{
+			Sprite sprite = ModIcons.Get(icon, size);
+			if (sprite == null)
+			{
+				return;
+			}
+			GameObject go = new GameObject(IconName, typeof(RectTransform), typeof(Image), typeof(LayoutElement));
+			go.transform.SetParent(host, false);
+			go.GetComponent<LayoutElement>().ignoreLayout = true;
+			Image image = go.GetComponent<Image>();
+			image.sprite = sprite;
+			image.raycastTarget = false;
+			rect = go.GetComponent<RectTransform>();
+			rect.pivot = new Vector2(1f, 0.5f);
+			rect.sizeDelta = new Vector2(size, size);
+		}
+		// The left middle of the arrow, in the host's space; the icon's right edge a little left of it.
+		panel._arrowImage.rectTransform.GetWorldCorners(Corners);
+		Vector3 arrowLeft = host.InverseTransformPoint((Corners[0] + Corners[1]) * 0.5f);
+		rect.localPosition = new Vector3(arrowLeft.x - size * 0.5f, arrowLeft.y, 0f);
 	}
 
 	private static bool SameOptions(List<Dropdown.OptionData> have, string[] want)
@@ -290,6 +303,7 @@ internal static class NativeLobbyRows
 		text.color = BaseMenu.Colors.Black;
 		text.fontStyle = FontStyle.Bold;
 		text.alignment = TextAnchor.MiddleLeft;
+		Indent(text);
 	}
 
 	// One line under the enemy rows: what the strength comes to with the players there are now.
@@ -312,5 +326,19 @@ internal static class NativeLobbyRows
 		}
 		text.color = BaseMenu.Colors.Black;
 		text.alignment = TextAnchor.MiddleLeft;
+		Indent(text);
 	}
+
+	// The heading and the strength line start where the rows' text does, not at the panel's edge.
+	private static void Indent(Text text)
+	{
+		RectTransform rect = text.rectTransform;
+		if (rect.offsetMin.x < TextIndent)
+		{
+			rect.offsetMin = new Vector2(TextIndent, rect.offsetMin.y);
+			rect.offsetMax = new Vector2(Mathf.Min(rect.offsetMax.x, -TextIndent * 0.5f), rect.offsetMax.y);
+		}
+	}
+
+	private const float TextIndent = 20f;
 }
