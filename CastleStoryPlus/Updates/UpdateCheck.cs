@@ -107,6 +107,12 @@ internal class UpdateCheck : MonoBehaviour
 		get { return (_instance != null) ? _instance._status : "off"; }
 	}
 
+	// An update is being downloaded or the game is closing for it (MenuFrameCap holds the frame rate down meanwhile).
+	internal static bool Updating
+	{
+		get { return _instance != null && _instance._updating; }
+	}
+
 	internal static bool Busy
 	{
 		get { return _instance != null && (_instance._checking || _instance._updating); }
