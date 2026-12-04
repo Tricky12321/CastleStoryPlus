@@ -193,7 +193,7 @@ switched off on the host no edition is sent either.
 | `Market` | Out | A new building |
 | `MaxPlayers` | Out (borderline) | More players than the game allows |
 | `MenuTextFields` | In | Port bug fix: the lobby's text boxes |
-| `Metallurgy` | Out | New resources (coal, steel) |
+| `Metallurgy` | Out | New resources (coal, steel), with the furnace fuel choice |
 | `MineShafts` | Out | New world content |
 | `MinimapTerrain` | Out | A new minimap display |
 | `MinimapZoom` | Out | A new minimap control |

@@ -48,6 +48,7 @@ internal static class CoalFuel
 			return DynValue.NewBoolean(faction != null && Economy.CraftLoopLimit.Stock(faction, Metallurgy.Coal, cached: true) > 0);
 		});
 		GameUi.GamePopupMenu.ShownInput = ShownFuel;
+		FuelChoice.Enable();
 		// The fuel slot (the recipe's heat, listed as orange crystal) shows coal when the furnace will burn coal; the
 		// count asked stays the recipe's heat.
 		LuaInjection.AddPatch(Features.Metallurgy, "LUI/Menus/GameMenu.lua", InputSlot, LuaInjection.Mode.InsertAfter,
@@ -75,12 +76,24 @@ internal static class CoalFuel
 		{
 			return resource;
 		}
+		FuelMode mode = FuelChoice.Get(station.state);
+		if (mode != FuelMode.Auto)
+		{
+			return (mode == FuelMode.Coal) ? Metallurgy.LuaCoal : resource;
+		}
 		Dictionary<LuaCrafting.LuaResource, int> content = GameUi.CraftingCatalog.Content(station);
 		content.TryGetValue(Metallurgy.LuaCoal, out int coal);
 		content.TryGetValue(LuaCrafting.LuaResource.OrangeCrystal, out int crystal);
 		Faction faction = (User.LocalUser != null) ? User.LocalUser.faction : null;
 		bool inStock = faction != null && Economy.CraftLoopLimit.Stock(faction, Metallurgy.Coal, cached: true) > 0;
 		return (coal > 0 || (crystal == 0 && inStock)) ? Metallurgy.LuaCoal : resource;
+	}
+
+	// A furnace on a recipe that needs heat, holding orange crystal and no coal.
+	internal static bool WantsHeat(CraftingStation station)
+	{
+		Recipe recipe = station.CurrentRecipe;
+		return recipe != null && recipe.NeedsHeat && !station.recepteur.Carries(Metallurgy.Coal) && station.recepteur.Carries(Adjectif.orangeCrystal);
 	}
 
 	internal static bool NeedsFuel(CraftingStation station)
@@ -98,7 +111,7 @@ internal static class CoalFuelFindPatch
 	{
 		if (CoalFuel.NeedsFuel(__instance))
 		{
-			CoalFuel.CoalFound[__instance.InstanceId()] = labor.Find(Metallurgy.Coal.Profile.description) != null;
+			CoalFuel.CoalFound[__instance.InstanceId()] = FuelRules.CoalAllowed(FuelChoice.Get(__instance.state)) && labor.Find(Metallurgy.Coal.Profile.description) != null;
 		}
 	}
 }
@@ -110,18 +123,30 @@ internal static class CoalFuelFetchPatch
 {
 	private static void Postfix(CraftingStation __instance, ref Description __result)
 	{
-		if (__result == null || !ReferenceEquals(__result, Adjectif.orangeCrystal.Profile.description))
+		FuelMode mode = FuelChoice.Get(__instance.state);
+		bool holdsCoal = __instance.recepteur.Carries(Metallurgy.Coal);
+		if (__result == null)
+		{
+			// Coal only, and the furnace holds orange crystal (from before) but no coal: the crystal is not burnt, it waits for coal.
+			if (mode == FuelMode.Coal && !holdsCoal && CoalFuel.WantsHeat(__instance))
+			{
+				__result = Metallurgy.Coal.Profile.description;
+			}
+			return;
+		}
+		if (!ReferenceEquals(__result, Adjectif.orangeCrystal.Profile.description))
 		{
 			return;
 		}
-		if (__instance.recepteur.Carries(Metallurgy.Coal))
+		CoalFuel.CoalFound.TryGetValue(__instance.InstanceId(), out bool found);
+		switch (FuelRules.Fetch(mode, holdsCoal, found))
 		{
-			__result = __instance.inventory.RequiresMoreRessources() ? __instance.inventory.StuffToFecth() : null;
-			return;
-		}
-		if (CoalFuel.CoalFound.TryGetValue(__instance.InstanceId(), out bool found) && found)
-		{
-			__result = Metallurgy.Coal.Profile.description;
+			case FuelFetch.Nothing:
+				__result = __instance.inventory.RequiresMoreRessources() ? __instance.inventory.StuffToFecth() : null;
+				break;
+			case FuelFetch.Coal:
+				__result = Metallurgy.Coal.Profile.description;
+				break;
 		}
 	}
 }
@@ -133,8 +158,19 @@ internal static class CoalFuelBurnPatch
 {
 	private static bool Prefix(Recipe __instance, Recepteur recepteur, ref bool __result)
 	{
+		FuelMode mode = FuelChoice.Get(recepteur);
+		if (!FuelRules.CoalAllowed(mode))
+		{
+			return true;
+		}
 		if (!__instance.ConsumeFrom(recepteur, Metallurgy.Coal))
 		{
+			// Coal only: no orange crystal instead.
+			if (!FuelRules.CrystalAllowed(mode))
+			{
+				__result = false;
+				return false;
+			}
 			return true;
 		}
 		__instance.heat--;
@@ -186,7 +222,12 @@ internal static class CoalFuelKeepPatch
 		{
 			return;
 		}
-		int kept = CoalFuel.MakesCoal.Contains(__instance) ? System.Math.Min(stored, CoalFuel.Reserve) : stored;
+		int kept = FuelRules.Kept(FuelChoice.Get(__instance.recepteur), CoalFuel.MakesCoal.Contains(__instance), stored, CoalFuel.Reserve);
+		if (kept == 0)
+		{
+			// Crystal only: all of it is carried out, as the game works it out.
+			return;
+		}
 		__instance.toStore.Set(Metallurgy.Coal, stored - kept);
 		__instance.toStore.RemoveZeros();
 		// As the game works them out from toStore.
@@ -229,7 +270,7 @@ internal static class CoalFuelReservePatch
 				coal++;
 			}
 		}
-		int free = System.Math.Max(0, coal - CoalFuel.Reserve);
+		int free = System.Math.Max(0, coal - FuelRules.Kept(FuelChoice.Get(source), true, coal, CoalFuel.Reserve));
 		if (upTo == -1 || upTo > free)
 		{
 			upTo = free;

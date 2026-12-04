@@ -67,7 +67,7 @@ Coal, steel and new ways to get at the ore under the ground.
 
 | Feature | Switch |
 |---|---|
-| Coal and steel: coal is mined from veins in the deep rock of every map or burnt from logs in the furnace; the forge makes steel from iron and coal; the furnace burns coal as well as orange crystal (coal first); the upgrades' steel tier costs steel. | `Metallurgy` |
+| Coal and steel: coal is mined from veins in the deep rock of every map or burnt from logs in the furnace; the forge makes steel from iron and coal; the furnace burns coal as well as orange crystal (coal first, or one of them only: a "Fuel" row in its menu, `[Metallurgy] DefaultFuel`); the upgrades' steel tier costs steel. | `Metallurgy` |
 | **New:** mine shafts, 2 to 4 big lodes of orange crystal, iron, blue crystal and coal (no stone) in the deep rock of every map, showing on the cliff face, whose blocks take 3 times as long to dig; old maps and saves get them too. | `MineShafts` |
 | **New:** "Ore mine" in the new task menu (harvest tasks, after Brimstone) is placed like a harvest task, and its bricktrons dig only the ore they can safely get at, following a vein into the rock, without digging stone. | `OreMine` |
 | Iron in the ground gives 25% more raw iron on average, from iron ore dug out and iron deposits mined (`[RichIron] Bonus`). | `RichIron` |
