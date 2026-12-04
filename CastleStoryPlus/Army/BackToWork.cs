@@ -46,6 +46,9 @@ internal static class BackToWork
 			return;
 		}
 		UNetProjectCmd cmd = User.LocalUser.GetComponent<UNetProjectCmd>();
+		// The builders only with WorkerAI on: without it the host does not filter the order (BackToWorkOrderPatch) and
+		// would break off whatever the idle group's builders were told to do.
+		bool recallBuilders = cmd != null && Plugin.IsEnabled(Features.WorkerAI);
 		foreach (Labor labor in UIGameObserver.bricktrons.CheckCreation())
 		{
 			if (labor == null || labor.Profession == null)
@@ -53,7 +56,7 @@ internal static class BackToWork
 				continue;
 			}
 			bool builder = labor.Profession.OccupationType == Occupation.Type.Builder;
-			bool idle = labor.Project == null || labor.Project is IdleProject;
+			bool idle = recallBuilders && (labor.Project == null || labor.Project is IdleProject);
 			if (!BackToWorkRules.SendOrder(builder, idle))
 			{
 				continue;

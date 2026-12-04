@@ -31,6 +31,9 @@ internal sealed class SearchShare
 
 	private readonly Dictionary<object, Searcher> _searchers = new Dictionary<object, Searcher>();
 
+	// Searchers of earlier frames, used again (a search a frame per worker would otherwise leave garbage every frame).
+	private readonly List<Searcher> _spare = new List<Searcher>();
+
 	private int _frame = int.MinValue;
 
 	private int _lastFrameSearchers;
@@ -55,6 +58,7 @@ internal sealed class SearchShare
 			if (_searchers.Count > 0)
 			{
 				_lastFrameSearchers = _searchers.Count;
+				_spare.AddRange(_searchers.Values);
 			}
 			_searchers.Clear();
 			_usedMs = 0;
@@ -62,7 +66,7 @@ internal sealed class SearchShare
 		}
 		if (!_searchers.TryGetValue(searcher, out Searcher s))
 		{
-			s = new Searcher();
+			s = Take();
 			_searchers[searcher] = s;
 		}
 		else if (progress < s.Progress)
@@ -85,5 +89,20 @@ internal sealed class SearchShare
 			s.LastCallMs = double.NaN;
 		}
 		return pause;
+	}
+
+	private Searcher Take()
+	{
+		int last = _spare.Count - 1;
+		if (last < 0)
+		{
+			return new Searcher();
+		}
+		Searcher s = _spare[last];
+		_spare.RemoveAt(last);
+		s.LastCallMs = double.NaN;
+		s.UsedMs = 0;
+		s.Progress = 0;
+		return s;
 	}
 }
