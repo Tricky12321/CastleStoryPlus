@@ -13,9 +13,9 @@ namespace CastleStoryPlus.Multiplayer;
 [Feature]
 internal static class ModMessages
 {
-	internal const short First = 200;
+	internal const short First = ModMessageRange.First;
 
-	internal const short Last = 223;
+	internal const short Last = ModMessageRange.Last;
 
 	// A client's messages to the host (DesyncProtection, Sprint's command, the reset of all bricktrons, EditionCheck's
 	// refusal, the system log's request for the team's bricktrons, a pause request, the "Share my storage" choice, the heartbeat, the match table request).
