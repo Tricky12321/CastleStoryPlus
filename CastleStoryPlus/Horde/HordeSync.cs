@@ -78,7 +78,7 @@ internal static class HordeSync
 	{
 		HordeSettings.ResetToLocal();
 		_nextBroadcast = 0f;
-		Plugin.Log.LogInfo("HordeLobby: crystals together " + HordeSettings.CurrentCrystalsTogether + ", shared storage " + HordeSettings.CurrentSharedStorage + ", strength " + HordeSettings.CurrentStrengthMultiplier + "x + " + HordeSettings.CurrentPerPlayerStrength + " per player, separate colours " + HordeSettings.CurrentSeparateColours);
+		Plugin.Log.LogInfo("HordeLobby: crystals together " + HordeSettings.CurrentCrystalsTogether + ", shared storage " + HordeSettings.CurrentSharedStorage + ", strength " + HordeSettings.CurrentStrengthMultiplier + "x + " + HordeSettings.CurrentPerPlayerStrength + " per player, separate colours " + HordeSettings.CurrentSeparateColours + ", shared buildings " + HordeSettings.CurrentSharedBuildings);
 	}
 
 	internal static void Update()
@@ -112,7 +112,7 @@ internal static class HordeSync
 		HordeSettings.ResetToLocal();
 		if (NetworkServer.active && Neo.IsMultiplayer)
 		{
-			int[] payload = HordeRules.Pack(HordeSettings.CurrentCrystalsTogether, HordeSettings.CurrentSharedStorage, HordeSettings.CurrentStrengthMultiplier, HordeSettings.CurrentSeparateColours, HordeSettings.CurrentPerPlayerStrength, HordeSettings.OptedOutFactions);
+			int[] payload = HordeRules.Pack(HordeSettings.CurrentCrystalsTogether, HordeSettings.CurrentSharedStorage, HordeSettings.CurrentStrengthMultiplier, HordeSettings.CurrentSeparateColours, HordeSettings.CurrentPerPlayerStrength, HordeSettings.OptedOutFactions, HordeSettings.CurrentSharedBuildings);
 			string key = string.Join(",", payload);
 			if (key != _sent || Time.unscaledTime >= _nextBroadcast)
 			{
@@ -130,7 +130,7 @@ internal static class HordeSync
 		{
 			return;
 		}
-		if (!HordeRules.Unpack(message.Values, out bool crystals, out bool storage, out float strength, out bool separate, out float perPlayer, out int[] optedOut))
+		if (!HordeRules.Unpack(message.Values, out bool crystals, out bool storage, out float strength, out bool separate, out float perPlayer, out int[] optedOut, out bool buildings))
 		{
 			if (!_warnedLayout)
 			{
@@ -139,9 +139,9 @@ internal static class HordeSync
 			}
 			return;
 		}
-		if (!_received || crystals != HordeSettings.CurrentCrystalsTogether || storage != HordeSettings.CurrentSharedStorage || Math.Abs(strength - HordeSettings.CurrentStrengthMultiplier) > 0.001f || separate != HordeSettings.CurrentSeparateColours || Math.Abs(perPlayer - HordeSettings.CurrentPerPlayerStrength) > 0.001f)
+		if (!_received || crystals != HordeSettings.CurrentCrystalsTogether || storage != HordeSettings.CurrentSharedStorage || Math.Abs(strength - HordeSettings.CurrentStrengthMultiplier) > 0.001f || separate != HordeSettings.CurrentSeparateColours || Math.Abs(perPlayer - HordeSettings.CurrentPerPlayerStrength) > 0.001f || buildings != HordeSettings.CurrentSharedBuildings)
 		{
-			Plugin.Log.LogInfo("HordeLobby: the host's Invasion settings: crystals together " + crystals + ", shared storage " + storage + ", strength " + strength + "x + " + perPlayer + " per player, separate colours " + separate);
+			Plugin.Log.LogInfo("HordeLobby: the host's Invasion settings: crystals together " + crystals + ", shared storage " + storage + ", strength " + strength + "x + " + perPlayer + " per player, separate colours " + separate + ", shared buildings " + buildings);
 		}
 		_received = true;
 		HordeSettings.CurrentCrystalsTogether = crystals;
@@ -149,6 +149,7 @@ internal static class HordeSync
 		HordeSettings.CurrentStrengthMultiplier = strength;
 		HordeSettings.CurrentSeparateColours = separate;
 		HordeSettings.CurrentPerPlayerStrength = perPlayer;
+		HordeSettings.CurrentSharedBuildings = buildings;
 		// The host's list of players that keep their storage to themselves; the stock counters follow it.
 		if (!HordeSettings.OptedOutFactions.SetEquals(optedOut))
 		{

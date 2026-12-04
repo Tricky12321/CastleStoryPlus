@@ -14,6 +14,8 @@ internal static class HordeSettings
 
 	internal static ConfigEntry<bool> SeparateColours;
 
+	internal static ConfigEntry<bool> SharedBuildings;
+
 	internal static ConfigEntry<float> StrengthMultiplier;
 
 	internal static ConfigEntry<float> PerPlayerStrength;
@@ -30,6 +32,8 @@ internal static class HordeSettings
 
 	internal static bool CurrentSeparateColours { get; set; } = true;
 
+	internal static bool CurrentSharedBuildings { get; set; }
+
 	internal static float CurrentStrengthMultiplier { get; set; } = 1f;
 
 	internal static float CurrentPerPlayerStrength { get; set; } = HordeRules.DefaultPerPlayer;
@@ -44,6 +48,7 @@ internal static class HordeSettings
 		CrystalsTogether = config.Bind("Horde", "CrystalsTogether", false, "Invasion with several players: every team's crystal spawns next to the others, so the castle is built together.");
 		SharedStorage = config.Bind("Horde", "SharedStorage", false, "Allies use each other's stockpiles and weapon racks as their own.");
 		SeparateColours = config.Bind("Horde", "SeparateColours", true, "Co-op Invasion: every player picks their own colour (own bricktrons and crystal), all in one team; the game's presets put everyone in one colour. Applies to multiplayer Invasion; a saved game with several colours always loads with them.");
+		SharedBuildings = config.Bind("Horde", "SharedBuildings", false, "Allied players see each other's blueprints (build orders) as their own; each player keeps their own crystal.");
 		StrengthMultiplier = config.Bind("Horde", "StrengthMultiplier", 1f, new ConfigDescription("Corruptron health, damage and wave size relative to the game's own.", new AcceptableValueRange<float>(0.5f, 3f)));
 		PerPlayerStrength = config.Bind("Horde", "PerPlayerStrength", HordeRules.DefaultPerPlayer, new ConfigDescription("Enemies get this much stronger for every player beyond the first: strength x (1 + this x (players - 1)); 0.5 = +50 % per extra player, 0 = off. Applies to the enemy settings only (Invasion waves, Conquest raids).", new AcceptableValueRange<float>(HordeRules.LeastPerPlayer, HordeRules.MostPerPlayer)));
 		_sharedStorageRange = config.Bind("Horde", "SharedStorageRange", 48f, new ConfigDescription("Shared storage: the farthest (straight line, in blocks) a worker goes for an ally's stockpile or weapon rack; 0 = any distance.", new AcceptableValueRange<float>(0f, 500f)));
@@ -62,6 +67,7 @@ internal static class HordeSettings
 			CrystalsTogether = CrystalsTogether.Value,
 			SharedStorage = SharedStorage.Value,
 			SeparateColours = SeparateColours.Value,
+			SharedBuildings = SharedBuildings.Value,
 			StrengthMultiplier = StrengthMultiplier.Value,
 			PerPlayerStrength = PerPlayerStrength.Value
 		};
@@ -75,6 +81,7 @@ internal static class HordeSettings
 			CrystalsTogether = CurrentCrystalsTogether,
 			SharedStorage = CurrentSharedStorage,
 			SeparateColours = CurrentSeparateColours,
+			SharedBuildings = CurrentSharedBuildings,
 			StrengthMultiplier = CurrentStrengthMultiplier,
 			PerPlayerStrength = CurrentPerPlayerStrength
 		};
@@ -87,6 +94,7 @@ internal static class HordeSettings
 		CurrentCrystalsTogether = values.CrystalsTogether;
 		CurrentSharedStorage = values.SharedStorage;
 		CurrentSeparateColours = values.SeparateColours;
+		CurrentSharedBuildings = values.SharedBuildings;
 		CurrentStrengthMultiplier = values.StrengthMultiplier;
 		CurrentPerPlayerStrength = values.PerPlayerStrength;
 	}
@@ -104,6 +112,7 @@ internal static class HordeSettings
 		CrystalsTogether.Value = world.CrystalsTogether;
 		SharedStorage.Value = world.SharedStorage;
 		SeparateColours.Value = world.SeparateColours;
+		SharedBuildings.Value = world.SharedBuildings;
 		StrengthMultiplier.Value = world.StrengthMultiplier;
 		PerPlayerStrength.Value = world.PerPlayerStrength;
 	}

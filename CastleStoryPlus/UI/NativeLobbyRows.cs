@@ -74,6 +74,15 @@ internal static class NativeLobbyRows
 		},
 		new Row
 		{
+			Setting = SettingScopeRules.Setting.SharedBuildings,
+			Icon = "shared-storage",
+			Key = "Shared buildings",
+			Options = OnOff,
+			Current = () => HordeSettings.CurrentSharedBuildings ? 1 : 0,
+			Choose = (int i) => HordeSettings.SharedBuildings.Value = i == 1
+		},
+		new Row
+		{
 			Setting = SettingScopeRules.Setting.EnemyStrength,
 			Icon = "enemy-strength",
 			Key = "Horde strength",

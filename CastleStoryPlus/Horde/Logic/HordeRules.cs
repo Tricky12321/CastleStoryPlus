@@ -106,9 +106,16 @@ internal static class HordeRules
 		return steps[0];
 	}
 
-	// The payload the host sends: marker, crystals together, shared storage, strength in hundredths, separate
-	// colours, strength per player in hundredths, the number of factions that keep their storage to themselves and their ids.
-	internal static int[] Pack(bool crystalsTogether, bool sharedStorage, float strength, bool separateColours, float perPlayer, IEnumerable<int> optedOut)
+	// The third field holds shared storage (bit 0) and shared buildings (bit 1): the fields after it end with a list, so a
+	// new switch goes into a free bit instead of a new field. An older host sends 0 or 1 (no shared buildings).
+	private const int StorageBit = 1;
+
+	private const int BuildingsBit = 2;
+
+	// The payload the host sends: marker, crystals together, shared storage and buildings, strength in hundredths,
+	// separate colours, strength per player in hundredths, the number of factions that keep their storage to themselves and
+	// their ids.
+	internal static int[] Pack(bool crystalsTogether, bool sharedStorage, float strength, bool separateColours, float perPlayer, IEnumerable<int> optedOut, bool sharedBuildings = false)
 	{
 		List<int> ids = new List<int>();
 		if (optedOut != null)
@@ -126,7 +133,7 @@ internal static class HordeRules
 		{
 			0x40000000 | (Layout << 8) | (OptOutLength + ids.Count),
 			crystalsTogether ? 1 : 0,
-			sharedStorage ? 1 : 0,
+			(sharedStorage ? StorageBit : 0) | (sharedBuildings ? BuildingsBit : 0),
 			(int)Math.Round(ClampStrength(strength) * 100f),
 			separateColours ? 1 : 0,
 			(int)Math.Round(ClampPerPlayer(perPlayer) * 100f),
@@ -141,6 +148,12 @@ internal static class HordeRules
 	// strength per player at its default, everyone shares).
 	internal static bool Unpack(int[] payload, out bool crystalsTogether, out bool sharedStorage, out float strength, out bool separateColours, out float perPlayer, out int[] optedOut)
 	{
+		return Unpack(payload, out crystalsTogether, out sharedStorage, out strength, out separateColours, out perPlayer, out optedOut, out _);
+	}
+
+	internal static bool Unpack(int[] payload, out bool crystalsTogether, out bool sharedStorage, out float strength, out bool separateColours, out float perPlayer, out int[] optedOut, out bool sharedBuildings)
+	{
+		sharedBuildings = false;
 		crystalsTogether = false;
 		sharedStorage = false;
 		strength = 1f;
@@ -158,7 +171,8 @@ internal static class HordeRules
 			return false;
 		}
 		crystalsTogether = payload[1] != 0;
-		sharedStorage = payload[2] != 0;
+		sharedStorage = (payload[2] & StorageBit) != 0;
+		sharedBuildings = (payload[2] & BuildingsBit) != 0;
 		strength = ClampStrength(payload[3] / 100f);
 		if (declared > 4)
 		{

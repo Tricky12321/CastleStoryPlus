@@ -739,6 +739,10 @@ internal static class Features
 
 	public const string LastCrystalStandingInfo = "Invasion with several players: the allies lose together when the last player's crystal falls, not when the first one does (the game ended it for a player as soon as their own or the first team's crystal exploded). Single player: as the game does.";
 
+	public const string SharedBuildings = "SharedBuildings";
+
+	public const string SharedBuildingsInfo = "Co-op, allies that are separate factions: with the host's \"shared buildings\" setting on, every allied player sees the others' blueprints (build and deconstruction orders) and their progress, as their own; the game sends a blueprint to its own faction only. Crystals stay each player's own. Off: as the game.";
+
 	public const string SharedStorage = "SharedStorage";
 
 	public const string SharedStorageInfo = "Co-op, allies that are separate factions: with the host's \"shared storage\" setting on, bricktrons use an allied player's stockpiles and weapon racks as their own (take material, store goods, equip and store gear), and the stock counters, build menu and shortage lists add up the allies' stock; each player can switch \"Share my storage\" off in the in-game settings sidebar. Off: as the game. (The game's co-op presets put all players in one faction, which shares already.)";
