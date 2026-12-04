@@ -4,6 +4,7 @@ using Brix.Components;
 using Brix.External.Factories;
 using Brix.Game;
 using Brix.Game.AI;
+using Brix.Game.AI.KnowledgeSpace;
 using Brix.Game.Components;
 using Brix.Game.Semantique;
 using Brix.Lifecycle.Pooling;
@@ -40,7 +41,9 @@ internal static class TeamStock
 		if (list != null)
 		{
 			HashSet<GameObject> seen = new HashSet<GameObject>();
-			foreach (Factory.AssetKey storage in new[] { ObjetsDynamiques.Palette, ObjetsDynamiques.Toolrack, ObjetsDynamiques.SingleToolrack })
+			// Knowledge.storageObjects: every stockpile kind the workers store in (the mod adds warehouses and large
+			// stockpiles to the game's pallets and racks); a count of pallets alone missed a warehouse full of iron.
+			foreach (Factory.AssetKey storage in StorageKinds())
 			{
 				HashSet<GameObject> instances = list.GetInstances(storage);
 				if (instances == null)
@@ -65,7 +68,16 @@ internal static class TeamStock
 		return count;
 	}
 
-// Whether the team's stock includes this stockpile or rack: its own, and with shared storage an ally's.
+	private static IEnumerable<Factory.AssetKey> StorageKinds()
+	{
+		foreach (Factory.AssetKey key in Knowledge.storageObjects)
+		{
+			yield return key;
+		}
+		yield return ObjetsDynamiques.SingleToolrack;
+	}
+
+	// Whether the team's stock includes this stockpile or rack: its own, and with shared storage an ally's.
 	private static bool Owns(Faction faction, GameObject go)
 	{
 		Faction owner = Faction.GetFaction(go);

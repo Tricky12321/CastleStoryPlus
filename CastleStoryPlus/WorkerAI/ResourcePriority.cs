@@ -65,6 +65,9 @@ internal static class ResourcePriority
 		public string Name;
 
 		public Type[] Types;
+
+		// The resources themselves, for counting the team's stock (SmartDistribution).
+		public Ressource[] Items;
 	}
 
 	private static HashSet<Factory.AssetKey> LitterKeys = new HashSet<Factory.AssetKey>();
@@ -108,16 +111,16 @@ internal static class ResourcePriority
 			{
 				_kinds = new Kind[]
 				{
-					new Kind { Id = "stone", Name = "Stone", Types = new Type[] { Adjectif.stones.GetType() } },
-					new Kind { Id = "bricks", Name = "Bricks", Types = new Type[] { Adjectif.stoneBlock.GetType() } },
-					new Kind { Id = "wood", Name = "Wood", Types = new Type[] { Adjectif.woodBlock.GetType() } },
-					new Kind { Id = "planks", Name = "Planks", Types = new Type[] { Adjectif.plankBlock.GetType() } },
-					new Kind { Id = "rawIron", Name = "Raw iron", Types = new Type[] { Adjectif.rawIron.GetType() } },
-					new Kind { Id = "iron", Name = "Iron", Types = new Type[] { Adjectif.iron.GetType() } },
-					new Kind { Id = "orange", Name = "Orange crystal", Types = new Type[] { Adjectif.orangeCrystal.GetType() } },
-					new Kind { Id = "blue", Name = "Blue crystal", Types = new Type[] { Adjectif.blueCrystal.GetType() } },
-					new Kind { Id = "coal", Name = "Coal", Types = new Type[] { Adjectif.clay.GetType() } },
-					new Kind { Id = "plants", Name = "Plants", Types = new Type[] { Adjectif.plant.GetType() } }
+					new Kind { Id = "stone", Name = "Stone", Types = new Type[] { Adjectif.stones.GetType() }, Items = new Ressource[] { Adjectif.stones } },
+					new Kind { Id = "bricks", Name = "Bricks", Types = new Type[] { Adjectif.stoneBlock.GetType() }, Items = new Ressource[] { Adjectif.stoneBlock } },
+					new Kind { Id = "wood", Name = "Wood", Types = new Type[] { Adjectif.woodBlock.GetType() }, Items = new Ressource[] { Adjectif.woodBlock } },
+					new Kind { Id = "planks", Name = "Planks", Types = new Type[] { Adjectif.plankBlock.GetType() }, Items = new Ressource[] { Adjectif.plankBlock } },
+					new Kind { Id = "rawIron", Name = "Raw iron", Types = new Type[] { Adjectif.rawIron.GetType() }, Items = new Ressource[] { Adjectif.rawIron } },
+					new Kind { Id = "iron", Name = "Iron", Types = new Type[] { Adjectif.iron.GetType() }, Items = new Ressource[] { Adjectif.iron } },
+					new Kind { Id = "orange", Name = "Orange crystal", Types = new Type[] { Adjectif.orangeCrystal.GetType() }, Items = new Ressource[] { Adjectif.orangeCrystal } },
+					new Kind { Id = "blue", Name = "Blue crystal", Types = new Type[] { Adjectif.blueCrystal.GetType() }, Items = new Ressource[] { Adjectif.blueCrystal } },
+					new Kind { Id = "coal", Name = "Coal", Types = new Type[] { Adjectif.clay.GetType() }, Items = new Ressource[] { Adjectif.clay } },
+					new Kind { Id = "plants", Name = "Plants", Types = new Type[] { Adjectif.plant.GetType() }, Items = new Ressource[] { Adjectif.plant } }
 				};
 				_byType = new Dictionary<Type, int>();
 				for (int i = 0; i < _kinds.Length; i++)
@@ -173,10 +176,17 @@ internal static class ResourcePriority
 		return (faction != null && kind >= 0 && Teams.TryGetValue(faction, out int[] values) && kind < values.Length) ? values[kind] : Neutral;
 	}
 
+	// The priority the workers go by: the player's, raised for a resource the team is short of (SmartDistribution).
+	// Get(faction, kind) is the player's own, for the table and the sync.
+	internal static int Effective(Faction faction, int kind)
+	{
+		return DistributionRules.Effective(Get(faction, kind), SmartDistribution.Boost(faction, kind));
+	}
+
 	// The priority of a resource of the team; Neutral for one that is not in the table.
 	internal static int Get(Faction faction, Ressource resource)
 	{
-		return Get(faction, KindOf(resource));
+		return Effective(faction, KindOf(resource));
 	}
 
 	internal static int KindOf(Ressource resource)
@@ -189,10 +199,19 @@ internal static class ResourcePriority
 		return _byType.TryGetValue(resource.GetType(), out int kind) ? kind : -1;
 	}
 
-	// Whether any resource of the team is off neutral (nothing changes for a team that has not set a priority).
+	// Whether any resource of the team is off neutral, by the player or by a shortage (nothing changes for a team that
+	// has set no priority and lacks nothing).
 	internal static bool Customised(Faction faction)
 	{
-		if (faction == null || !NetworkServer.active || !Teams.TryGetValue(faction, out int[] values))
+		if (faction == null || !NetworkServer.active)
+		{
+			return false;
+		}
+		if (SmartDistribution.AnyBoost(faction))
+		{
+			return true;
+		}
+		if (!Teams.TryGetValue(faction, out int[] values))
 		{
 			return false;
 		}
@@ -458,7 +477,7 @@ internal static class ResourcePriority
 	// The team's priority for what a goal gives (Neutral when it is not in the table).
 	internal static int Get(Faction faction, Goal goal)
 	{
-		return Get(faction, KindOf(goal));
+		return Effective(faction, KindOf(goal));
 	}
 
 	// Where a source is: a stockpile for what is in one, else the item itself.
