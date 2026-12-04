@@ -106,19 +106,11 @@ internal static class GameArticles
 		return (text.Length > 0) ? text.ToString() : null;
 	}
 
-	// The button's tooltip from an article: its label in yellow, then the article's text.
+	// The button's tooltip from an article: its label in yellow, then the article's text; an article that starts with
+	// its own heading keeps that heading instead of the label (TooltipRules, #243).
 	internal static Func<string> Tooltip(Func<string> label, string name)
 	{
-		return () =>
-		{
-			string text = TooltipText(name);
-			string title = (label != null) ? label() : null;
-			if (text == null)
-			{
-				return title;
-			}
-			return string.IsNullOrEmpty(title) ? text : "<color=#ffc50a><b>" + title + "</b></color>\n" + text;
-		};
+		return () => TooltipRules.Compose((label != null) ? label() : null, TooltipText(name));
 	}
 
 	private static Article Parse(string name, string source)
