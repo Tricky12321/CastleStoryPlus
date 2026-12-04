@@ -66,7 +66,7 @@ internal sealed class VanishedTask : MonoBehaviour
 		{
 			return;
 		}
-		if (NetworkServer.active)
+		if (NetworkServer.active && !GameTeardown.Active)
 		{
 			Project current = labor.Project;
 			if (current == null || !MayJoin(current))
@@ -90,7 +90,7 @@ internal sealed class VanishedTask : MonoBehaviour
 	// free workers. One still in the crew holder (it joined while the crew was sent away) goes now, where it stands.
 	internal static void CrewHolderReset(WorkForceProvider provider)
 	{
-		if (!NetworkServer.active || Architecte.termine || provider == null)
+		if (!NetworkServer.active || GameTeardown.Active || provider == null)
 		{
 			return;
 		}
@@ -120,7 +120,7 @@ internal sealed class VanishedTask : MonoBehaviour
 
 	private void Update()
 	{
-		if (!NetworkServer.active || Time.time < _next)
+		if (!NetworkServer.active || GameTeardown.Active || Time.time < _next)
 		{
 			return;
 		}
@@ -247,6 +247,12 @@ internal sealed class VanishedTask : MonoBehaviour
 	// periodic look) is written after, and never stops it.
 	private static void Free(Labor labor, Component task, bool crewReset)
 	{
+		// Leaving the game: the tasks and bricktrons are being destroyed and the network is gone. Sending a bricktron
+		// to the free workers then started network transactions on destroyed objects (the exit-to-menu crash).
+		if (GameTeardown.Active)
+		{
+			return;
+		}
 		TaskPrediction.LetGoUnstarted(labor, "its task is gone (#199)");
 		labor.Autonomy = labor.Autonomy.OnFiredFromOperable;
 		labor.AssignToIdle();

@@ -114,6 +114,9 @@ internal sealed class DesyncProtection : MonoBehaviour
 	// Snapshots the host asked a winner for: chunk -> the connections that lost the vote.
 	private readonly Dictionary<int, List<int>> _waitingFor = new Dictionary<int, List<int>>();
 
+	// How many times each chunk was out of sync this game (host).
+	private readonly Dictionary<int, int> _timesOut = new Dictionary<int, int>();
+
 	private const int HostVoter = -1;
 
 	// For DevTools: rounds voted, chunks found out of sync, chunks this peer corrected, the last vote's outcome.
@@ -189,6 +192,7 @@ internal sealed class DesyncProtection : MonoBehaviour
 		_hashes.Clear();
 		_lastChange.Clear();
 		_hashedAt.Clear();
+		_timesOut.Clear();
 		_sweep.Clear();
 		_incoming.Clear();
 		_round = null;
@@ -335,6 +339,13 @@ internal sealed class DesyncProtection : MonoBehaviour
 			ulong winner = Winner(votes);
 			List<int> losers = votes.Where(v => v.Value != winner).Select(v => v.Key).ToList();
 			Plugin.Log.LogInfo("DesyncProtection: chunk " + Describe(key) + " differs: " + string.Join(", ", votes.Select(v => Name(v.Key) + " " + v.Value.ToString("x16")).ToArray()) + "; " + (losers.Contains(HostVoter) ? "the host is outvoted" : "the host's world wins"));
+			// A chunk corrected again and again: the correction does not hold there (a co-op game of two hours had one
+			// chunk of the host's base out of sync 16 times, the host's hash the same, the client's new each time).
+			_timesOut[key] = _timesOut.TryGetValue(key, out int times) ? times + 1 : 1;
+			if (_timesOut[key] == 3 || _timesOut[key] % 10 == 0)
+			{
+				Plugin.Log.LogWarning("DesyncProtection: chunk " + Describe(key) + " was out of sync " + _timesOut[key] + " times this game: the correction does not hold there (" + string.Join(", ", losers.Select(Name).ToArray()) + " keep changing it: blocks falling again, or something the snapshot does not carry); their log has what each correction changed");
+			}
 			if (!losers.Contains(HostVoter))
 			{
 				foreach (int loser in losers)

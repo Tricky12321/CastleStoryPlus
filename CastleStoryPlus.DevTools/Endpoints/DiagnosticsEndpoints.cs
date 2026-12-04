@@ -54,7 +54,7 @@ internal static class DiagnosticsEndpoints
 
 	private static object WorkerTraceState(ApiRequest request)
 	{
-		return Obj("on", WorkerTrace.Active, "file", System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "workertrace.log"));
+		return Obj("on", WorkerTrace.Active, "file", LogArchive.PathFor("workertrace.log"));
 	}
 
 	private static object SetWorkerTrace(ApiRequest request)

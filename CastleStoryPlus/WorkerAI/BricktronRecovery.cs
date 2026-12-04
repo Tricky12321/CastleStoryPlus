@@ -521,7 +521,7 @@ internal sealed class BricktronRecovery : MonoBehaviour
 
 	internal static void TaskEnded(Labor labor, Task task)
 	{
-		if (!NetworkServer.active || labor == null || task == null || !Eligible(labor))
+		if (!NetworkServer.active || GameTeardown.Active || labor == null || task == null || !Eligible(labor))
 		{
 			return;
 		}
@@ -595,7 +595,7 @@ internal sealed class BricktronRecovery : MonoBehaviour
 
 	private void Update()
 	{
-		if (!NetworkServer.active)
+		if (!NetworkServer.active || GameTeardown.Active)
 		{
 			return;
 		}

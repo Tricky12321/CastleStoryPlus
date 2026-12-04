@@ -189,6 +189,10 @@ internal static class FrameSaversOverheadPatch
 
 	private static void Postfix(OverheadDisplay __instance, bool value)
 	{
+		if (__instance == null || GameTeardown.Active)
+		{
+			return;
+		}
 		Switch(__instance.MainCanvas, __instance, value);
 		Switch(__instance.ArrowCanvas, __instance, value);
 		SwitchNested(__instance, value);
