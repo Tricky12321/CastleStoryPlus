@@ -68,7 +68,7 @@ internal static class TeamStock
 		return count;
 	}
 
-	private static IEnumerable<Factory.AssetKey> StorageKinds()
+	internal static IEnumerable<Factory.AssetKey> StorageKinds()
 	{
 		foreach (Factory.AssetKey key in Knowledge.storageObjects)
 		{
@@ -78,7 +78,7 @@ internal static class TeamStock
 	}
 
 	// Whether the team's stock includes this stockpile or rack: its own, and with shared storage an ally's.
-	private static bool Owns(Faction faction, GameObject go)
+	internal static bool Owns(Faction faction, GameObject go)
 	{
 		Faction owner = Faction.GetFaction(go);
 #if !ESSENTIALS
