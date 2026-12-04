@@ -107,7 +107,7 @@ public static class Entrypoint
 	private static ProcessStartInfo PortStart(string gameDir, string portDir)
 	{
 		ProcessStartInfo start;
-		List<string> args = PortArguments.ForPort(GameArguments(gameDir));
+		List<string> args = PortArgumentsOrNone(gameDir);
 		if (IsWindows)
 		{
 			string exe = Path.Combine(portDir, "CastleStoryPlus.exe");
@@ -155,14 +155,29 @@ public static class Entrypoint
 		return start;
 	}
 
+	// The port's arguments (PortArguments.ForPort); none when the game's command line cannot be read or taken apart, so
+	// a fault in it never keeps the port from starting (it then starts as it did before #240).
+	private static List<string> PortArgumentsOrNone(string gameDir)
+	{
+		try
+		{
+			return PortArguments.ForPort(GameArguments(gameDir));
+		}
+		catch (Exception ex)
+		{
+			Log(gameDir, "could not take over the game's command line, the port starts without it: " + ex);
+			return new List<string>();
+		}
+	}
+
 	// The original game's arguments, without the program's name. Read from the system: doorstop runs this before the
-	// game's Mono is given the command line, so Environment.GetCommandLineArgs may not have it yet.
+	// game's Mono is given the command line, so Environment.GetCommandLineArgs may not have it yet (empty, or null).
 	private static List<string> GameArguments(string gameDir)
 	{
 		List<string> all = null;
 		try
 		{
-			all = IsWindows ? PortArguments.SplitWindows(Marshal.PtrToStringUni(GetCommandLineW())) : PortArguments.SplitNul(Encoding.UTF8.GetString(ReadAll("/proc/self/cmdline")));
+			all = IsWindows ? WindowsCommandLine() : PortArguments.SplitNul(Encoding.UTF8.GetString(ReadAll("/proc/self/cmdline")));
 		}
 		catch (Exception ex)
 		{
@@ -170,13 +185,20 @@ public static class Entrypoint
 		}
 		if (all == null || all.Count == 0)
 		{
-			all = new List<string>(Environment.GetCommandLineArgs());
+			string[] mono = Environment.GetCommandLineArgs();
+			all = mono != null ? new List<string>(mono) : new List<string>();
 		}
 		if (all.Count > 0)
 		{
 			all.RemoveAt(0);
 		}
 		return all;
+	}
+
+	// A method of its own, so the P/Invoke is only bound when it runs on Windows.
+	private static List<string> WindowsCommandLine()
+	{
+		return PortArguments.SplitWindows(Marshal.PtrToStringUni(GetCommandLineW()));
 	}
 
 	[DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
