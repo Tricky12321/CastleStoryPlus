@@ -23,7 +23,7 @@ public static partial class GameTools
 
 	public static List<McpTool> Build(GameApi api)
 	{
-		return new List<McpTool>
+		List<McpTool> tools = new List<McpTool>
 		{
 			Get(api, "game_status", "/api/status", "State of the running game and mod: in a game, host/client, paused, speed, scene, fps, whether tests run."),
 			Get(api, "game_log", "/api/log", "BepInEx log lines (mod, Harmony, Unity), newest last. Pass 'after' (the 'last' id of a previous call) to get only newer lines.",
@@ -160,6 +160,8 @@ public static partial class GameTools
 			CoopSmoke(api),
 			ApiCall(api)
 		};
+		tools.AddRange(PlayTools(api));
+		return tools;
 	}
 
 	private static McpTool Get(GameApi api, string name, string path, string description, params (string Name, JsonObject Schema, bool Required)[] properties)

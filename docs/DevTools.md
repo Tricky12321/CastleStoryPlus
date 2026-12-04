@@ -396,6 +396,8 @@ Claude Code then has these tools:
 - `tests_results`
 - `tests_stop`
 - `lobby_state`, `lobby_host`, `lobby_join` and `coop_smoke`: the lobby steps and the co-op smoke test above. `lobby_host` and `lobby_join` change a game and need `apiPort`, the API port of the player to act on (never 27860, the port of a person's own game); `lobby_state` reads the player of `CSP_API_PORT` unless given one. `coop_smoke` runs `tools/coop-smoke.py` (arguments: `gamemode`, `preset`, `settings` as `Name=Value` lines, `players`, `matrix`, `dryRun`, `gameDir`, `soak`, `raw`), waits for it and answers the exit code and the report; `CSP_PYTHON` names the Python, `CSP_REPO` the repository
+- `game_overview`: the game and the base in one call (status, base, 20 storages, workshops, raids, 15 newest problems); a part the game cannot answer says why instead of failing the call
+- for playing a game: `game_saves`, `game_load`, `game_save`, `game_pause`; `game_workshops`, `game_workshop_queue`, `game_workshop_worker`, `game_workshop_why`; `game_demolish`, `game_demolish_mark`; `game_project_hire`, `game_project_commit`, `game_project_delete`; `game_blueprints_remove`; `game_raids`, `game_reach`; `game_ui_click`, `game_ui_clickat`
 - `api_call`, for any endpoint
 
 The game must be running with the DevTools plugin for them to answer. Set the environment variable `CSP_API_PORT` in `.mcp.json` if the port is changed.
