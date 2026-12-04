@@ -228,7 +228,8 @@ internal static class KitReservation
 		return kits;
 	}
 
-	// Kits the stand still takes of the bricktron's class: the room left for each of its pieces.
+	// Kits the stand still takes of the bricktron's class: the room left for each of its pieces, or (KitBundles) the room
+	// for its whole kit as one bundle, which is how it is stored then (#246).
 	public static int RoomFor(ToolRack rack, Labor labor)
 	{
 		List<Ressource> kit = (labor.Occupation != null) ? Kits.KitFor(labor.Occupation.CurrentJob) : null;
@@ -241,7 +242,17 @@ internal static class KitReservation
 		{
 			room = Mathf.Min(room, rack.recepteur.CurrentCapacity.Value(item));
 		}
-		return room;
+		bool bundleFits = false;
+		int bundleRoom = 0;
+#if !ESSENTIALS
+		if (Plugin.IsEnabled(Features.KitBundles) && KitBundles.HasRoomForBundleOf(rack, labor))
+		{
+			KitBundles.Bundle bundle = KitBundles.ForKit(kit);
+			bundleFits = true;
+			bundleRoom = (bundle != null) ? rack.recepteur.CurrentCapacity.Value(bundle.Resource) : 1;
+		}
+#endif
+		return KitRoomRules.Room(room, bundleFits, bundleRoom);
 	}
 }
 
