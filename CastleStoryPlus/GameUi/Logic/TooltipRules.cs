@@ -1,5 +1,5 @@
 using System;
-using System.Text;
+using System.Text.RegularExpressions;
 
 namespace CastleStoryPlus.GameUi;
 
@@ -18,9 +18,14 @@ internal static class TooltipRules
 		return "<color=" + HeadingColor + "><b>" + title + "</b></color>";
 	}
 
+	// The rich text tags uGUI knows (b, i, size, color, material, quad), opening or closing. Anything else in angle
+	// brackets ("1 < 2 > 0", "<Name>") is shown as text by uGUI and is kept.
+	private static readonly Regex Tag = new Regex("</?(?:b|i|size|color|material|quad)(?:=[^<>]*)?>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
 	// The tooltip of a title (the localized label, may be null) and a text (may be null): the heading, then the text.
-	// A text that starts with its own heading (a first line that equals the title, or a first line that is all rich
-	// text styling with more text after it) keeps that heading instead of getting the title in front.
+	// A text that starts with its own heading (a first line that equals the title, or a first line wrapped in the
+	// heading colour with more text after it) keeps that heading instead of getting the title in front. A first line
+	// in another style (a red warning, an italic note) is content, so the title still goes in front of it.
 	internal static string Compose(string title, string text)
 	{
 		string name = (title != null) ? title.Trim() : string.Empty;
@@ -30,7 +35,7 @@ internal static class TooltipRules
 		}
 		string first = FirstLine(text, out string rest);
 		string plain = StripTags(first).Trim();
-		bool styled = IsStyled(first) && rest.Trim().Length > 0;
+		bool styled = IsHeading(first) && rest.Trim().Length > 0;
 		bool sameAsTitle = name.Length > 0 && string.Equals(plain, name, StringComparison.OrdinalIgnoreCase);
 		if (plain.Length > 0 && (styled || sameAsTitle))
 		{
@@ -47,31 +52,15 @@ internal static class TooltipRules
 		{
 			return string.Empty;
 		}
-		StringBuilder plain = new StringBuilder(text.Length);
-		int i = 0;
-		while (i < text.Length)
-		{
-			if (text[i] == '<')
-			{
-				int close = text.IndexOf('>', i + 1);
-				int open = text.IndexOf('<', i + 1);
-				if (close > i + 1 && (open < 0 || open > close))
-				{
-					i = close + 1;
-					continue;
-				}
-			}
-			plain.Append(text[i]);
-			i++;
-		}
-		return plain.ToString();
+		return Tag.Replace(text, string.Empty);
 	}
 
-	// A line that starts and ends with a rich text tag around some text ("<color=#ffc50a>OK</color>", "<b>OK</b>").
-	private static bool IsStyled(string line)
+	// A line wrapped in the heading colour's tag around some text ("<color=#ffc50a>OK</color>", the form of every
+	// heading in the game's articles, in every language).
+	private static bool IsHeading(string line)
 	{
 		string trimmed = line.Trim();
-		return trimmed.Length > 2 && trimmed[0] == '<' && trimmed[trimmed.Length - 1] == '>' && StripTags(trimmed).Trim().Length > 0 && StripTags(trimmed).Length < trimmed.Length;
+		return trimmed.StartsWith("<color=" + HeadingColor + ">", StringComparison.OrdinalIgnoreCase) && trimmed.EndsWith(">", StringComparison.Ordinal) && StripTags(trimmed).Trim().Length > 0;
 	}
 
 	private static string FirstLine(string text, out string rest)

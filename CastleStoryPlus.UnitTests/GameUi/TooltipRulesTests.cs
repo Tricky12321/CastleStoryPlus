@@ -42,9 +42,9 @@ public class TooltipRulesTests
 	[Test]
 	public void StyledHeadingThatDiffersFromTheLabelReplacesIt()
 	{
-		// The goals button's label is its count; the article's own heading names it.
+		// The goals button's label is "Goals" (its count is shown on the button); the article's heading names the goal.
 		string text = "<color=#ffc50a>Blocks</color>\n\nNumber of bricks, blocks and structures to build";
-		Assert.That(TooltipRules.Compose("12", text), Is.EqualTo(H("Blocks") + "\nNumber of bricks, blocks and structures to build"));
+		Assert.That(TooltipRules.Compose("Goals", text), Is.EqualTo(H("Blocks") + "\nNumber of bricks, blocks and structures to build"));
 	}
 
 	[Test]
@@ -57,6 +57,21 @@ public class TooltipRulesTests
 	public void SingleStyledLineThatDiffersIsText()
 	{
 		Assert.That(TooltipRules.Compose("Build", "<i>Not enough wood</i>"), Is.EqualTo(H("Build") + "\n<i>Not enough wood</i>"));
+	}
+
+	[Test]
+	public void StyledFirstLineInAnotherStyleIsContent()
+	{
+		string warning = "<color=red>Not enough wood</color>\nGather more first";
+		Assert.That(TooltipRules.Compose("Build", warning), Is.EqualTo(H("Build") + "\n" + warning));
+		string bold = "<b>Careful</b>\nThis cannot be undone";
+		Assert.That(TooltipRules.Compose("Delete", bold), Is.EqualTo(H("Delete") + "\n" + bold));
+	}
+
+	[Test]
+	public void HeadingColourInAnotherCaseIsAHeading()
+	{
+		Assert.That(TooltipRules.Compose("Goals", "<COLOR=#FFC50A>Blocks</color>\nMore"), Is.EqualTo(H("Blocks") + "\nMore"));
 	}
 
 	[Test]
@@ -102,6 +117,10 @@ public class TooltipRulesTests
 		Assert.That(TooltipRules.StripTags("<color=#ffc50a><b>OK</b></color>"), Is.EqualTo("OK"));
 		Assert.That(TooltipRules.StripTags("<size=20><i>Big</i></size>"), Is.EqualTo("Big"));
 		Assert.That(TooltipRules.StripTags("1 < 2"), Is.EqualTo("1 < 2"));
+		Assert.That(TooltipRules.StripTags("1 < 2 > 0"), Is.EqualTo("1 < 2 > 0"));
+		Assert.That(TooltipRules.StripTags("<Name> <b>x</b>"), Is.EqualTo("<Name> x"));
+		Assert.That(TooltipRules.StripTags("<color=#ffc50a>OK"), Is.EqualTo("OK"));
+		Assert.That(TooltipRules.StripTags("<size=20><b>A</b> B</size>"), Is.EqualTo("A B"));
 		Assert.That(TooltipRules.StripTags(null), Is.EqualTo(string.Empty));
 	}
 }
