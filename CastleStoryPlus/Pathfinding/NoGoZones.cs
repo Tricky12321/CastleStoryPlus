@@ -216,14 +216,18 @@ internal sealed class NoGoZones : MonoBehaviour
 	}
 
 	// Host: called when the game has written a save into its folder. A world without zones gets no file (one left from
-	// before is emptied, so zones all erased stay erased).
+	// before is deleted, so zones all erased stay erased, #242).
 	internal static void Write(string folder)
 	{
 		string file = Path.Combine(folder, SaveFile);
 		try
 		{
-			if (Zones.Count == 0 && !File.Exists(file))
+			if (Zones.Count == 0)
 			{
+				if (File.Exists(file))
+				{
+					File.Delete(file);
+				}
 				return;
 			}
 			List<KeyValuePair<string, List<NoGoRect>>> named = new List<KeyValuePair<string, List<NoGoRect>>>();
