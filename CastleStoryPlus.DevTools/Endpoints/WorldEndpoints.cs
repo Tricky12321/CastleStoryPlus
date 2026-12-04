@@ -57,6 +57,14 @@ internal static class WorldEndpoints
 		});
 	}
 
+	private static void NeedLocalFaction()
+	{
+		if (User.LocalUser == null || User.LocalUser.faction == null)
+		{
+			throw new ApiException(409, "No game in progress (or still loading)");
+		}
+	}
+
 	private static void NeedHost()
 	{
 		if (!NetworkServer.active)
@@ -348,7 +356,8 @@ internal static class WorldEndpoints
 
 	private static object Base(ApiRequest request)
 	{
-		NeedHost();
+		// Read only: a client reads its own faction's base too (the co-op smoke test asks every player).
+		NeedLocalFaction();
 		Faction faction = User.LocalUser.faction;
 		FireflyNest nest = HomeNest(faction);
 		Dictionary<string, int> jobs = new Dictionary<string, int>();
