@@ -41,8 +41,13 @@ internal static class TreasureKeepOut
 
 	private static readonly Dictionary<Labor, Vector3> PlayerPicks = new Dictionary<Labor, Vector3>();
 
-	// Where the last walk let into a guarded ruin of each bricktron goes (HeadsFor).
+	// How long after a walk of a bricktron was let through that walk still counts as the one it is on (SteerOut).
+	private const float WalkSeconds = 60f;
+
+	// Where the last walk let through of each bricktron goes (HeadsFor, SteerOut), and when it was let through.
 	private static readonly Dictionary<Labor, Vector3> Heading = new Dictionary<Labor, Vector3>();
+
+	private static readonly Dictionary<Labor, float> HeadingAt = new Dictionary<Labor, float>();
 
 	// When each bricktron was last steered out of a guarded ruin (Time.time).
 	private static readonly Dictionary<Labor, float> SteeredAt = new Dictionary<Labor, float>();
@@ -118,6 +123,7 @@ internal static class TreasureKeepOut
 		PlayerOrderAt.Clear();
 		PlayerPicks.Clear();
 		Heading.Clear();
+		HeadingAt.Clear();
 		SteeredAt.Clear();
 		Logged.Clear();
 		TurnedAway = 0;
@@ -153,7 +159,7 @@ internal static class TreasureKeepOut
 		}
 		if (!TreasureChests.GuardedChestAt(to, out Vector3 chest))
 		{
-			Heading.Remove(labor);
+			Head(labor, to);
 			return false;
 		}
 		Vector3 from = labor.transform.position;
@@ -162,12 +168,26 @@ internal static class TreasureKeepOut
 		if (turned)
 		{
 			Heading.Remove(labor);
+			HeadingAt.Remove(labor);
 		}
 		else
 		{
-			Heading[labor] = to;
+			Head(labor, to);
 		}
 		return turned;
+	}
+
+	private static void Head(Labor labor, Vector3 to)
+	{
+		Heading[labor] = to;
+		HeadingAt[labor] = Time.time;
+	}
+
+	// Whether the bricktron is on a walk out of every guarded ruin: one let through a short while ago that ends outside
+	// them (a bricktron passing through a ruin on its way elsewhere, or one already sent out).
+	private static bool WalksOut(Labor labor, float now)
+	{
+		return Heading.TryGetValue(labor, out Vector3 to) && HeadingAt.TryGetValue(labor, out float at) && now - at < WalkSeconds && !TreasureChests.InGuardedRuin(to);
 	}
 
 	// Whether the bricktron's last walk let into a guarded ruin goes to the chest at the place (only such a bricktron
@@ -229,8 +249,8 @@ internal static class TreasureKeepOut
 
 	// Host, every second (TreasureChests.Check): a player's bricktron standing in a guarded ruin about work of its own is
 	// sent out of it, straight away from the chest (a bricktron there when the guardians came back, or one the player
-	// sent there that then took up work of its own). One the player still directs, one fighting and an idle one (the
-	// player may have put it there) are left where they are.
+	// sent there that then took up work of its own). One the player still directs, one fighting, an idle one (the
+	// player may have put it there) and one on a walk out of the ruin (passing through) are left where they are.
 	internal static void SteerOut(List<Labor> units)
 	{
 		float now = Time.time;
@@ -242,6 +262,12 @@ internal static class TreasureKeepOut
 			}
 			Vector3 at = labor.transform.position;
 			if (!TreasureChests.GuardedChestAt(at, out Vector3 chest))
+			{
+				continue;
+			}
+			// A bricktron passing through on its way elsewhere is already leaving: sent out, it would turn back to its
+			// way and be sent out again.
+			if (WalksOut(labor, now))
 			{
 				continue;
 			}

@@ -644,7 +644,12 @@ internal class TreasureChests : MonoBehaviour
 				Open(chest, opener);
 			}
 		}
-		TreasureKeepOut.SteerOut(Units);
+		// Not while the world settles: every unopened chest counts as guarded then, also one with no guardians at all,
+		// and the bricktrons standing in an unguarded ruin (the player's base built there) would all be sent out of it.
+		if (Time.time >= _settledAt)
+		{
+			TreasureKeepOut.SteerOut(Units);
+		}
 	}
 
 	// Every unopened chest counts as guarded for a few seconds after the world was loaded or placed, and its ruin is kept
@@ -716,15 +721,34 @@ internal class TreasureChests : MonoBehaviour
 			{
 				continue;
 			}
-			Vector3 link = (raid != null) ? raid.BalisePosition.ToVector3() - chest.Position : Vector3.zero;
+			// A guard raid whose beacon is at no chest (its beacon lost, or a chest that drifted at a load) counts as no
+			// pack: its guardians guard within the leash's reach, so the chest is not left open with them alive.
+			Vector3 beacon = (raid != null) ? raid.BalisePosition.ToVector3() : Vector3.zero;
+			bool linked = raid != null && AtAnyChest(beacon);
+			Vector3 link = linked ? beacon - chest.Position : Vector3.zero;
 			Vector3 from = labor.transform.position - at;
-			if (TreasureRules.GuardsChest(raid != null, link.x, link.z, from.x, from.y, from.z))
+			if (TreasureRules.GuardsChest(linked, link.x, link.z, from.x, from.y, from.z))
 			{
 				guards = true;
 				break;
 			}
 		}
 		return TreasureRules.Guarded(guards, Time.time, _settledAt);
+	}
+
+	// Whether a guard raid's beacon lies at one of the chests (within TreasureRules.LinkReach across).
+	private static bool AtAnyChest(Vector3 beacon)
+	{
+		foreach (Chest chest in Chests)
+		{
+			float dx = beacon.x - chest.Position.x;
+			float dz = beacon.z - chest.Position.z;
+			if (dx * dx + dz * dz <= TreasureRules.LinkReach * TreasureRules.LinkReach)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	// A living guardian: a beast, or a unit of a guard raid (a guardian loaded from a save before its kind is back);
