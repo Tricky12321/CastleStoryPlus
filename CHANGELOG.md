@@ -5,6 +5,8 @@ All changes compared to the original Castle Story game. Every entry has one tag:
 
 ## Unreleased
 
+- [FIX] **Tooltips showed their title twice (#243):** the tooltips of the task popup's buttons (the ACTIONS section's OK, Apply, Cancel and Delete, the priority, harvest, landscape, tunnel and blueprint buttons and the goal counts) put the button's name in front of the game's text, and most of those texts already start with their own heading, so "OK" was shown in bold yellow and then again on the next line. A text that starts with its own heading (a first line equal to the button's name in any case, or a styled first line such as `<color=#ffc50a>OK</color>`) now keeps that heading instead, in the mod's bold yellow style and without the blank line after it, so every tooltip looks the same; a text without one still gets the button's name in front. Works in every language (the game's localized heading and label). The build menu's building tooltips follow the same rule. Unit tests for the rule (`TooltipRules`).
+
 ## 0.11.2 — 2026-11-30
 
 - [FIX] **The loading screen's logo hid the loading tip:** the Castle Story Plus logo on the loading screen's top curtain sat over the game's message box, so a loading tip (and a warning or error shown there) could not be read behind the title. The logo now fades out while the message box is shown over it and fades back in when it is hidden. Part of `PlusLogo`.
