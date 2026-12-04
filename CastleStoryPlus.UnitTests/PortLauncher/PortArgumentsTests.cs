@@ -20,10 +20,10 @@ public class PortArgumentsTests
 	}
 
 	[Test]
-	public void LauncherFullScreenBecomesBorderlessOnTheNextMonitor()
+	public void LauncherFullScreenBecomesBorderlessOnTheRememberedMonitor()
 	{
 		List<string> args = ForPort("-screen-width", "1920", "-screen-height", "1080", "-screen-fullscreen", "1", "-adapter", "0");
-		Assert.That(args, Is.EqualTo(new[] { "-screen-width", "1920", "-screen-height", "1080", "-screen-fullscreen", "1", "-monitor", "1", "-window-mode", "borderless" }));
+		Assert.That(args, Is.EqualTo(new[] { "-screen-width", "1920", "-screen-height", "1080", "-screen-fullscreen", "1", "-window-mode", "borderless" }));
 	}
 
 	[Test]

@@ -21,7 +21,7 @@ The installer finds Castle Story in your Steam libraries and:
 Play in Steam then starts the original game, whose doorstop runs the launcher before anything of the game: it starts
 the port's player, waits for it (also when the first start converts the game and starts the player again) and ends
 with it, so Steam shows you playing for as long as the port runs. The port gets the game's command line, so the game
-launcher's resolution, "Run in Fullscreen" and monitor apply to it (`-adapter N` becomes Unity 6's `-monitor N+1`, and
+launcher's resolution, "Run in Fullscreen" and monitor apply to it (`-adapter N` becomes Unity 6's `-monitor N+1` for a monitor other than the first, and
 full screen is a borderless window over the whole monitor). The first start converts the game for Unity 6 (a
 minute or so), and again after each update. Saves and settings (`Info/`) are the original game's. The launcher writes
 `BepInEx/CastleStoryPlus.PortLauncher.log` in the game's folder, the port's install `CastleStoryPlus-Unity6/install.log`.

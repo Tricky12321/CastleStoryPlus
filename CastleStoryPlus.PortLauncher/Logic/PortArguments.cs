@@ -36,7 +36,7 @@ internal static class PortArguments
 	internal const string SteamLaunch = "SteamLaunch";
 
 	// The port's arguments from the original game's (without the program's name): everything is passed on as it is,
-	// except doorstop's switches, which are left out, and "-adapter N", which becomes "-monitor N+1". Full screen asked
+	// except doorstop's switches, which are left out, and "-adapter N", which becomes "-monitor N+1" (N above 0). Full screen asked
 	// for without a mode gets "-window-mode borderless", so the port does not fall back to the window mode it saved
 	// itself.
 	internal static List<string> ForPort(IList<string> original)
@@ -72,7 +72,9 @@ internal static class PortArguments
 				{
 					i++;
 					int adapter;
-					if (TryParseIndex(original[i], out adapter))
+					// Adapter 0 is what the game's launcher always sends (its monitor list is switched off): left out, so
+					// the port opens on the monitor it remembered; only another monitor asked for is handed on.
+					if (TryParseIndex(original[i], out adapter) && adapter > 0)
 					{
 						monitor = adapter + 1;
 					}
