@@ -21,5 +21,7 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\CastleStoryPlus\**\Logic\**\*.cs" LinkBase="Logic" />
+    <!-- The port launcher's pure logic (net35 there, see CastleStoryPlus.PortLauncher/Logic). -->
+    <Compile Include="..\CastleStoryPlus.PortLauncher\Logic\**\*.cs" LinkBase="PortLauncherLogic" />
   </ItemGroup>
 </Project>
