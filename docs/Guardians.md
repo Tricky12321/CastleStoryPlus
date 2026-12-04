@@ -71,12 +71,17 @@ defines each kind, `BeastMesh` loads the model, `BeastBody` animates it and `Bea
   break objects or the ruin's blocks to get through (`TreasureChests`, `TreasureRuins`).
 - Guardians are calm until a player's unit hits one. They fight only the players' units, never corruptrons or each
   other (`BeastTemper`).
-- While a living guardian is within 22 blocks of its chest, the ruin (12 blocks round the chest) is out of bounds for
-  the players' workers' own work: no material no player owns is fetched from it, and the idle cleanup and repair leave
-  it alone (`TreasureChests.InGuardedRuin`, `TreasureRules`), and no walk of a bricktron's own goes into it at all,
-  whatever chose the place (`TreasureKeepOut`, on the game's `Navigation.NavigateTo`). A player's order still sends a
-  bricktron there, a bricktron already inside may move about, and soldiers, the player's raids and walks after a unit
-  (a fight) are not held up.
+- While any guardian of its own pack lives (wherever it roams; a guardian with no pack, or whose pack's beacon is at no
+  chest, counts within 30 blocks, the leash), and for the first 5 seconds after a world is loaded or placed, a chest is guarded and does not open, and its
+  ruin (12 blocks round the chest) is out of bounds for the players' workers' own work: no material no player owns is
+  fetched from it, and the idle cleanup and repair leave it alone (`TreasureChests.InGuardedRuin`, `TreasureRules`),
+  and no walk of a bricktron's own goes into it at all, whatever chose the place (`TreasureKeepOut`, on the game's
+  `Navigation.NavigateTo`), also from inside the ruin unless the walk leads away from the chest; a bricktron inside
+  about work of its own is sent out (#245; not one passing through on its way elsewhere, and none in the first 5
+  seconds). A player's order still sends a bricktron there (an order that goes on to
+  errands of its own, such as an area cleanup, only when the player picked a place or thing in the ruin), and soldiers
+  (knights, archers, halberdiers, arbalists), the player's raids and walks after an enemy (a fight) are not held up.
+  Only a bricktron whose walk went to the chest gets the "defeat the animals" hint.
 - A ruin's block that loses its support is taken away instead of falling as a loose (fetchable) block, also in a world
   loaded from a save (a neutral block within 10 blocks of a chest).
 

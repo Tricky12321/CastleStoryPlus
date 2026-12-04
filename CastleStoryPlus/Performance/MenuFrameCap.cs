@@ -14,6 +14,9 @@ namespace CastleStoryPlus.Performance;
 [Feature(Features.FrameSavers, Features.FrameSaversInfo)]
 internal sealed class MenuFrameCap : MonoBehaviour
 {
+	// Most frames a second while an update downloads and the game closes for it.
+	private const int UpdatingCap = 30;
+
 	private static ConfigEntry<int> _cap;
 
 	private static MenuFrameCap _instance;
@@ -40,8 +43,11 @@ internal sealed class MenuFrameCap : MonoBehaviour
 
 	private void LateUpdate()
 	{
-		int cap = _cap.Value;
-		bool playing = Architecte.commence && !Architecte.termine;
+		// While an update downloads and the game closes for it (also from a running game), the frame rate is held at
+		// UpdatingCap: the screen does not change, and an unlimited frame rate made the graphics card whine (#241).
+		bool updating = Updates.UpdateCheck.Updating;
+		int cap = updating ? UpdatingCap : _cap.Value;
+		bool playing = !updating && Architecte.commence && !Architecte.termine;
 		if (playing || cap <= 0)
 		{
 			if (_capping)
@@ -56,15 +62,19 @@ internal sealed class MenuFrameCap : MonoBehaviour
 			return;
 		}
 		int rate = Application.targetFrameRate;
-		if (_capping && rate == _lastSet)
+		if (!_capping || rate != _lastSet)
 		{
-			return;
+			// A limit the game set (at start, or the options applied in the menu): kept to put back, capped here.
+			_gameRate = rate;
+			_capping = true;
 		}
-		// A limit the game set (at start, or the options applied in the menu): kept to put back, capped here.
-		_gameRate = rate;
-		_capping = true;
-		_lastSet = (rate > 0 && rate <= cap) ? rate : cap;
-		Application.targetFrameRate = _lastSet;
+		// The cap itself changes when an update starts or fails.
+		int target = (_gameRate > 0 && _gameRate <= cap) ? _gameRate : cap;
+		_lastSet = target;
+		if (rate != target)
+		{
+			Application.targetFrameRate = target;
+		}
 	}
 }
 

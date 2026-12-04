@@ -22,6 +22,9 @@ namespace CastleStoryPlus.Player
 		// The install's own log, next to the player: the player's log is started over by the new start after it.
 		private const string LogName = "install.log";
 		private const int ShownLines = 9;
+		// The screen shows a progress bar: without a limit it was drawn thousands of times a second, which made the
+		// graphics card whine for the whole install (#241). Vsync is off so the limit holds whatever the driver does.
+		private const int FrameRate = 30;
 		private static readonly string[] DoorstopState =
 		{
 			"DOORSTOP_INITIALIZED", "DOORSTOP_INVOKE_DLL_PATH", "DOORSTOP_PROCESS_PATH", "DOORSTOP_MANAGED_FOLDER_DIR",
@@ -70,6 +73,8 @@ namespace CastleStoryPlus.Player
 
 		private void Start()
 		{
+			QualitySettings.vSyncCount = 0;
+			Application.targetFrameRate = FrameRate;
 			font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 			platform = Application.platform == RuntimePlatform.WindowsPlayer ? "Windows" : "Linux";
 			Build();
@@ -140,7 +145,7 @@ namespace CastleStoryPlus.Player
 			running = true;
 			succeeded = false;
 			string playerData = Application.dataPath;
-			var worker = new Thread(() => RunInstaller(gameData, playerData)) { Name = "CastleStoryPlus installer", IsBackground = true };
+			var worker = new Thread(() => RunInstaller(gameData, playerData)) { Name = "CastleStoryPlus installer", IsBackground = true, Priority = System.Threading.ThreadPriority.BelowNormal };
 			worker.Start();
 		}
 

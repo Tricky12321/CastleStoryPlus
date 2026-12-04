@@ -28,10 +28,11 @@ namespace CastleStoryPlus.Treasure;
 // Treasure chests in every world: 3-4 on a small map, 5-7 on a medium one, 8-10 on a large one, on flat ground away
 // from the starting points. Each is guarded by a pack of 2 to 10 beasts of any kind (BeastKinds), and the bigger the
 // pack, the more and the better the loot
-// hired into a raid whose beacon is on the chest, so they stay near it and attack bricktrons that come close. Once no
-// living beast is within GuardRadius of a chest, a bricktron of a player that walks up to it opens it: the chest goes
-// and its loot spills out. The guards are peaceful until attacked (BeastTemper): then the whole pack fights. While
-// its guards are near, the chest's ruin is no place for the workers' own work (InGuardedRuin).
+// hired into a raid whose beacon is on the chest, so they stay near it and attack bricktrons that come close. Once its
+// whole pack is dead (and no guardian without a pack is within the leash's reach), a bricktron of a player that walks
+// up to it opens it: the chest goes and its loot spills out (#245: a pack lured away still guards it). The guards are
+// peaceful until attacked (BeastTemper): then the whole pack fights. While it is guarded, the chest's ruin is no place
+// for the workers' own work (InGuardedRuin).
 // The host places them the first time a world is played (a new world, or a save from before this feature); the
 // chests and their state are kept in a file next to the save (the guards are ordinary units the game saves).
 // The ruin round a chest and its guardians each have a switch of their own (TreasureRuins, TreasureGuardians); the
@@ -71,8 +72,6 @@ internal class TreasureChests : MonoBehaviour
 
 	private const string SaveFile = "castlestoryplus_treasure.json";
 
-	private const float GuardRadius = 22f;
-
 	private const float OpenDistance = 2.6f;
 
 	private const float CheckSeconds = 1f;
@@ -86,6 +85,9 @@ internal class TreasureChests : MonoBehaviour
 	private static readonly List<Labor> Units = new List<Labor>();
 
 	private static bool _active;
+
+	// Until when (Time.time) after the world was loaded or placed every unopened chest counts as guarded (#245).
+	private static float _settledAt;
 
 	private float _nextCheck;
 
@@ -179,6 +181,7 @@ internal class TreasureChests : MonoBehaviour
 				Place(map);
 			}
 			_active = true;
+			Settle();
 		}
 		catch (Exception ex)
 		{
@@ -482,8 +485,8 @@ internal class TreasureChests : MonoBehaviour
 		}
 	}
 
-	// The first empty y above solid ground near the chest's height.
-	private static int GroundAbove(int x, int z, int near)
+	// The first empty y above solid ground near the given height.
+	internal static int GroundAbove(int x, int z, int near)
 	{
 		for (int y = near + 4; y > near - 6; y--)
 		{
@@ -516,13 +519,13 @@ internal class TreasureChests : MonoBehaviour
 		return raid;
 	}
 
-	// For the DevTools: position, guards set, opened, and whether its guards are near.
+	// For the DevTools: position, guards set, opened, and whether it is guarded.
 	internal static IEnumerable<object[]> Describe()
 	{
 		foreach (Chest chest in Chests)
 		{
 			Vector3 at = (chest.Go != null) ? chest.Go.transform.position : chest.Position;
-			yield return new object[] { at, chest.Guards, chest.Opened, !chest.Opened && Guarded(at) };
+			yield return new object[] { at, chest.Guards, chest.Opened, !chest.Opened && Guarded(chest, at) };
 		}
 	}
 
@@ -543,7 +546,7 @@ internal class TreasureChests : MonoBehaviour
 	// ---- the leash (host)
 
 	// How far a beast may go from its chest (the nearest one not yet opened) before it is sent back.
-	private const float LeashRadius = 30f;
+	private const float LeashRadius = TreasureRules.LeashRadius;
 
 	private const float LeashSeconds = 8f;
 
@@ -623,7 +626,7 @@ internal class TreasureChests : MonoBehaviour
 				Hold(chest.Go);
 			}
 			Vector3 at = chest.Go.transform.position;
-			bool guarded = Guarded(at);
+			bool guarded = Guarded(chest, at);
 			if (TreasureRules.KeepsOut(chest.Opened, guarded))
 			{
 				GuardedNow.Add(at.x);
@@ -635,22 +638,48 @@ internal class TreasureChests : MonoBehaviour
 				HintGuarded(chest, at);
 				continue;
 			}
-			Labor opener = Opener(at);
+			Labor opener = Opener(at, false);
 			if (opener != null)
 			{
 				Open(chest, opener);
 			}
 		}
+		// Not while the world settles: every unopened chest counts as guarded then, also one with no guardians at all,
+		// and the bricktrons standing in an unguarded ruin (the player's base built there) would all be sent out of it.
+		if (Time.time >= _settledAt)
+		{
+			TreasureKeepOut.SteerOut(Units);
+		}
 	}
 
-	// A bricktron of this player came to a chest its guardians still guard: say why it does not open.
+	// Every unopened chest counts as guarded for a few seconds after the world was loaded or placed, and its ruin is kept
+	// out at once (before the first Check): the guardians' kind and raid may not be back yet (#245).
+	private static void Settle()
+	{
+		_settledAt = Time.time + TreasureRules.SettleSeconds;
+		GuardedNow.Clear();
+		foreach (Chest chest in Chests)
+		{
+			if (chest.Opened)
+			{
+				continue;
+			}
+			Vector3 at = (chest.Go != null) ? chest.Go.transform.position : chest.Position;
+			GuardedNow.Add(at.x);
+			GuardedNow.Add(at.y);
+			GuardedNow.Add(at.z);
+		}
+	}
+
+	// A bricktron of this player came to a chest its guardians still guard: say why it does not open. Only to one whose
+	// walk went to the chest, not to one passing by it (#245).
 	private static void HintGuarded(Chest chest, Vector3 at)
 	{
 		if (Time.unscaledTime - chest.HintedAt < HintSeconds)
 		{
 			return;
 		}
-		Labor opener = Opener(at);
+		Labor opener = Opener(at, true);
 		NetworkIdentity identity = (opener != null) ? opener.GetComponent<NetworkIdentity>() : null;
 		if (identity == null)
 		{
@@ -680,11 +709,41 @@ internal class TreasureChests : MonoBehaviour
 		}
 	}
 
-	private static bool Guarded(Vector3 at)
+	// Whether the chest (standing at the place) is guarded: while any of its own pack lives, wherever it roams (a pack
+	// lured away still guards it), or a guardian with no pack is within the leash's reach of it; and in the first seconds
+	// after the world was loaded or placed (#245).
+	private static bool Guarded(Chest chest, Vector3 at)
 	{
+		bool guards = false;
 		foreach (Labor labor in Units)
 		{
-			if (Beasts.IsAliveBeast(labor) && (labor.transform.position - at).sqrMagnitude <= GuardRadius * GuardRadius)
+			if (!IsGuardian(labor, out RaidProject2 raid))
+			{
+				continue;
+			}
+			// A guard raid whose beacon is at no chest (its beacon lost, or a chest that drifted at a load) counts as no
+			// pack: its guardians guard within the leash's reach, so the chest is not left open with them alive.
+			Vector3 beacon = (raid != null) ? raid.BalisePosition.ToVector3() : Vector3.zero;
+			bool linked = raid != null && AtAnyChest(beacon);
+			Vector3 link = linked ? beacon - chest.Position : Vector3.zero;
+			Vector3 from = labor.transform.position - at;
+			if (TreasureRules.GuardsChest(linked, link.x, link.z, from.x, from.y, from.z))
+			{
+				guards = true;
+				break;
+			}
+		}
+		return TreasureRules.Guarded(guards, Time.time, _settledAt);
+	}
+
+	// Whether a guard raid's beacon lies at one of the chests (within TreasureRules.LinkReach across).
+	private static bool AtAnyChest(Vector3 beacon)
+	{
+		foreach (Chest chest in Chests)
+		{
+			float dx = beacon.x - chest.Position.x;
+			float dz = beacon.z - chest.Position.z;
+			if (dx * dx + dz * dz <= TreasureRules.LinkReach * TreasureRules.LinkReach)
 			{
 				return true;
 			}
@@ -692,12 +751,33 @@ internal class TreasureChests : MonoBehaviour
 		return false;
 	}
 
-	// A living bricktron of a player (not an AI faction) next to the chest.
-	private static Labor Opener(Vector3 at)
+	// A living guardian: a beast, or a unit of a guard raid (a guardian loaded from a save before its kind is back);
+	// with its guard raid, if it has one.
+	private static bool IsGuardian(Labor labor, out RaidProject2 raid)
+	{
+		raid = null;
+		if (labor == null || !labor.gameObject.activeInHierarchy || !GiantBricktron.IsAlive(labor))
+		{
+			return false;
+		}
+		RaidProject2 project = labor.Project as RaidProject2;
+		if (project != null && IsGuardRaid(project.gameObject))
+		{
+			raid = project;
+		}
+		return raid != null || Beasts.KindOf(labor) != null;
+	}
+
+	// A living bricktron of a player (not an AI faction) next to the chest; with heading, only one whose walk went to it.
+	private static Labor Opener(Vector3 at, bool heading)
 	{
 		foreach (Labor labor in Units)
 		{
 			if (labor == null || labor.faction == null || labor.faction.isAI || labor.faction.IsSpectator || !labor.gameObject.activeInHierarchy || !GiantBricktron.IsAlive(labor) || Beasts.KindOf(labor) != null)
+			{
+				continue;
+			}
+			if (heading && !TreasureKeepOut.HeadsFor(labor, at))
 			{
 				continue;
 			}
@@ -767,18 +847,32 @@ internal class TreasureChests : MonoBehaviour
 
 	// ---- keeping the workers out (host)
 
-	// The chests whose guardians are near them now (x, y, z three by three), from the last Check (every second).
+	// The guarded chests (x, y, z three by three), from the last Check (every second; all unopened ones while the world
+	// settles, Settle).
 	private static readonly List<float> GuardedNow = new List<float>();
 
 	// Whether the place lies in the ruin of a chest its guardians still guard (TreasureRules.KeepOutRadius round it).
 	// The players' workers take no work there of their own accord: a loose item there is not fetched as material nor
 	// picked up by the idle cleanup, and the idle repair leaves its blocks alone, so no worker walks out to a guarded
 	// chest and back (#58), and no walk of their own goes in there at all (TreasureKeepOut, #197). A player's order still
-	// sends them, and once the guardians are dead or lured away the ruin is open again (within a second). Host only:
+	// sends them, and once the whole pack is dead the ruin is open again (within a second). Host only:
 	// a client's list is empty, as the host decides the workers' work.
 	internal static bool InGuardedRuin(Vector3 at)
 	{
 		return GuardedNow.Count > 0 && TreasureRules.InAnyKeepOut(at.x, at.y, at.z, GuardedNow);
+	}
+
+	// Whether the place lies in the ruin of a guarded chest, and where that chest stands.
+	internal static bool GuardedChestAt(Vector3 at, out Vector3 chest)
+	{
+		chest = Vector3.zero;
+		int index = (GuardedNow.Count > 0) ? TreasureRules.KeptOutBy(at.x, at.y, at.z, GuardedNow) : -1;
+		if (index < 0)
+		{
+			return false;
+		}
+		chest = new Vector3(GuardedNow[index * 3], GuardedNow[index * 3 + 1], GuardedNow[index * 3 + 2]);
+		return true;
 	}
 
 	// For the DevTools' tests: whether the chests are watched in this game (host, a mode with chests).
