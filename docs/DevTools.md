@@ -313,6 +313,25 @@ Units, stockpiles and workshops a test made are destroyed by its clean-up (`Scen
 | `WorkerOrderTests.TwelveOnOneQuarry` | With at most 12 bricktrons per task a new quarry (keeping nothing) starts at 8 and grows to 12: twelve builders put on it join its crew, a thirteenth does not, more than 8 work on it at once, "Workers at a time" steps up to 12, and a limit of 5 cuts the crew to 5 (#88) |
 | `WorkerOrderTests.AssignedWorkerLeavesLooseLogs` | Two builders put on a quarry leave loose logs by a stockpile next to it alone (no idle cleanup for workers on a task) (#81) |
 
+### UI sweep
+
+`tools/ui-sweep.py` presses every button of the in-game menu of a test player that has a game going and reports what
+each press broke (stage A3 of the roadmap, "click through everything"). It reads the buttons from `GET /api/menu` (the
+Lua menu's handles or the C# menu's items), notes the problems the game already has (`GET /api/problems`), then for every
+shown button presses it (`POST /api/menu/press`), optionally takes a screenshot, reads the new problems and the dialog in
+front, and presses it again to close what it opened. A dialog a press opened is reported and left alone. Buttons that
+leave, quit, save, load or end the game are never pressed. It never starts a player and refuses port 27860.
+
+```
+python tools/ui-sweep.py --port 27870 --dry-run        # the buttons it would press
+python tools/ui-sweep.py --port 27870 --screenshots    # report in reports/ui-sweep-<date>/
+python -m unittest tools/test_ui_sweep.py              # its tests, against a fake of the API
+```
+
+Exit code 0 when no press failed and no error or exception appeared, 1 otherwise, 2 when the run could not start (no
+game going). New warnings are reported, not failed. Not covered yet: the mod's own windows opened from a selection
+(stations, stockpiles), the title screen, and the resolutions and scales of A3 (1080p, 1440p, 125/150%).
+
 ### Co-op smoke test
 
 `tools/coop-smoke.py` plays a two-player co-op game on one machine without a person: two headless players (API ports 27870 and 27871, never 27860) on the loopback address. The host picks a mode, preset and the mod's settings, the second player joins, every player takes a colour of its own, the host starts, and the script checks what the game made of it. It writes `reports/coop-smoke-<date>/report.md` (and `report.json`) with both players' logs and exits 0 when every check is as expected, 1 when a check failed, 2 when the run itself broke (a player did not start, the lobby did not open). The lobby steps are the `/api/lobby/*` endpoints above and `/api/net/ready`, so a person or Claude can take the same steps by hand with the MCP tools `lobby_host`, `lobby_join` and `lobby_state`, or run the whole thing with `coop_smoke`.
