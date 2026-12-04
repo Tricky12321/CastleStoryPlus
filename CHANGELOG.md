@@ -5,6 +5,8 @@ All changes compared to the original Castle Story game. Every entry has one tag:
 
 ## Unreleased
 
+- [FIX] **A quiet whistle while an update was installed (#241):** while an update downloaded, a quiet whistle could be heard that stopped once the update was done. The game plays no sound then; it is believed to be coil whine of the graphics card from an unlimited frame rate: the first start of a new Unity 6 port, which makes the game from the Castle Story install, drew its progress screen thousands of times a second, and the game kept drawing its menus or the running game at full speed while the installer downloaded and the game closed for it. The install screen is now held at 30 frames a second (vsync off, so the limit holds whatever the graphics driver does) and its work runs at below-normal priority, and from "Update and restart" (title screen or in-game settings) until the game closes the frame rate is held at 30 (part of `FrameSavers`; the player's own limit comes back if the update could not start). The installers and the launcher were checked for waits that keep the processor busy: they all sleep between checks. The menu limit outside a game (`[Performance] MenuFpsCap`, 300) is unchanged.
+
 ## 0.11.2 — 2026-11-30
 
 - [FIX] **The loading screen's logo hid the loading tip:** the Castle Story Plus logo on the loading screen's top curtain sat over the game's message box, so a loading tip (and a warning or error shown there) could not be read behind the title. The logo now fades out while the message box is shown over it and fades back in when it is hidden. Part of `PlusLogo`.
