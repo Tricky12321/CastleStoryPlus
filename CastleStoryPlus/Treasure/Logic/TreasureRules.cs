@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace CastleStoryPlus.Treasure;
@@ -13,6 +14,37 @@ internal static class TreasureRules
 	// How far above or below the chest the keep-out reaches (a ruin is low; a cliff's foot or top nearby is not in it).
 	public const float KeepOutHeight = 8f;
 
+	// How far a guardian may go from its chest before it is sent back (TreasureChests' leash). A guardian with no link to
+	// a chest (its guard raid lost, or not loaded yet) guards every chest within this reach (#245).
+	public const float LeashRadius = 30f;
+
+	// How far a guard raid's beacon may lie from a chest (across) and still be that chest's: the beacon is put on the
+	// chest's spot, rounded to a block.
+	public const float LinkReach = 3f;
+
+	// How long after a world is loaded or placed no chest opens and every unopened one counts as guarded: the guardians'
+	// kind (their saved variant) and raid may not be back in the first moments, and the chests were open until the
+	// first look at them (#245).
+	public const float SettleSeconds = 5f;
+
+	// How near the chest (across) a bricktron's walk must end for the bricktron to be on its way to the chest: only such a
+	// bricktron gets the "defeat the guardians" hint, not one passing by (#245).
+	public const float HintReach = 3f;
+
+	// How far beyond the keep-out (across) a bricktron steered out of a guarded ruin is sent.
+	public const float WayOutMargin = 2f;
+
+	// How long after a bricktron was steered out of a guarded ruin it is not steered again.
+	public const float SteerSeconds = 10f;
+
+	// The orders of the player that go on to errands of their own (the game's area cleanup, the mod's pick up around,
+	// the game's smart transfer and store into): their task picks further places itself after the player's pick (#245).
+	private static readonly HashSet<string> ChainingOrders = new HashSet<string> { "CleanUp", "PickUpAround", "SmartTransfer", "GoStoreInto" };
+
+	// The real soldiers' jobs (Occupation.Job's names): their walks are fights, not errands. The alchemist and the
+	// artificer are crafters (#245).
+	private static readonly HashSet<string> SoldierJobs = new HashSet<string> { "Halberdier", "Knight", "Archer", "Arbalist" };
+
 	// Whether a place (x, y, z) lies in the keep-out of a chest at (cx, cy, cz).
 	public static bool InKeepOut(float x, float y, float z, float cx, float cy, float cz)
 	{
@@ -25,28 +57,125 @@ internal static class TreasureRules
 	// Whether a place lies in the keep-out of any of the guarded chests (x, y, z three by three).
 	public static bool InAnyKeepOut(float x, float y, float z, List<float> guarded)
 	{
+		return KeptOutBy(x, y, z, guarded) >= 0;
+	}
+
+	// The index (counted in chests, not in floats) of the first guarded chest whose keep-out holds the place, or -1.
+	public static int KeptOutBy(float x, float y, float z, List<float> guarded)
+	{
 		for (int i = 0; i + 2 < guarded.Count; i += 3)
 		{
 			if (InKeepOut(x, y, z, guarded[i], guarded[i + 1], guarded[i + 2]))
 			{
-				return true;
+				return i / 3;
 			}
 		}
-		return false;
+		return -1;
 	}
 
-	// Whether a chest keeps the players' workers out: one not opened yet while a living guardian is near it.
+	// Whether a chest keeps the players' workers out: one not opened yet while it is guarded.
 	public static bool KeepsOut(bool opened, bool guarded)
 	{
 		return !opened && guarded;
 	}
 
-	// Whether a walk of a player's bricktron is turned away (#197): one into the keep-out of a guarded chest, from
-	// outside it, of the bricktron's own accord. A player's order still sends it there, a bricktron already inside
-	// (sent there by the player) may move about, and fighting is no errand: a soldier, a member of the player's raid
-	// (sent to kill the guardians) and a walk after a unit are never held up.
-	public static bool TurnsWalkAway(bool destinationKeptOut, bool walkerKeptOut, bool playerOrder, bool fighting)
+	// Whether a living guardian guards a chest (#245): one of the chest's own pack (its guard raid's beacon at the
+	// chest, linkDx/linkDz from it) wherever it is, one of another chest's pack never, and one with no pack when it is
+	// within LeashRadius (gx, gy, gz from the chest). A pack lured away from its chest still guards it.
+	public static bool GuardsChest(bool linked, float linkDx, float linkDz, float gx, float gy, float gz)
 	{
-		return destinationKeptOut && !walkerKeptOut && !playerOrder && !fighting;
+		if (linked)
+		{
+			return linkDx * linkDx + linkDz * linkDz <= LinkReach * LinkReach;
+		}
+		return gx * gx + gy * gy + gz * gz <= LeashRadius * LeashRadius;
+	}
+
+	// Whether a chest counts as guarded now: a guardian guards it, or the world was loaded or placed too short a while
+	// ago to tell (now before settledAt).
+	public static bool Guarded(bool guardianGuards, float now, float settledAt)
+	{
+		return guardianGuards || now < settledAt;
+	}
+
+	// Whether the job (Occupation.Job's name) is a soldier's.
+	public static bool IsSoldierJob(string job)
+	{
+		return job != null && SoldierJobs.Contains(job);
+	}
+
+	// Whether the order (its task's description) goes on to errands of its own.
+	public static bool ChainsErrands(string description)
+	{
+		return description != null && ChainingOrders.Contains(description);
+	}
+
+	// Whether a walk counts as the player's order (#245): a walk just after the order, or one of the task the player
+	// gave. An order that goes on to errands of its own covers its walks into a guarded ruin only when the player picked
+	// a place or thing in that ruin: an area cleanup or a pick up beside a ruin no longer sends a bricktron on into it.
+	public static bool PlayerOrderCovers(bool justOrdered, bool ordersTask, bool chains, bool pickKeptOut)
+	{
+		if (!justOrdered && !ordersTask)
+		{
+			return false;
+		}
+		return !chains || pickKeptOut;
+	}
+
+	// Whether a walk leads away from a chest (across): it ends further from the chest than the walker stands now.
+	public static bool MovesAway(float wx, float wz, float tx, float tz, float cx, float cz)
+	{
+		float wdx = wx - cx;
+		float wdz = wz - cz;
+		float tdx = tx - cx;
+		float tdz = tz - cz;
+		return tdx * tdx + tdz * tdz > wdx * wdx + wdz * wdz;
+	}
+
+	// Whether a walk of a player's bricktron is turned away (#197, #245): one into the keep-out of a guarded chest of
+	// the bricktron's own accord, also from inside the ruin (a bricktron in the ruin, sent there by the player or there
+	// when the guardians came back, took up work there and went to the chest). A player's order still sends it there, a
+	// bricktron inside may walk on away from the chest (out of the ruin), and fighting is no errand: a soldier, a member
+	// of the player's raid (sent to kill the guardians) and a walk after an enemy are never held up.
+	public static bool TurnsWalkAway(bool destinationKeptOut, bool walkerKeptOut, bool movesAway, bool playerOrder, bool fighting)
+	{
+		if (!destinationKeptOut || playerOrder || fighting)
+		{
+			return false;
+		}
+		return !(walkerKeptOut && movesAway);
+	}
+
+	// Whether a bricktron standing in a guarded ruin is steered out of it (#245): one about work of its own (a task not
+	// the player's), not fighting, and not steered a short while ago.
+	public static bool SteersOut(bool inKeepOut, bool playerOrder, bool fighting, bool ownWork, float now, float steeredAt)
+	{
+		return inKeepOut && !playerOrder && !fighting && ownWork && now - steeredAt >= SteerSeconds;
+	}
+
+	// Where a bricktron at (x, z) in the keep-out of a chest at (cx, cz) is steered to: straight away from the chest,
+	// WayOutMargin beyond the keep-out (one standing on the chest goes along +x).
+	public static void WayOut(float x, float z, float cx, float cz, out float ox, out float oz)
+	{
+		float dx = x - cx;
+		float dz = z - cz;
+		float length = (float)Math.Sqrt(dx * dx + dz * dz);
+		if (length < 0.001f)
+		{
+			dx = 1f;
+			dz = 0f;
+			length = 1f;
+		}
+		float reach = KeepOutRadius + WayOutMargin;
+		ox = cx + dx / length * reach;
+		oz = cz + dz / length * reach;
+	}
+
+	// Whether a bricktron by a guarded chest is on its way to it: its walk ends within HintReach of the chest (across).
+	public static bool HeadsForChest(bool walking, float tx, float tz, float cx, float cz)
+	{
+		float dx = tx - cx;
+		float dz = tz - cz;
+		return walking && dx * dx + dz * dz <= HintReach * HintReach;
 	}
 }
