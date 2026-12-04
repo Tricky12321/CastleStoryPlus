@@ -93,7 +93,7 @@ public static class CoopSmokeArgs
 		}
 		if ((int)value == UserGamePort)
 		{
-			throw new ArgumentException("apiPort " + UserGamePort + " is the API of a person's own game: the smoke test's players answer on 27870 and up");
+			throw new ArgumentException("apiPort " + UserGamePort + " is the API of a person's own game: test players answer on 27870 and up");
 		}
 		return (int)value;
 	}

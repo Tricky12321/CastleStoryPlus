@@ -24,6 +24,8 @@ public static partial class GameTools
 
 	private const int SmokeMatrixSeconds = 7200;
 
+	private const int SweepDefaultSeconds = 600;
+
 	// The player to act on: the apiPort argument, else (only where allowed) the tool's own port.
 	private static GameApi Target(GameApi api, JsonObject arguments, bool required)
 	{
@@ -154,18 +156,40 @@ public static partial class GameTools
 
 	private static async Task<JsonObject> RunSmoke(JsonObject arguments)
 	{
-		string script = FindScript();
 		List<string> list = CoopSmokeArgs.Build(arguments);
-		bool matrix = list.Contains("--matrix");
-		int timeout = SmokeDefaultSeconds;
-		if (arguments["timeoutSeconds"] != null)
+		int timeout = TimeoutOf(arguments, list.Contains("--matrix") ? SmokeMatrixSeconds : SmokeDefaultSeconds);
+		return await RunScript("coop-smoke.py", list, timeout, "0 as expected, 1 a check failed, 2 the run broke");
+	}
+
+	private static McpTool UiSweep()
+	{
+		return new McpTool
 		{
-			timeout = (int)double.Parse(arguments["timeoutSeconds"].ToString(), System.Globalization.CultureInfo.InvariantCulture);
-		}
-		else if (matrix)
-		{
-			timeout = SmokeMatrixSeconds;
-		}
+			Name = "ui_sweep",
+			Description = "Runs the UI sweep (tools/ui-sweep.py) on a test player that has a game going: presses every button of the in-game menu, and reports each press that failed or brought a new error or exception (the system log's problems) and the dialogs a press opened. Buttons that quit, save, load or end the game are never pressed. It presses buttons in that game, so give the port of a TEST player (27870 and up; 27860, a person's own game, is refused). Answers the exit code (0 clean, 1 a press failed or an error appeared, 2 the run could not start) and the report. dryRun only lists the buttons.",
+			InputSchema = Schema(new[]
+			{
+				Prop("apiPort", "integer", "API port of the test player (not 27860)", true),
+				Prop("skip", "string", "Parts of button names or labels to leave out, comma separated"),
+				Prop("screenshots", "boolean", "A screenshot after every press"),
+				Prop("settleSeconds", "number", "Seconds between a press and reading what it did (default 1)"),
+				Prop("dryRun", "boolean", "Only list the buttons it would press"),
+				Prop("timeoutSeconds", "integer", "Longest wait (default 600); the script is stopped after it")
+			}),
+			Handler = async (JsonObject arguments) => await RunScript("ui-sweep.py", UiSweepArgs.Build(arguments), TimeoutOf(arguments, SweepDefaultSeconds), "0 clean, 1 a press failed or an error appeared, 2 the run could not start")
+		};
+	}
+
+	private static int TimeoutOf(JsonObject arguments, int fallback)
+	{
+		JsonNode node = arguments["timeoutSeconds"];
+		return node == null ? fallback : (int)double.Parse(node.ToString(), System.Globalization.CultureInfo.InvariantCulture);
+	}
+
+	// Runs a script of the repository's tools folder and answers its exit code and report (its last line names it).
+	private static async Task<JsonObject> RunScript(string name, List<string> list, int timeout, string codes)
+	{
+		string script = FindScript(name);
 		ProcessStartInfo info = new ProcessStartInfo(Environment.GetEnvironmentVariable("CSP_PYTHON") ?? (OperatingSystem.IsWindows() ? "python" : "python3"))
 		{
 			WorkingDirectory = Path.GetDirectoryName(Path.GetDirectoryName(script)),
@@ -193,16 +217,16 @@ public static partial class GameTools
 		}
 		catch (OperationCanceledException)
 		{
-			// The players are the script's children: they go with it.
+			// Players the script started are its children: they go with it.
 			process.Kill(true);
-			return McpTool.Text("The smoke test did not finish in " + timeout + " s and was stopped (with its players; their copies stay in the work folder). Last output:\n" + Tail(output.ToString(), 40), isError: true);
+			return McpTool.Text(name + " did not finish in " + timeout + " s and was stopped. Last output:\n" + Tail(output.ToString(), 40), isError: true);
 		}
 		string text;
 		lock (output)
 		{
 			text = output.ToString();
 		}
-		StringBuilder answer = new StringBuilder("coop-smoke exit code " + process.ExitCode + " (0 as expected, 1 a check failed, 2 the run broke)\n");
+		StringBuilder answer = new StringBuilder(Path.GetFileNameWithoutExtension(name) + " exit code " + process.ExitCode + " (" + codes + ")\n");
 		string report = CoopSmokeArgs.ReportPath(text);
 		if (report != null && File.Exists(report))
 		{
@@ -221,8 +245,8 @@ public static partial class GameTools
 		return string.Join("\n", all, Math.Max(0, all.Length - lines), Math.Min(lines, all.Length));
 	}
 
-	// tools/coop-smoke.py of the repository: CSP_REPO, else the folders above the running server.
-	private static string FindScript()
+	// tools/<name> of the repository: CSP_REPO, else the folders above the running server.
+	private static string FindScript(string name)
 	{
 		string repo = Environment.GetEnvironmentVariable("CSP_REPO");
 		List<string> starts = new List<string>();
@@ -236,13 +260,13 @@ public static partial class GameTools
 		{
 			for (DirectoryInfo dir = new DirectoryInfo(start); dir != null; dir = dir.Parent)
 			{
-				string candidate = Path.Combine(dir.FullName, "tools", "coop-smoke.py");
+				string candidate = Path.Combine(dir.FullName, "tools", name);
 				if (File.Exists(candidate))
 				{
 					return candidate;
 				}
 			}
 		}
-		throw new InvalidOperationException("tools/coop-smoke.py not found (set CSP_REPO to the repository)");
+		throw new InvalidOperationException("tools/" + name + " not found (set CSP_REPO to the repository)");
 	}
 }

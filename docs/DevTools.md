@@ -319,7 +319,8 @@ Units, stockpiles and workshops a test made are destroyed by its clean-up (`Scen
 each press broke (stage A3 of the roadmap, "click through everything"). It reads the buttons from `GET /api/menu` (the
 Lua menu's handles or the C# menu's items), notes the problems the game already has (`GET /api/problems`), then for every
 shown button presses it (`POST /api/menu/press`), optionally takes a screenshot, reads the new problems and the dialog in
-front, and presses it again to close what it opened. A dialog a press opened is reported and left alone. Buttons that
+front, and presses it again to close what it opened. A dialog a press opened is reported and left alone, and the buttons
+after it are skipped (a press would land in the dialog). Buttons that
 leave, quit, save, load or end the game are never pressed. It never starts a player and refuses port 27860.
 
 ```
@@ -327,6 +328,8 @@ python tools/ui-sweep.py --port 27870 --dry-run        # the buttons it would pr
 python tools/ui-sweep.py --port 27870 --screenshots    # report in reports/ui-sweep-<date>/
 python -m unittest tools/test_ui_sweep.py              # its tests, against a fake of the API
 ```
+
+The MCP server runs it as the tool `ui_sweep` (`apiPort` is required and never 27860).
 
 Exit code 0 when no press failed and no error or exception appeared, 1 otherwise, 2 when the run could not start (no
 game going). New warnings are reported, not failed. Not covered yet: the mod's own windows opened from a selection

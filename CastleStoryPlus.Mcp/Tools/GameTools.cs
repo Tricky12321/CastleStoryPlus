@@ -158,6 +158,7 @@ public static partial class GameTools
 			LobbyHost(api),
 			LobbyJoin(api),
 			CoopSmoke(api),
+			UiSweep(),
 			ApiCall(api)
 		};
 		tools.AddRange(PlayTools(api));

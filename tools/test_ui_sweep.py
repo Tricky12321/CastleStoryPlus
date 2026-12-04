@@ -147,17 +147,18 @@ class Sweep(unittest.TestCase):
         code, outcome, game = self.run_sweep("--screenshots")
         self.assertEqual(code, 1)
         status = {r["id"]: r["status"] for r in outcome["rows"]}
-        self.assertEqual(status, {"resourceList": "pass", "brokenPanel": "fail", "askFirst": "pass", "noisy": "warn", "missing": "fail"})
+        self.assertEqual(status, {"resourceList": "pass", "brokenPanel": "fail", "askFirst": "pass"})
+        self.assertEqual({s["id"]: s["reason"] for s in outcome["skipped"]}["noisy"], "a dialog is open (Are you sure?)")
         ask = next(r for r in outcome["rows"] if r["id"] == "askFirst")
         self.assertEqual(ask["dialog"], "Are you sure?")
         self.assertEqual(next(r for r in outcome["rows"] if r["id"] == "resourceList")["screenshot"], "/shots/ui-sweep_00_resourceList.png")
         self.assertIn("NullReferenceException", outcome["md"])
 
     def test_quit_and_hidden_are_never_pressed(self):
-        _, outcome, game = self.run_sweep()
+        _, outcome, game = self.run_sweep("--skip", "Ask")
         self.assertNotIn("quitGame", game.presses)
         self.assertNotIn("hiddenOne", game.presses)
-        self.assertEqual({s["id"] for s in outcome["skipped"]}, {"quitGame", "hiddenOne"})
+        self.assertEqual({s["id"] for s in outcome["skipped"]}, {"askFirst", "quitGame", "hiddenOne"})
 
     def test_a_press_is_undone_by_a_second_unless_a_dialog_opened(self):
         _, _, game = self.run_sweep("--skip", "Broken", "--skip", "Noisy", "--skip", "Gone")
@@ -165,8 +166,14 @@ class Sweep(unittest.TestCase):
         self.assertEqual(game.presses.count("askFirst"), 1)
 
     def test_a_clean_menu_exits_0(self):
-        code, _, _ = self.run_sweep("--skip", "Broken", "--skip", "Gone")
+        code, _, _ = self.run_sweep("--skip", "Broken", "--skip", "Gone", "--skip", "Ask")
         self.assertEqual(code, 0)
+
+    def test_a_warning_and_a_refused_press(self):
+        code, outcome, _ = self.run_sweep("--skip", "Broken", "--skip", "Ask")
+        status = {r["id"]: r["status"] for r in outcome["rows"]}
+        self.assertEqual(status, {"resourceList": "pass", "noisy": "warn", "missing": "fail"})
+        self.assertEqual(code, 1)
 
     def test_dry_run_presses_nothing(self):
         code, outcome, game = self.run_sweep("--dry-run")

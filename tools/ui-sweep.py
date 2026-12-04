@@ -11,7 +11,8 @@ What a run does: reads the menu's buttons (GET /api/menu: the Lua menu's handles
 problems the game already has (GET /api/problems), then for every shown button: presses it (POST /api/menu/press), waits,
 optionally takes a screenshot (POST /api/screenshot), reads the problems again and the dialog in front (GET /api/dialog),
 and presses the button once more to close what it opened. Buttons that would leave, quit, save, load or end the game are
-never pressed (SKIP_ALWAYS). A dialog a press opened is reported and left alone: closing it could do what it asks.
+never pressed (SKIP_ALWAYS). A dialog a press opened is reported and left alone: closing it could do what it asks; the
+buttons after it are then skipped, since a press under the dialog would land in it.
 
 Exit code: 0 no press failed and no new error, 1 a press failed or an error or exception appeared, 2 the run itself broke
 (nothing answers, no game going). The report is reports/ui-sweep-<date>/report.md and report.json.
@@ -156,6 +157,11 @@ def sweep(player, args):
         if args.dry_run:
             rows.append(dict(entry, status="planned", problems=[], dialog=None, screenshot=None, error=None))
             continue
+        # A press under an open dialog would click into it or be swallowed by it: the rest are left out.
+        waiting = player.try_get("/api/dialog") or {}
+        if waiting.get("open"):
+            skipped.append(dict(entry, reason="a dialog is open (%s)" % (waiting.get("title") or "untitled")))
+            continue
         before = problem_counts(player.try_get("/api/problems", count=500))
         error = None
         try:
@@ -247,7 +253,7 @@ def main(argv=None):
     with open(os.path.join(folder, "report.json"), "w", encoding="utf-8") as f:
         json.dump(outcome, f, indent=1)
     code = exit_code(outcome)
-    log("report: %s (exit %d)" % (os.path.join(folder, "report.md"), code))
+    log("report", os.path.join(folder, "report.md"), "exit", code)
     return code
 
 

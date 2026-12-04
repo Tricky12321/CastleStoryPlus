@@ -25,5 +25,6 @@
     <Compile Include="..\CastleStoryPlus.PortLauncher\Logic\**\*.cs" LinkBase="PortLauncherLogic" />
     <!-- The MCP server's pure argument handling for the co-op smoke test (no game, no process). -->
     <Compile Include="..\CastleStoryPlus.Mcp\Tools\CoopSmokeArgs.cs" LinkBase="Mcp" />
+    <Compile Include="..\CastleStoryPlus.Mcp\Tools\UiSweepArgs.cs" LinkBase="Mcp" />
   </ItemGroup>
 </Project>
