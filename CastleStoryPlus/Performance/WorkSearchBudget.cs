@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using BepInEx.Configuration;
 using Brix.Game.AI;
 using CastleStoryPlus.Core;
@@ -14,7 +13,9 @@ namespace CastleStoryPlus.Performance;
 // frame of 15-20 ms where the others take 12. At most [Performance] WorkSearchesPerTick (4) workers now search in one
 // tick; the others are put off to their next round (two ticks later) and are served first then, in the order they
 // were put off, so no worker waits for ever when there are more idle workers than slots. An idle worker finds its
-// next task a few ticks later at most; a worker with a task is not touched. 0: as the game, no limit.
+// next task a few ticks later at most; a worker with a task is not touched. 0: as the game, no limit. A put-off worker
+// that stops looking (gets a task another way, an order, a fight) leaves the queue after a second (WorkSearchQueue):
+// it used to keep its slot for good, and a few such workers left no slot for anyone (every idle worker stood still).
 // CSP_WORKSEARCH_LOG=1 logs every 5 s how many searches ran, how many were put off and the most in one tick.
 [Feature(Features.FrameSavers, Features.FrameSaversInfo)]
 [HarmonyPatch(typeof(Labor), "CheckProjectForWork")]
@@ -24,16 +25,8 @@ internal static class WorkSearchBudget
 
 	private static ConfigEntry<int> _perTick;
 
-	private static float _tick = -1f;
-
-	// Searches run this tick, and the put-off workers at the queue's head whose turn it is this tick and who have not
-	// yet come.
-	private static int _served;
-
-	private static int _reserved;
-
-	// Workers put off, oldest first.
-	private static readonly List<Labor> Queue = new List<Labor>();
+	// Workers put off, oldest first; a worker that stopped looking leaves it (WorkSearchQueue).
+	private static readonly WorkSearchQueue<Labor> Queue = new WorkSearchQueue<Labor>((Labor labor) => labor == null || !labor.isActiveAndEnabled);
 
 	private static readonly bool Log = System.Environment.GetEnvironmentVariable("CSP_WORKSEARCH_LOG") == "1";
 
@@ -51,7 +44,6 @@ internal static class WorkSearchBudget
 		GameSession.OnLeave(() =>
 		{
 			Queue.Clear();
-			_tick = -1f;
 		});
 	}
 
@@ -66,15 +58,7 @@ internal static class WorkSearchBudget
 		{
 			// Another patch (IdleSearchBackoff) already skipped this round: it is no search to count or put off, and a
 			// worker put off earlier gives up its place in the queue (and its reserved slot).
-			int queued = Queue.IndexOf(__instance);
-			if (queued >= 0)
-			{
-				Queue.RemoveAt(queued);
-				if (queued < _reserved)
-				{
-					_reserved--;
-				}
-			}
+			Queue.Leave(__instance);
 			return false;
 		}
 		int budget = _perTick != null ? _perTick.Value : DefaultPerTick;
@@ -82,59 +66,17 @@ internal static class WorkSearchBudget
 		{
 			return true;
 		}
-		float tick = Time.fixedTime;
-		if (tick != _tick)
+		if (Queue.Ask(__instance, Time.fixedTime, budget))
 		{
-			_tick = tick;
-			if (_served > _mostInTick)
-			{
-				_mostInTick = _served;
-			}
-			_served = 0;
-			Prune();
-			_reserved = Mathf.Min(budget, Queue.Count);
-		}
-		int at = Queue.IndexOf(__instance);
-		if (at >= 0 && at < _reserved)
-		{
-			// Its turn: it was put off before the others still waiting.
-			Queue.RemoveAt(at);
-			_reserved--;
-			return Serve();
-		}
-		if (at < 0 && _served + _reserved < budget)
-		{
-			return Serve();
-		}
-		if (at < 0)
-		{
-			Queue.Add(__instance);
+			_searches++;
+			_mostInTick = Mathf.Max(_mostInTick, Queue.ServedLastTick);
+			LogNow();
+			return true;
 		}
 		_putOff++;
 		LogNow();
 		__result = Node.Empty;
 		return false;
-	}
-
-	private static bool Serve()
-	{
-		_served++;
-		_searches++;
-		LogNow();
-		return true;
-	}
-
-	// Workers gone (released to the pool, destroyed) leave the queue, so they take no turn.
-	private static void Prune()
-	{
-		for (int i = Queue.Count - 1; i >= 0; i--)
-		{
-			Labor labor = Queue[i];
-			if (labor == null || !labor.isActiveAndEnabled)
-			{
-				Queue.RemoveAt(i);
-			}
-		}
 	}
 
 	private static void LogNow()
@@ -144,7 +86,7 @@ internal static class WorkSearchBudget
 			return;
 		}
 		_nextLog = Time.time + 5f;
-		Plugin.Log.LogInfo("WorkSearchBudget: " + _searches + " searches, " + _putOff + " put off, most in one tick " + _mostInTick + ", " + Queue.Count + " waiting");
+		Plugin.Log.LogInfo("WorkSearchBudget: " + _searches + " searches, " + _putOff + " put off, most in one tick " + _mostInTick + ", " + Queue.Waiting + " waiting");
 		_searches = 0;
 		_putOff = 0;
 		_mostInTick = 0;
