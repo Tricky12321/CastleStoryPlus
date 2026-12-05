@@ -733,7 +733,7 @@ internal static class Features
 
 	public const string SeparateColours = "SeparateColours";
 
-	public const string SeparateColoursInfo = "Co-op Invasion: every player gets a colour of their own (own bricktrons and crystal) in one allied team, instead of the game's one colour for everyone (the host's choice in the lobby, [Horde] SeparateColours; four colours, so a fifth player shares one). The starting crystals then always stand together in a ring. A saved game with several colours loads with them. Single player and other game modes: as the game does.";
+	public const string SeparateColoursInfo = "Co-op Invasion: every player gets a colour of their own (own bricktrons and crystal) in one allied team, instead of the game's one colour for everyone (the host's choice in the lobby, [Horde] SeparateColours; four colours, so a fifth player shares one). The starting crystals then always stand together (a row, a triangle or a square). A saved game with several colours loads with them. Single player and other game modes: as the game does.";
 
 	public const string LastCrystalStanding = "LastCrystalStanding";
 

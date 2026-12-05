@@ -33,12 +33,24 @@ public class CrystalRingRulesTests
 	}
 
 	[Test]
-	public void ThreeTeamsAreOppositeEachOther()
+	public void ThreeTeamsMakeARightAngledTriangle()
 	{
 		CrystalRingRules.Offset(1, 3, 4, out int ax, out int az);
 		CrystalRingRules.Offset(2, 3, 4, out int bx, out int bz);
-		Assert.That(ax, Is.EqualTo(-bx));
-		Assert.That(az, Is.EqualTo(-bz));
+		Assert.That((ax, az), Is.EqualTo((4, 0)));
+		Assert.That((bx, bz), Is.EqualTo((0, 4)));
+	}
+
+	[Test]
+	public void FourTeamsMakeASquare()
+	{
+		var corners = new System.Collections.Generic.HashSet<(int, int)> { (0, 0) };
+		for (int team = 1; team < 4; team++)
+		{
+			CrystalRingRules.Offset(team, 4, 5, out int dx, out int dz);
+			corners.Add((dx, dz));
+		}
+		Assert.That(corners, Is.EquivalentTo(new[] { (0, 0), (5, 0), (0, 5), (5, 5) }));
 	}
 
 	[Test]

@@ -3,8 +3,10 @@ using System;
 namespace CastleStoryPlus.Invasion;
 
 // Where each team's starting crystal goes when the teams of an Invasion game start together (CrystalsTogether), as
-// pure logic (no Unity, no game). The first team keeps the map's starting point; the others are placed in a ring of
-// whole voxels around it, spread evenly, so the same teams always get the same spots on every run. Unit tests:
+// pure logic (no Unity, no game). The first team keeps the map's starting point; up to four teams stand on the corners
+// of a square of side radius: two in a row, three in a right-angled triangle (half the square), four in the square.
+// More teams are placed in a ring of whole voxels around the first, spread evenly. The same teams always get the same
+// spots on every run. Unit tests:
 // CastleStoryPlus.UnitTests/Invasion.
 internal static class CrystalRingRules
 {
@@ -23,6 +25,13 @@ internal static class CrystalRingRules
 		dz = 0;
 		if (team <= 0 || teams < 2 || team >= teams)
 		{
+			return;
+		}
+		// Up to four: the square's corners, in the order row, triangle, square.
+		if (teams <= 4)
+		{
+			dx = (team == 1 || team == 3) ? radius : 0;
+			dz = (team >= 2) ? radius : 0;
 			return;
 		}
 		// The others share the ring: the first of them at angle 0, the rest evenly around.
