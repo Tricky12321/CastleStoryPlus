@@ -39,6 +39,12 @@ Answers are JSON. `GET /api` lists every endpoint with its parameters.
 | `GET /api/storage/trackers?at=x,y,z&radius=&max=` | Items near a place (also the hidden ones a storage or blueprint holds) and what holds them as this player sees it: the holder its network tracker names, whether it took the item in, the item's network id; on the host also the players it is sent to (`observers`) and for which faction its fog of war shows it (`visibleFor`) |
 | `GET /api/raids` | Raid projects as this player has them (faction, wave number, crew by kind, treasure guards); on a client also the scoreboard's wave rows the host sent (`hostWaveRows`) |
 | `POST /api/select/army?ranged=` | Selects the player's ranged (or melee) units, as a click on the task list's ranged or melee row does |
+| `POST /api/order/click?to=&target=&action=&units=&q=&count=` | Host or client: the player's right-click order with its bricktrons (all, or `units` by net id, or matching `q`) on the ground (`to`) or on a thing (`target`, net id), sent as the game's contextual order command (move, cut the tree, attack the enemy...); `action` primary, secondary or ternary |
+| `POST /api/order/move?to=&units=&q=&count=` | Host or client: the game's plain move command for the player's bricktrons |
+| `POST /api/order/assign?project=&units=&q=&count=` | Host or client: puts the player's bricktrons on a task by its net id (0: the free workers), as the game's assign command |
+| `POST /api/order/ui?do=&project=&units=&q=&count=` | Host or client: selects the player's bricktrons and does what the task list does with a selection: `freeagents` (alt-click on the free workers' row) or `assign` (alt-click on a task's row) |
+| `POST /api/order/harvest?at=&what=` | Host or client: makes a harvest task as marking trees does; answers at once, `GET /api/projects` shows it once the host made it |
+| `POST /api/order/priority?project=&steps=` | Host or client: raises (or with negative steps lowers) a task's priority by its net id |
 | `POST /api/bricktrons/weaponammo?value=&count=&q=` | Sets the ammunition of this player's own copies of some bricktrons' ranged weapons (sent to no one), the state a client's copies can be in, for testing what depends on it |
 | `GET /api/selection` | What the player has selected, with ids, positions and whether it can be moved |
 | `POST /api/move?id=&to=x,y,z&turn=&project=` | Moves a building like the mod's move key: a blueprint at the new place, the old one demolished |
