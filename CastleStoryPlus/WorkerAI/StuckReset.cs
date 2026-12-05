@@ -61,6 +61,17 @@ internal sealed class StuckReset : MonoBehaviour
 
 	private static ConfigEntry<float> _hardSeconds;
 
+	private static ConfigEntry<float> _idleSeconds;
+
+	// Idle watch: since when a free worker has had no task, and the minute's count for the log.
+	private static readonly Dictionary<Labor, float> IdleSince = new Dictionary<Labor, float>();
+
+	private static int _idleResets;
+
+	private static float _idleLongest;
+
+	private static float _idleReportAt;
+
 	// DevTools tests: the limit for a task that ignores the cancel, in place of the setting (negative: the setting).
 	internal static float HardSecondsOverride = -1f;
 
@@ -98,12 +109,14 @@ internal sealed class StuckReset : MonoBehaviour
 	{
 		_seconds = Plugin.Cfg.Bind("StuckReset", "Seconds", 10f, new ConfigDescription("A worker that has not moved this long in a walking task has the task cancelled and puts down what it carries (0: off).", new AcceptableValueRange<float>(0f, 120f)));
 		_longSeconds = Plugin.Cfg.Bind("StuckReset", "LongSeconds", 60f, new ConfigDescription("The same for any other task (building, digging...), which may stand still longer (0: off).", new AcceptableValueRange<float>(0f, 600f)));
+		_idleSeconds = Plugin.Cfg.Bind("StuckReset", "IdleSeconds", 30f, new ConfigDescription("A free worker (not fighting, not at a workshop, not held by an order) that has had no task this long has its search for work restarted; once a minute the log says how many and the longest wait (0: off).", new AcceptableValueRange<float>(0f, 600f)));
 		_hardSeconds = Plugin.Cfg.Bind("StuckReset", "HardSeconds", RecoveryRules.DefaultHardSeconds, new ConfigDescription("A worker that has not moved this long on a task this failsafe cancelled, that stays its task all the same (a step that does not listen for the cancel), has the task dropped by force and its behaviour restarted (0: off).", new AcceptableValueRange<float>(0f, 600f)));
 		GameSession.OnLeave(() =>
 		{
 			Watches.Clear();
 			Stubborn.Clear();
 			Orders.Clear();
+			IdleSince.Clear();
 		});
 		Plugin.Root.AddComponent<StuckReset>();
 	}
@@ -121,12 +134,54 @@ internal sealed class StuckReset : MonoBehaviour
 			try
 			{
 				Check(labor);
+				CheckIdle(labor);
 			}
 			catch (System.Exception ex)
 			{
 				Plugin.Log.LogWarning("StuckReset: " + ex.Message);
 				Watches.Remove(labor);
 			}
+		}
+	}
+
+	// A free worker standing without a task for IdleSeconds: its behaviour starts afresh (as when the game makes it),
+	// so it looks for work at full pace again. Many tasks and a worker idle a minute or two was seen in play.
+	private static void CheckIdle(Labor labor)
+	{
+		if (Time.time >= _idleReportAt)
+		{
+			if (_idleResets > 0)
+			{
+				Plugin.Log.LogInfo("StuckReset: " + _idleResets + " idle worker(s) restarted in the last minute, longest wait " + Mathf.RoundToInt(_idleLongest) + " s");
+			}
+			_idleResets = 0;
+			_idleLongest = 0f;
+			_idleReportAt = Time.time + 60f;
+		}
+		float limit = _idleSeconds.Value;
+		AutonomyStatus autonomy = labor.Autonomy;
+		bool free = limit > 0f && labor != null && !labor.IsPhasedOut && labor.Operable == null && labor.CurrentTask == null && labor.PendingTask == null && labor.Activity != Activity.Fighting && Watched(labor) && !HoldAfterOrder.IsHeld(labor) && (autonomy == null || autonomy.Id == AutonomyStatus.Ids.freeAgent);
+		if (!free)
+		{
+			IdleSince.Remove(labor);
+			return;
+		}
+		if (!IdleSince.TryGetValue(labor, out float since))
+		{
+			IdleSince[labor] = Time.time;
+			return;
+		}
+		float waited = Time.time - since;
+		if (waited < limit)
+		{
+			return;
+		}
+		IdleSince[labor] = Time.time;
+		IdleSearchBackoff.Forget(labor);
+		if (BricktronRecovery.Restart(labor))
+		{
+			_idleResets++;
+			_idleLongest = Mathf.Max(_idleLongest, waited);
 		}
 	}
 

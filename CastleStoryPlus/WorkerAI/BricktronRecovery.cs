@@ -463,8 +463,37 @@ internal sealed class BricktronRecovery : MonoBehaviour
 		{
 			goal.UnassignWorker(task);
 		}
-		Node tree = TreeField.GetValue(labor) as Node;
-		NodeRun run = TreeRunField.GetValue(labor) as NodeRun;
+		if (!RestartBehaviour(labor))
+		{
+			return false;
+		}
+		if (labor.CurrentTask == task)
+		{
+			labor.CurrentTask = null;
+		}
+		labor.signal.WorkEnded.Invoke();
+		labor.PendingTask = order;
+		if (labor.Activity != Activity.Fighting)
+		{
+			labor.Activity = Activity.Idle;
+		}
+		labor.DelayBeforeAvailable = 0f;
+		Forced++;
+		Plugin.Log.LogInfo("BricktronRecovery: " + labor.name + " ignored the cancel of '" + task.Description + "' (" + why + "): task dropped by force, behaviour restarted" + (order != null ? ", its order goes on" : string.Empty));
+		return true;
+	}
+
+	// The worker's behaviour made again (an idle worker that stopped looking for work).
+	internal static bool Restart(Labor labor)
+	{
+		return labor != null && !labor.IsNullOrReleased() && TreeField != null && TreeRunField != null && RestartBehaviour(labor);
+	}
+
+	// The worker's behaviour tree is halted and made again, as the game makes it when the unit starts, and switched on.
+	private static bool RestartBehaviour(Labor labor)
+	{
+		Node tree = (TreeField != null) ? TreeField.GetValue(labor) as Node : null;
+		NodeRun run = (TreeRunField != null) ? TreeRunField.GetValue(labor) as NodeRun : null;
 		if (tree == null)
 		{
 			return false;
@@ -479,19 +508,6 @@ internal sealed class BricktronRecovery : MonoBehaviour
 		}
 		TreeRunField.SetValue(labor, tree.Spawn());
 		labor.enabled = true;
-		if (labor.CurrentTask == task)
-		{
-			labor.CurrentTask = null;
-		}
-		labor.signal.WorkEnded.Invoke();
-		labor.PendingTask = order;
-		if (labor.Activity != Activity.Fighting)
-		{
-			labor.Activity = Activity.Idle;
-		}
-		labor.DelayBeforeAvailable = 0f;
-		Forced++;
-		Plugin.Log.LogInfo("BricktronRecovery: " + labor.name + " ignored the cancel of '" + task.Description + "' (" + why + "): task dropped by force, behaviour restarted" + (order != null ? ", its order goes on" : string.Empty));
 		return true;
 	}
 
