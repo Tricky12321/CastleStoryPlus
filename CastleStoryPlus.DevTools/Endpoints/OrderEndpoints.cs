@@ -4,6 +4,9 @@ using Brix.Engine.Nature;
 using Brix.Game;
 using Brix.Game.AI;
 using Brix.Game.Network;
+using Brix.Input.ContextualOrders;
+using Brix.UI;
+using Brix.UI.GameSelector;
 using CastleStoryPlus.DevTools.Api;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -23,6 +26,14 @@ internal static class OrderEndpoints
 		routes.Add(new Route("POST", "/api/order/move", "Host or client: tells the player's bricktrons to go somewhere, as a right-click on the ground does", Move)
 		{
 			Parameters = "to (x,y,z, required), units (comma separated net ids; default: every bricktron of the player matching q), q (name/job filter), count (default all)"
+		});
+		routes.Add(new Route("POST", "/api/order/click", "Host or client: the player's right-click order with these bricktrons selected, on the ground or on a thing (the game's contextual order: move, cut the tree, attack the enemy, ...)", Click)
+		{
+			Parameters = "to (x,y,z) or target (net id of a unit or thing), action (primary, secondary or ternary; default primary), units (comma separated net ids; default: every bricktron of the player matching q), q (name/job filter), count (default all)"
+		});
+		routes.Add(new Route("POST", "/api/order/ui", "Host or client: selects the player's bricktrons and does what the task list does with a selection: freeagents (alt-click on the free workers' row) or assign (alt-click on a task's row)", Ui)
+		{
+			Parameters = "do (freeagents or assign, required), project (net id, for assign), units (comma separated net ids; default: every bricktron of the player matching q), q (name/job filter), count (default all)"
 		});
 		routes.Add(new Route("POST", "/api/order/assign", "Host or client: puts the player's bricktrons on a task, as dragging them onto it does (project 0: the free workers)", Assign)
 		{
@@ -121,6 +132,66 @@ internal static class OrderEndpoints
 			DirectOrderProject.AddMoveToGoal(labor, to);
 		}
 		return Obj("ordered", labors.Count, "units", Nets(labors), "to", Vec(to), "time", Time.realtimeSinceStartup);
+	}
+
+	private static object Click(ApiRequest request)
+	{
+		List<Labor> labors = Units(request);
+		GameObject[] units = new GameObject[labors.Count];
+		for (int i = 0; i < units.Length; i++)
+		{
+			units[i] = labors[i].gameObject;
+		}
+		ActionType action = (ActionType)Enum.Parse(typeof(ActionType), request.String("action", "primary"), true);
+		UNetContextualCmd command = Local().GetComponent<UNetContextualCmd>();
+		long target = long.Parse(request.String("target", "0"));
+		if (target != 0)
+		{
+			GameObject thing = null;
+			foreach (NetworkIdentity identity in Object.FindObjectsOfType<NetworkIdentity>())
+			{
+				if (identity != null && identity.netId.Value == target)
+				{
+					thing = identity.gameObject;
+					break;
+				}
+			}
+			if (thing == null)
+			{
+				throw new ApiException(404, "Nothing with net id " + target + " here");
+			}
+			command.CallCmdBatchedContextualActionGameObject(units, thing, action);
+			return Obj("ordered", units.Length, "units", Nets(labors), "target", target, "action", action.ToString());
+		}
+		Vector3 to = request.Vector("to");
+		command.CallCmdBatchedContextualActionVector(units, to, action);
+		return Obj("ordered", units.Length, "units", Nets(labors), "to", Vec(to), "action", action.ToString());
+	}
+
+	private static object Ui(ApiRequest request)
+	{
+		string what = request.Required("do");
+		List<Labor> labors = Units(request);
+		List<GameObject> units = new List<GameObject>();
+		foreach (Labor labor in labors)
+		{
+			units.Add(labor.gameObject);
+		}
+		UIGameSelector.Select(units);
+		int selected = UIGameObserver.bricktrons.CheckSelection().Count;
+		if (what == "freeagents")
+		{
+			UIGameActor.MakeSelectionFreeAgents();
+		}
+		else if (what == "assign")
+		{
+			UIGameActor.AssignSelectionToProject(FindProject(long.Parse(request.Required("project"))));
+		}
+		else
+		{
+			throw new ApiException(400, "'do' must be freeagents or assign");
+		}
+		return Obj("done", what, "selected", selected, "units", Nets(labors));
 	}
 
 	private static object Assign(ApiRequest request)
