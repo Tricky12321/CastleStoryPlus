@@ -21,6 +21,7 @@ internal static class Routes
 		ReachEndpoints.Add(routes);
 		DemolishEndpoints.Add(routes);
 		SelectionEndpoints.Add(routes);
+		OrderEndpoints.Add(routes);
 		DiagnosticsEndpoints.Add(routes);
 		PathEndpoints.Add(routes);
 		PathStatsEndpoints.Add(routes);

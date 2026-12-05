@@ -129,6 +129,7 @@ internal static class GameEndpoints
 			Task task = labor.CurrentTask;
 			result.Add(Obj(
 				"id", labor.gameObject.InstanceId(),
+				"net", OrderEndpoints.NetId(labor.gameObject),
 				"name", name,
 				"object", labor.gameObject.name,
 				"job", job,
@@ -153,6 +154,7 @@ internal static class GameEndpoints
 				"moving", Moving(labor),
 				"archetype", (labor.Profession != null) ? labor.Profession.InferedArchetype().ToString() : null,
 				"project", (labor.Project != null) ? labor.Project.GetType().Name : null,
+				"projectNet", (labor.Project != null) ? OrderEndpoints.NetId(labor.Project.gameObject) : 0L,
 				"weaponAmmo", WeaponAmmo(labor),
 				"ammo", (labor.GetComponent<CharacterState>() != null) ? (object)labor.GetComponent<CharacterState>().AmmoCount : null,
 				"route", route ? Route(labor) : null));
