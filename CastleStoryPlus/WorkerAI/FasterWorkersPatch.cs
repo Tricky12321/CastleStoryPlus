@@ -39,13 +39,31 @@ internal static class LookForWorkIntervalPatch
 	}
 }
 
-// The waits inside LookForWork were 10 ticks; now 2.
+// The waits inside LookForWork were 10 ticks; now 2 after an order for work. The wait after the instinct's order to
+// fight (the first one) keeps the game's pace (WorkPaceRules.FightWait): at 2 ticks the instinct sent its next order
+// before the last one had started, each threw the one before out, and a soldier with an enemy in range stood without
+// a stroke or a shot for as long as that went on (up to half a minute for an archer).
 [Feature(Features.WorkerAI, Features.WorkerAIInfo)]
 [HarmonyPatch(typeof(Labor), nameof(Labor.LookForWorkSequence))]
 internal static class LookForWorkWaitsPatch
 {
 	private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
 	{
-		return IL.ReplaceInt(instructions, 10, 2);
+		int index = 0;
+		foreach (CodeInstruction instruction in instructions)
+		{
+			if (instruction.LoadsConstant(WorkPaceRules.GameWait))
+			{
+				yield return new CodeInstruction(System.Reflection.Emit.OpCodes.Ldc_I4, WorkPaceRules.Wait(index++, WorkPaceRules.Interval)).MoveLabelsFrom(instruction).MoveBlocksFrom(instruction);
+			}
+			else
+			{
+				yield return instruction;
+			}
+		}
+		if (index != 2)
+		{
+			Plugin.Log.LogWarning("FasterWorkers: " + index + " waits found in the search for work, 2 expected");
+		}
 	}
 }
