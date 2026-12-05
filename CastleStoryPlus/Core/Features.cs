@@ -750,4 +750,8 @@ internal static class Features
 	public const string HostSettings = "HostSettings";
 
 	public const string HostSettingsInfo = "Multiplayer: every player plays by the host's game settings and feature switches, sent when a player joins and whenever the host changes one; a client's own config file is not changed and its values are back when it leaves. Graphics, sounds, keys, windows, camera, debug and performance settings stay each player's own.";
+
+	public const string TeamBodies = "TeamBodies";
+
+	public const string TeamBodiesInfo = "Whose bricktrons are whose, the bricktrons kept yellow: the scarf in the team colour, a cloth band round the head ([TeamBodies] Band; hidden under a helmet) in the same colour. Tinted bodies are optional ([TeamBodies] Bodies, off).";
 }

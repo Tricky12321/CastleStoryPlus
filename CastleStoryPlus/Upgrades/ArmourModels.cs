@@ -296,7 +296,7 @@ internal static class ArmourModels
 	}
 
 	// The bricktron's body: the skinned mesh with a chest bone.
-	private static SkinnedMeshRenderer BodyOf(Labor labor)
+	internal static SkinnedMeshRenderer BodyOf(Labor labor)
 	{
 		SkinnedMeshRenderer first = null;
 		foreach (SkinnedMeshRenderer renderer in labor.GetComponentsInChildren<SkinnedMeshRenderer>(includeInactive: true))
@@ -895,6 +895,71 @@ internal static class ArmourModels
 		body.HelmMaterials[tier] = mesh.Materials;
 	}
 
+	// ---- team band (TeamBodies)
+
+	private const string BandName = "CastleStoryPlus team band";
+
+	private static readonly Dictionary<Mesh, Mesh> Bands = new Dictionary<Mesh, Mesh>();
+
+	// A cloth band round the head in the team's cloth (the scarf's material in the team colour), knotted at the back
+	// with two short tails, in the head bone's space; hidden under a helmet (TeamBandHider). Made once per body mesh and
+	// put on (or recoloured) when the game colours the scarf. Null when the body has no head to fit.
+	internal static GameObject TeamBand(Labor labor, Material cloth)
+	{
+		SkinnedMeshRenderer skin = (labor != null) ? BodyOf(labor) : null;
+		Body body = (skin != null) ? BodyFor(skin, labor.transform) : null;
+		if (body == null || !body.Valid || body.Head < 0 || cloth == null)
+		{
+			return null;
+		}
+		Transform head = BoneAt(skin.bones, body.Head, body.HeadName);
+		if (head == null)
+		{
+			return null;
+		}
+		Transform existing = head.Find(BandName);
+		GameObject band = (existing != null) ? existing.gameObject : null;
+		if (band == null)
+		{
+			if (!Bands.TryGetValue(skin.sharedMesh, out Mesh mesh))
+			{
+				mesh = BuildBand(body, skin.sharedMesh.name);
+				Bands[skin.sharedMesh] = mesh;
+			}
+			band = Rigid("team band", head, mesh, new Material[] { cloth }, skin.enabled);
+			band.name = BandName;
+			band.AddComponent<TeamBandHider>().Labor = labor;
+		}
+		band.GetComponent<MeshRenderer>().sharedMaterials = new Material[] { cloth };
+		return band;
+	}
+
+	internal static bool WearsHelmet(Labor labor)
+	{
+		FindGear(labor, out GameObject helmet, out GameObject shield);
+		return helmet != null;
+	}
+
+	// Round the forehead, a little wider than the head (sixteen sides, so no flat side dips into it).
+	private static Mesh BuildBand(Body body, string name)
+	{
+		float width = Mathf.Max(0.86f, Mathf.Max(body.HeadMax.x - body.HeadMin.x, body.HeadMax.z - body.HeadMin.z) * 1.06f);
+		float scale = width / 3f;
+		float tall = body.HeadMax.y - body.HeadMin.y;
+		float y = body.HeadMin.y + tall * 0.68f;
+		Vector3 at = new Vector3((body.HeadMin.x + body.HeadMax.x) / 2f, y, (body.HeadMin.z + body.HeadMax.z) / 2f);
+		Matrix4x4 place = body.Bindposes[body.Head] * body.ToMesh * Matrix4x4.TRS(at, Quaternion.identity, Vector3.one * scale);
+		// A thin strip of cloth hugging the head, a touch wider at the bottom, with a small knot and two narrow tails.
+		float high = Mathf.Max(0.18f, tall * 0.09f / scale);
+		ArmourMesh mesh = new ArmourMesh();
+		Material cloth = ArmourMaterials.Get(ArmourMaterials.Red, 1);
+		mesh.Cylinder(cloth, place, 1.5f, 1.53f, high, 28, Vector3.zero);
+		mesh.Octahedron(cloth, place, high * 0.75f, new Vector3(0f, 0f, -1.55f));
+		mesh.Box(cloth, place, new Vector3(0.16f, high * 2.6f, 0.05f), new Vector3(-0.12f, -high * 1.4f, -1.58f), new Vector3(0.15f, 0f, -0.3f));
+		mesh.Box(cloth, place, new Vector3(0.16f, high * 2.2f, 0.05f), new Vector3(0.13f, -high * 1.2f, -1.57f), new Vector3(0.15f, 0f, 0.28f));
+		return mesh.Bake(name + " team band", null);
+	}
+
 	// ---- shield
 
 	// The concept's heater shield: the rim (a bigger heater in the tier's metal behind the face), the face (planks
@@ -1151,5 +1216,25 @@ internal class ArmourHidden : MonoBehaviour
 				Destroy(child.gameObject);
 			}
 		}
+	}
+}
+
+// The team band hides under a helmet: shrunk to nothing rather than switched off, as the fog of war switches the
+// unit's renderers on and off. Looked at once a second.
+internal class TeamBandHider : MonoBehaviour
+{
+	public Labor Labor;
+
+	private float _next;
+
+	private void Update()
+	{
+		if (Time.time < _next)
+		{
+			return;
+		}
+		_next = Time.time + 1f + UnityEngine.Random.value * 0.2f;
+		bool hidden = Labor == null || ArmourModels.WearsHelmet(Labor);
+		transform.localScale = hidden ? Vector3.zero : Vector3.one;
 	}
 }

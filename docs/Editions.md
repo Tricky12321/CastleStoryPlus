@@ -262,6 +262,7 @@ switched off on the host no edition is sent either.
 | `TaskFlow` | In | Worker AI: shorter trips, the next task at once |
 | `TaskPrediction` | In | Worker AI: the next task of the same area at once |
 | `TaskReservation` | In | Worker AI: no two workers walk to one task |
+| `TeamBodies` | Out | A new look |
 | `Treasure` | Out | New world content (chests, ruins, beasts) |
 | `TreasureGuardians` | Out | Part of Treasure (the chests' guardian packs) |
 | `TreasureRuins` | Out | Part of Treasure (the castle ruin round each chest) |
