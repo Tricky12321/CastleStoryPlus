@@ -1,6 +1,6 @@
-using BepInEx.Configuration;
 using System;
 using System.Collections.Generic;
+using BepInEx.Configuration;
 using Brix.Game;
 using Brix.Game.AI;
 using Brix.Game.Components;
@@ -140,8 +140,21 @@ internal static class ResourceTargets
 		{
 			stock += TeamStock.Count(faction, item, cached: true);
 		}
+		// Bricks are not dug: the stockpiles turn stones into them (the game's ResourceConverter, 20 to 1), so the
+		// stones in store count as the bricks they become.
+		if (kind == BricksKind)
+		{
+			stock += TeamStock.Count(faction, Adjectif.stones, cached: true) / StonesPerBrick;
+		}
 		return stock;
 	}
+
+	// The table's stone and bricks (ResourcePriority.Kinds).
+	private const int StoneKind = 0;
+
+	private const int BricksKind = 1;
+
+	private const int StonesPerBrick = 20;
 
 	// Priority steps the kind's target adds for the team: host only, players' teams only.
 	internal static int Adjust(Faction faction, int kind)
@@ -181,7 +194,8 @@ internal static class ResourceTargets
 	// wanted, and a quarry of stone is wanted.
 	private static int Best(Faction faction, int[] counts)
 	{
-		return TargetRules.Weighted(counts, (int kind) => Adjust(faction, kind));
+		// Work that yields stones also yields the bricks they become: wanted when either is short.
+		return TargetRules.Weighted(counts, (int kind) => (kind == StoneKind) ? Math.Max(Adjust(faction, StoneKind), Adjust(faction, BricksKind)) : Adjust(faction, kind));
 	}
 
 	// How many of a task's goals yield each kind; looked at every few seconds.
