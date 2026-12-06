@@ -363,7 +363,7 @@ internal sealed class WorkshopTargets : MonoBehaviour
 		}
 		if (best == null)
 		{
-			return false;
+			return TopUp(faction, kind, able);
 		}
 		int min = ResourceTargets.Min(faction, kind);
 		int max = ResourceTargets.Max(faction, kind);
@@ -391,6 +391,54 @@ internal sealed class WorkshopTargets : MonoBehaviour
 		own[recipe.id] = added;
 		KindOfId[recipe.id] = kind;
 		Plugin.Log.LogInfo("WorkshopTargets: " + faction.name + ": " + best.name + " queues " + added + " x " + ResourcePriority.Kinds[kind].Name + " (stock " + stock + ", target " + min + " to " + max + ", " + able + " workshops can)");
+		return true;
+	}
+
+	// No workshop is free but the target went up: the workshop holding the fewest of its own orders of the kind gets
+	// more, up to its share of what is missing.
+	private static bool TopUp(Faction faction, int kind, int able)
+	{
+		CraftingLabor least = null;
+		RecipeInfo recipe = null;
+		int fewest = int.MaxValue;
+		foreach (CraftingLabor labor in Labors)
+		{
+			if (!Mine(labor, faction) || !WorkshopAutoChoice.Takes(labor) || !Queued.TryGetValue(labor, out Dictionary<int, int> marks))
+			{
+				continue;
+			}
+			RecipeInfo makes = Makes(labor, kind);
+			if (makes != null && marks.TryGetValue(makes.id, out int own) && own < fewest)
+			{
+				fewest = own;
+				least = labor;
+				recipe = makes;
+			}
+		}
+		if (least == null)
+		{
+			return false;
+		}
+		int min = ResourceTargets.Min(faction, kind);
+		int max = ResourceTargets.Max(faction, kind);
+		int stock = ResourceTargets.Stock(faction, kind);
+		int batch = CraftLoopLimit.Batch(recipe);
+		int missing = TargetRules.Orders(TargetRules.Remaining(stock + CraftLoopLimit.Coming(faction, CraftLoopLimit.Product(recipe), recipe.Creates, cached: false), min, max), batch);
+		int share = (TargetRules.Orders(TargetRules.Remaining(stock, min, max), batch) + able - 1) / Math.Max(1, able);
+		int more = Math.Min(missing, share - fewest);
+		if (more <= 0)
+		{
+			return false;
+		}
+		int before = least.QueueCount();
+		least.QueueRecipe(recipe, more);
+		int added = least.QueueCount() - before;
+		if (added <= 0)
+		{
+			return false;
+		}
+		Queued[least][recipe.id] = fewest + added;
+		Plugin.Log.LogInfo("WorkshopTargets: " + faction.name + ": " + least.name + " gets " + added + " more x " + ResourcePriority.Kinds[kind].Name + " (target raised)");
 		return true;
 	}
 
