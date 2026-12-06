@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using Brix.Game;
+using Brix.Game.AI;
 using Brix.Game.Components;
-using Brix.Game.Semantique;
 using Brix.Lua;
 using CastleStoryPlus.Core;
 using CastleStoryPlus.Economy;
