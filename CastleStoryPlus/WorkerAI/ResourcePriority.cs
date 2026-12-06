@@ -191,11 +191,12 @@ internal static class ResourcePriority
 	}
 
 	// The priority the workers go by: the player's, moved by the resource's target when it has one (ResourceTargets),
-	// else raised for a resource the team is short of (SmartDistribution). Get(faction, kind) is the player's own, for
-	// the table and the sync.
+	// else raised for a resource the team is short of (SmartDistribution) only while the team has no targets at all:
+	// once it has, a resource without one (cogs, steel, glass at the start) stays as the player set it. Get(faction,
+	// kind) is the player's own, for the table and the sync.
 	internal static int Effective(Faction faction, int kind)
 	{
-		if (ResourceTargets.Has(faction, kind))
+		if (ResourceTargets.Any(faction))
 		{
 			return TargetRules.Effective(Get(faction, kind), ResourceTargets.Adjust(faction, kind));
 		}
