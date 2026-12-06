@@ -16,31 +16,37 @@ public class TargetRulesTests
 	[Test]
 	public void BelowMinimumIsWantedMost()
 	{
-		Assert.That(TargetRules.Adjust(0, 50, 0), Is.EqualTo(2));
-		Assert.That(TargetRules.Adjust(49, 50, 100), Is.EqualTo(2));
+		Assert.That(TargetRules.Level(0, 50, 0), Is.EqualTo(7), "far under the minimum");
+		Assert.That(TargetRules.Level(24, 50, 0), Is.EqualTo(7));
+		Assert.That(TargetRules.Level(49, 50, 100), Is.EqualTo(6), "just under");
+		Assert.That(TargetRules.Adjust(0, 50, 0), Is.EqualTo(3));
 	}
 
 	[Test]
 	public void InsideTheRangeIsAsSet()
 	{
-		Assert.That(TargetRules.Adjust(10, 10, 30), Is.EqualTo(0));
-		Assert.That(TargetRules.Adjust(30, 10, 30), Is.EqualTo(0));
+		Assert.That(TargetRules.Level(10, 10, 30), Is.EqualTo(5), "lower half of the range");
+		Assert.That(TargetRules.Level(25, 10, 30), Is.EqualTo(4), "upper half");
+		Assert.That(TargetRules.Level(30, 10, 30), Is.EqualTo(4));
+		Assert.That(TargetRules.Level(500, 0, 0), Is.EqualTo(4), "no target");
 	}
 
 	[Test]
 	public void AboveMaximumWaitsButIsNotLocked()
 	{
-		Assert.That(TargetRules.Adjust(31, 10, 30), Is.EqualTo(-2));
-		Assert.That(TargetRules.Effective(1, -2), Is.EqualTo(1));
-		Assert.That(TargetRules.Effective(3, -2), Is.EqualTo(1));
+		Assert.That(TargetRules.Level(31, 10, 30), Is.EqualTo(2));
+		Assert.That(TargetRules.Level(61, 10, 30), Is.EqualTo(1), "over twice the maximum");
+		Assert.That(TargetRules.Effective(3, -3), Is.EqualTo(1));
+		Assert.That(TargetRules.Effective(1, -3), Is.EqualTo(1));
 	}
 
 	[Test]
 	public void NeverStaysNeverAndTheTopHolds()
 	{
-		Assert.That(TargetRules.Effective(0, 2), Is.EqualTo(0));
-		Assert.That(TargetRules.Effective(4, 2), Is.EqualTo(5));
-		Assert.That(TargetRules.Effective(3, 2), Is.EqualTo(5));
+		Assert.That(TargetRules.Effective(0, 3), Is.EqualTo(0));
+		Assert.That(TargetRules.Effective(3, 3), Is.EqualTo(7), "neutral 3 is 4 on the scale, +3 is the top");
+		Assert.That(TargetRules.Effective(5, 3), Is.EqualTo(7));
+		Assert.That(TargetRules.Effective(3, 0), Is.EqualTo(4));
 	}
 
 	[Test]
@@ -95,20 +101,19 @@ public class TargetRulesTests
 	}
 
 	[Test]
-	public void TaskBiasMovesBetweenLowAndHigh()
+	public void TaskBiasMovesTwoAStep()
 	{
-		Assert.That(TargetRules.TaskBias(4f, 2), Is.EqualTo(8f));
-		Assert.That(TargetRules.TaskBias(6f, 2), Is.EqualTo(8f));
-		Assert.That(TargetRules.TaskBias(8f, 2), Is.EqualTo(8f));
-		Assert.That(TargetRules.TaskBias(4f, -2), Is.EqualTo(0f));
-		Assert.That(TargetRules.TaskBias(2f, -2), Is.EqualTo(0f));
+		Assert.That(TargetRules.TaskBias(4f, 3), Is.EqualTo(10f), "far short: a medium task over a high one");
+		Assert.That(TargetRules.TaskBias(0f, 3), Is.EqualTo(6f));
+		Assert.That(TargetRules.TaskBias(8f, -3), Is.EqualTo(2f));
+		Assert.That(TargetRules.TaskBias(2f, -3), Is.EqualTo(0f), "not under low");
 		Assert.That(TargetRules.TaskBias(4f, 0), Is.EqualTo(4f));
 	}
 
 	[Test]
 	public void LockedTaskStaysLocked()
 	{
-		Assert.That(TargetRules.TaskBias(-10f, 2), Is.EqualTo(-10f));
+		Assert.That(TargetRules.TaskBias(-10f, 3), Is.EqualTo(-10f));
 	}
 
 	[Test]

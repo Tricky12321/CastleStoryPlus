@@ -353,13 +353,14 @@ internal class CsPrioritiesWindow : MonoBehaviour
 			Set(row.Stock, stock.ToString());
 			Set(row.Min, (min > 0) ? min.ToString() : TargetTexts.None);
 			Set(row.Max, (max > 0) ? max.ToString() : TargetTexts.None);
-			bool manual = ResourceTargets.Manual(team, kind);
-			Set(row.Auto, manual ? TargetTexts.None : "✓");
-			row.Auto.color = (!auto || manual) ? UiTheme.TextDim : UiTheme.Good;
+			bool ownQueue = ResourceTargets.Manual(team, kind);
+			Set(row.Auto, ownQueue ? TargetTexts.None : "✓");
+			row.Auto.color = (!auto || ownQueue) ? UiTheme.TextDim : UiTheme.Good;
 			row.Bar.Set(target ? TargetRules.Fill(stock, min, max) : 0f, null);
 			row.Bar.SetColor((adjust > 0) ? LuiStyle.CastleRed : ((adjust < 0) ? UiTheme.TextDim : UiTheme.Good));
 			Set(row.Effective, effective.ToString());
-			row.Effective.color = (effective == ResourcePriority.Never) ? LuiStyle.CastleRed : ((effective > manual) ? UiTheme.Good : ((effective < manual) ? UiTheme.TextDim : LuiStyle.White));
+			// 6 and 7 wanted (red), 4 and 5 as usual, 1 and 2 waiting (grey).
+			row.Effective.color = (effective == ResourcePriority.Never) ? LuiStyle.CastleRed : ((effective >= TargetRules.Top - 1) ? LuiStyle.CastleRed : ((effective <= TargetRules.Lowest + 1) ? UiTheme.TextDim : LuiStyle.White));
 		}
 	}
 

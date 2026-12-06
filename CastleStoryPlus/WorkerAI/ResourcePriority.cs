@@ -55,7 +55,8 @@ internal static class ResourcePriority
 	private const int SetHash = 1129595272;
 
 	// The cost of a distance at each priority: distance / weight. 0 is never.
-	private static readonly float[] Weights = { 0f, 0.4f, 0.7f, 1f, 1.5f, 2.5f };
+	// By the level the workers go by (TargetRules: 0 never, 1 to 7, 4 neutral).
+	private static readonly float[] Weights = { 0f, 0.3f, 0.5f, 0.75f, 1f, 1.5f, 2.5f, 4f };
 
 	internal sealed class Kind
 	{
@@ -175,7 +176,7 @@ internal static class ResourcePriority
 
 	internal static float Weight(int priority)
 	{
-		return Weights[Mathf.Clamp(priority, 0, Most)];
+		return Weights[Mathf.Clamp(priority, 0, TargetRules.Top)];
 	}
 
 	// The cost of a distance to a resource at a priority: lowest wins; infinite for never.
@@ -200,7 +201,9 @@ internal static class ResourcePriority
 		{
 			return TargetRules.Effective(Get(faction, kind), ResourceTargets.Adjust(faction, kind));
 		}
-		return DistributionRules.Effective(Get(faction, kind), SmartDistribution.Boost(faction, kind));
+		// The old 0 to 5 scale (3 neutral) onto the levels (4 neutral).
+		int old = DistributionRules.Effective(Get(faction, kind), SmartDistribution.Boost(faction, kind));
+		return (old <= Never) ? Never : old + 1;
 	}
 
 	// The priority of a resource of the team; Neutral for one that is not in the table.
@@ -626,7 +629,7 @@ internal static class ResourcePriorityGoal
 			return;
 		}
 		int priority = ResourcePriority.Get(labor.faction, __instance);
-		if (priority == ResourcePriority.Neutral)
+		if (priority == TargetRules.Middle)
 		{
 			return;
 		}

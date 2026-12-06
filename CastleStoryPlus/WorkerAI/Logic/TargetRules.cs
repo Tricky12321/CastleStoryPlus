@@ -9,35 +9,54 @@ namespace CastleStoryPlus.WorkerAI;
 // "never": a target does not lock a task). No target (both 0) changes nothing.
 public static class TargetRules
 {
-	public const int Step = 2;
+	// The priority scale the workers go by: 1 (wanted least) to 7 (wanted most), 4 neutral; 0 is "never" (a
+	// player's old 0 from before the targets).
+	public const int Lowest = 1;
+
+	public const int Middle = 4;
+
+	public const int Top = 7;
 
 	public static bool HasTarget(int min, int max)
 	{
 		return min > 0 || max > 0;
 	}
 
-	// Priority steps the target adds to work yielding the resource.
-	public static int Adjust(int stock, int min, int max)
+	// The level a stock stands at against its target, 1 to 7: far under the minimum (under half) 7, under it 6, in the
+	// lower half of the range 5, in the upper half 4, over the maximum 2, over twice the maximum 1. No target: 4.
+	public static int Level(int stock, int min, int max)
 	{
+		stock = Math.Max(0, stock);
 		if (min > 0 && stock < min)
 		{
-			return Step;
+			return (stock * 2 < min) ? Top : Top - 1;
 		}
 		if (max > 0 && stock > max)
 		{
-			return -Step;
+			return (stock > max * 2) ? Lowest : Lowest + 1;
 		}
-		return 0;
+		if (min > 0 && max > min && stock * 2 < min + max)
+		{
+			return Middle + 1;
+		}
+		return Middle;
 	}
 
-	// The priority the workers go by: the player's (0 never, 1 to 5) moved by the target, kept within 1 to 5.
+	// Steps from neutral the target gives the work that yields the resource, -3 to +3.
+	public static int Adjust(int stock, int min, int max)
+	{
+		return Level(stock, min, max) - Middle;
+	}
+
+	// The level the workers go by: the player's old priority (0 never, 1 to 5, 3 neutral) moved onto the 1 to 7 scale
+	// (3 is 4) plus the target's steps, within 1 to 7.
 	public static int Effective(int manual, int adjust)
 	{
 		if (manual <= DistributionRules.Never)
 		{
 			return DistributionRules.Never;
 		}
-		return Math.Max(1, Math.Min(DistributionRules.Most, manual + adjust));
+		return Math.Max(Lowest, Math.Min(Top, manual + 1 + adjust));
 	}
 
 	// What a filled stock is: the maximum, or the minimum when there is no maximum (or it is under the minimum).
@@ -90,14 +109,17 @@ public static class TargetRules
 		}
 	}
 
-	// A task's priority bias (the game's: low 0, medium 4, high 8, the mod's levels 2 and 6 between; locked is below 0)
-	// moved by a target's steps, within low to high. A locked task stays locked.
+	// A task's priority bias (the game's: low 0, medium 4, high 8) moved by a target's steps, 2 a step: a resource
+	// far short raises its work 6 (a low task over a high one), one far over lowers it 6, not under 0. A locked task
+	// stays locked.
 	public static float TaskBias(float bias, int adjust)
 	{
 		if (bias < 0f || adjust == 0)
 		{
 			return bias;
 		}
+		return Math.Max(0f, bias + adjust * 2f);
+	}
 		int level = Math.Max(1, Math.Min(DistributionRules.Most, (int)Math.Round(bias / 2f) + 1));
 		return bias + (Effective(level, adjust) - level) * 2f;
 	}

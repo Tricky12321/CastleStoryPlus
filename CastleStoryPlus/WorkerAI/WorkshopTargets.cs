@@ -136,6 +136,87 @@ internal sealed class WorkshopTargets : MonoBehaviour
 				placed |= QueueOne(faction, kind);
 			}
 		}
+		foreach (int kind in Needy)
+		{
+			Spread(faction, kind);
+		}
+	}
+
+	// A workshop that can make the kind and is free (a new one, or one put back in the auto queue) takes half the
+	// waiting orders of the kind's busiest workshop: ten ingots in one furnace become five and five when a second is
+	// built. Only orders queued here move; one being worked on stays.
+	private static void Spread(Faction faction, int kind)
+	{
+		CraftingLabor free = null;
+		CraftingLabor busiest = null;
+		RecipeInfo recipe = null;
+		int most = 0;
+		foreach (CraftingLabor labor in Labors)
+		{
+			if (!Mine(labor, faction) || !WorkshopAutoChoice.Takes(labor))
+			{
+				continue;
+			}
+			RecipeInfo makes = Makes(labor, kind);
+			if (makes == null)
+			{
+				continue;
+			}
+			if (!Busy(labor) && Count(labor.QueuedRecipes, makes.id) == 0)
+			{
+				free = free ?? labor;
+				continue;
+			}
+			if (Queued.TryGetValue(labor, out Dictionary<int, int> marks) && marks.TryGetValue(makes.id, out int own))
+			{
+				int waiting = Math.Min(own, Count(labor.QueuedRecipes, makes.id) - ((labor.CurrentRecipe != null && labor.CurrentRecipe.Info != null && labor.CurrentRecipe.Info.id == makes.id) ? 1 : 0));
+				if (waiting > most)
+				{
+					most = waiting;
+					busiest = labor;
+					recipe = makes;
+				}
+			}
+		}
+		int move = most / 2;
+		if (free == null || busiest == null || move <= 0)
+		{
+			return;
+		}
+		Dictionary<int, int> from = Queued[busiest];
+		int taken = 0;
+		List<RecipeInfo> queue = busiest.QueuedRecipes;
+		for (int i = queue.Count - 1; i >= 0 && taken < move; i--)
+		{
+			if (queue[i] != null && queue[i].id == recipe.id && !(i == 0 && busiest.CurrentRecipe != null))
+			{
+				busiest.RemoveRecipeAt(i);
+				taken++;
+			}
+		}
+		if (taken <= 0)
+		{
+			return;
+		}
+		from[recipe.id] -= taken;
+		if (from[recipe.id] <= 0)
+		{
+			from.Remove(recipe.id);
+		}
+		int before = free.QueueCount();
+		free.QueueRecipe(recipe, taken);
+		int added = free.QueueCount() - before;
+		if (added > 0)
+		{
+			if (!Queued.TryGetValue(free, out Dictionary<int, int> own))
+			{
+				own = new Dictionary<int, int>();
+				Queued[free] = own;
+			}
+			own[recipe.id] = added;
+			KindOfId[recipe.id] = kind;
+		}
+		Plugin.Log.LogInfo("WorkshopTargets: " + faction.name + ": " + taken + " x " + ResourcePriority.Kinds[kind].Name + " moved from " + busiest.name + " to " + free.name);
 	}
 
 	// The share of the kind's minimum that is missing (0: none missing or no minimum).
