@@ -37,6 +37,9 @@ internal static class ResourceTargets
 
 	private const int ResetKind = -2;
 
+	// min: the kind, max 1: the workshops leave it to the player.
+	private const int ManualKind = -3;
+
 	private const float YieldSeconds = 5f;
 
 	// The goals of a task looked at for what it yields (a quarry can have thousands).
@@ -49,6 +52,9 @@ internal static class ResourceTargets
 		public int[] Max = new int[ResourcePriority.Kinds.Length];
 
 		public bool Auto;
+
+		// The resources the workshops do not queue on their own (the window's "auto" box off).
+		public bool[] Manual = new bool[ResourcePriority.Kinds.Length];
 
 		// How many resources have a target (the cheap answer to "any?").
 		public int Count;
@@ -66,10 +72,18 @@ internal static class ResourceTargets
 
 	private static ConfigEntry<string> _start;
 
+	// Small stocks of the basics, a minimum and a maximum each; nothing on steel, cogs, glass, coal, blue crystal.
+	private const string StartDefault = "wood:20-60,planks:20-60,stone:30-200,plants:20-80,rope:10-30,fabric:10-30,rawIron:10-60,iron:10-40,orange:10-60";
+
 	private static void Enable()
 	{
 		NetworkBehaviour.RegisterCommandDelegate(typeof(UNetProjectCmd), SetHash, InvokeSet);
-		_start = Plugin.Cfg.Bind("ResourcePriority", "StartTargets", "wood:20-0,planks:20-0,bricks:20-0,stone:10-0,plants:20-0,rope:10-0,fabric:10-0,rawIron:10-0,iron:10-0,orange:10-0", "The targets (minimum-maximum, 0 = none) each team starts a new game with; the rest (steel, cogs, glass, coal, blue crystal...) none. Empty: no start targets. A game loaded from a save keeps its own.");
+		_start = Plugin.Cfg.Bind("ResourcePriority", "StartTargets", StartDefault, "The targets (minimum-maximum, 0 = none) each team starts a new game with; the rest (steel, cogs, glass, coal, blue crystal...) none. Empty: no start targets. A game loaded from a save keeps its own.");
+		// The first start targets had no maximums (a test build): a config that still holds them gets the new ones.
+		if (_start.Value == "wood:20-0,planks:20-0,bricks:20-0,stone:10-0,plants:20-0,rope:10-0,fabric:10-0,rawIron:10-0,iron:10-0,orange:10-0")
+		{
+			_start.Value = StartDefault;
+		}
 		GameSession.OnLeave(() =>
 		{
 			Teams.Clear();
@@ -245,6 +259,29 @@ internal static class ResourceTargets
 		Changed(faction);
 	}
 
+	// Whether the workshops leave the kind to the player (no queueing of their own for it).
+	internal static bool Manual(Faction faction, int kind)
+	{
+		return faction != null && Teams.TryGetValue(faction, out Team team) && kind >= 0 && kind < team.Manual.Length && team.Manual[kind];
+	}
+
+	internal static void SetManual(Faction faction, int kind, bool manual)
+	{
+		if (faction == null || kind < 0 || kind >= ResourcePriority.Kinds.Length || Manual(faction, kind) == manual)
+		{
+			return;
+		}
+		TeamOf(faction).Manual[kind] = manual;
+		Changed(faction);
+	}
+
+	// The local player's team: shown at once, then sent to the host.
+	internal static void ChangeManual(int kind, bool manual)
+	{
+		SetManual((User.LocalUser != null) ? User.LocalUser.faction : null, kind, manual);
+		Send(ManualKind, kind, manual ? 1 : 0);
+	}
+
 	internal static void SetAuto(Faction faction, bool auto)
 	{
 		if (faction == null || Auto(faction) == auto)
@@ -344,6 +381,10 @@ internal static class ResourceTargets
 		{
 			Reset(faction);
 		}
+		else if (kind == ManualKind)
+		{
+			SetManual(faction, min, max != 0);
+		}
 		else
 		{
 			Set(faction, kind, min, max);
@@ -365,7 +406,7 @@ internal static class ResourceTargets
 	// The save's text (TargetRules.Encode); empty for a team that set nothing.
 	internal static string Encode(Faction faction)
 	{
-		return (faction != null && Teams.TryGetValue(faction, out Team team)) ? TargetRules.Encode(Ids(), team.Min, team.Max, team.Auto) : string.Empty;
+		return (faction != null && Teams.TryGetValue(faction, out Team team)) ? TargetRules.Encode(Ids(), team.Min, team.Max, team.Auto, team.Manual) : string.Empty;
 	}
 
 	internal static void Decode(Faction faction, string text)
@@ -382,10 +423,12 @@ internal static class ResourceTargets
 		}
 		int[] min = new int[ResourcePriority.Kinds.Length];
 		int[] max = new int[min.Length];
-		SetAuto(faction, TargetRules.Decode(text, Ids(), min, max));
+		bool[] manual = new bool[min.Length];
+		SetAuto(faction, TargetRules.Decode(text, Ids(), min, max, manual));
 		for (int kind = 0; kind < min.Length; kind++)
 		{
 			Set(faction, kind, min[kind], max[kind]);
+			SetManual(faction, kind, manual[kind]);
 		}
 	}
 
@@ -399,6 +442,7 @@ internal static class ResourceTargets
 		{
 			writer.WritePackedUInt32((uint)Min(faction, kind));
 			writer.WritePackedUInt32((uint)Max(faction, kind));
+			writer.Write(Manual(faction, kind));
 		}
 	}
 
@@ -411,7 +455,9 @@ internal static class ResourceTargets
 		{
 			int min = (int)reader.ReadPackedUInt32();
 			int max = (int)reader.ReadPackedUInt32();
+			bool manual = reader.ReadBoolean();
 			Set(faction, kind, min, max);
+			SetManual(faction, kind, manual);
 		}
 	}
 }

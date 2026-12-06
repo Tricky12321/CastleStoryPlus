@@ -32,12 +32,17 @@ internal class CsPrioritiesWindow : MonoBehaviour
 
 		public Text Max;
 
+		public GameObject Root;
+
+		// The "auto" box: whether the workshops queue this resource on their own.
+		public Text Auto;
+
 		public LuiProgressBar Bar;
 
 		public Text Effective;
 	}
 
-	private const float Width = 660f;
+	private const float Width = 716f;
 
 	private const float RowHeight = 24f;
 
@@ -48,6 +53,8 @@ internal class CsPrioritiesWindow : MonoBehaviour
 	private const float StockWidth = 52f;
 
 	private const float ButtonWidth = 24f;
+
+	private const float AutoWidth = 40f;
 
 	private const float ValueWidth = 38f;
 
@@ -132,11 +139,17 @@ internal class CsPrioritiesWindow : MonoBehaviour
 		Caption(captions, TargetTexts.Stock, StockWidth, TextAnchor.MiddleRight);
 		Caption(captions, TargetTexts.Min, 2f * ButtonWidth + ValueWidth + 8f, TextAnchor.MiddleCenter);
 		Caption(captions, TargetTexts.Max, 2f * ButtonWidth + ValueWidth + 8f, TextAnchor.MiddleCenter);
+		LuiHoverTip.Add(Caption(captions, TargetTexts.AutoColumn, AutoWidth + 8f, TextAnchor.MiddleCenter).gameObject, TargetTexts.AutoColumnTip);
 		Caption(captions, TargetTexts.Level, BarWidth, TextAnchor.MiddleCenter);
 		LuiHoverTip.Add(Caption(captions, TargetTexts.Effective, EffectiveWidth, TextAnchor.MiddleCenter).gameObject, TargetTexts.EffectiveTip);
 		for (int kind = 0; kind < ResourcePriority.Kinds.Length; kind++)
 		{
 			_rows.Add(AddRow(kind));
+			// No bricks row: bricks are not dug, the stockpiles make them of the stones the workers bring.
+			if (ResourcePriority.Kinds[kind].Id == "bricks")
+			{
+				_rows[kind].Root.SetActive(false);
+			}
 		}
 
 		_body.gameObject.SetActive(false);
@@ -197,6 +210,7 @@ internal class CsPrioritiesWindow : MonoBehaviour
 	{
 		Row row = new Row();
 		Transform root = UiKit.CreateRow(_body, RowHeight);
+		row.Root = root.gameObject;
 		RectTransform icon = UiKit.CreateRect("Icon", root);
 		UiKit.Fixed(icon.gameObject, IconSize, IconSize);
 		row.Icon = icon.gameObject.AddComponent<Image>();
@@ -206,6 +220,18 @@ internal class CsPrioritiesWindow : MonoBehaviour
 		row.Stock = Cell(root, StockWidth, LuiStyle.CastleYellow, TextAnchor.MiddleRight);
 		row.Min = Stepper(root, (int direction) => StepTarget(kind, direction, maximum: false));
 		row.Max = Stepper(root, (int direction) => StepTarget(kind, direction, maximum: true));
+		UiKit.Fixed(UiKit.CreateRect("Space", root).gameObject, 8f, RowHeight);
+		Button box = UiKit.CreateButton(root, string.Empty, AutoWidth, () =>
+		{
+			if (MayChange())
+			{
+				ResourceTargets.ChangeManual(kind, !ResourceTargets.Manual(Team(), kind));
+				_readAt = 0f;
+			}
+		});
+		Look(box);
+		LuiHoverTip.Add(box.gameObject, TargetTexts.AutoColumnTip);
+		row.Auto = box.GetComponentInChildren<Text>();
 		row.Bar = LuiWidgets.ProgressBar(root, BarWidth, 10f);
 		row.Effective = Cell(root, EffectiveWidth, LuiStyle.White, TextAnchor.MiddleCenter);
 		return row;
@@ -327,6 +353,9 @@ internal class CsPrioritiesWindow : MonoBehaviour
 			Set(row.Stock, stock.ToString());
 			Set(row.Min, (min > 0) ? min.ToString() : TargetTexts.None);
 			Set(row.Max, (max > 0) ? max.ToString() : TargetTexts.None);
+			bool manual = ResourceTargets.Manual(team, kind);
+			Set(row.Auto, manual ? TargetTexts.None : "✓");
+			row.Auto.color = (!auto || manual) ? UiTheme.TextDim : UiTheme.Good;
 			row.Bar.Set(target ? TargetRules.Fill(stock, min, max) : 0f, null);
 			row.Bar.SetColor((adjust > 0) ? LuiStyle.CastleRed : ((adjust < 0) ? UiTheme.TextDim : UiTheme.Good));
 			Set(row.Effective, effective.ToString());

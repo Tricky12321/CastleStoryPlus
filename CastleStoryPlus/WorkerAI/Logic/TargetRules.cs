@@ -149,14 +149,20 @@ public static class TargetRules
 
 	// Saves: "auto;stone:10-30,rawIron:50-0": the workshops' mode first (only when they queue on their own), then the
 	// resources that have a target, by the id of ResourcePriority's table.
-	public static string Encode(string[] ids, int[] min, int[] max, bool auto)
+	// manual: the resources the workshops do not queue on their own (saved as "glass:0-0!").
+	public static string Encode(string[] ids, int[] min, int[] max, bool auto, bool[] manual = null)
 	{
 		StringBuilder text = new StringBuilder();
 		for (int i = 0; i < ids.Length && i < min.Length && i < max.Length; i++)
 		{
-			if (HasTarget(min[i], max[i]))
+			bool own = manual != null && i < manual.Length && manual[i];
+			if (HasTarget(min[i], max[i]) || own)
 			{
 				text.Append((text.Length > 0) ? "," : string.Empty).Append(ids[i]).Append(':').Append(min[i]).Append('-').Append(max[i]);
+				if (own)
+				{
+					text.Append('!');
+				}
 			}
 		}
 		return auto ? "auto;" + text : text.ToString();
@@ -164,17 +170,23 @@ public static class TargetRules
 
 	// Fills min and max (cleared first) from a save's text; answers the workshops' mode. Unknown ids and broken parts
 	// are left out.
-	public static bool Decode(string text, string[] ids, int[] min, int[] max)
+	public static bool Decode(string text, string[] ids, int[] min, int[] max, bool[] manual = null)
 	{
 		Array.Clear(min, 0, min.Length);
 		Array.Clear(max, 0, max.Length);
+		if (manual != null)
+		{
+			Array.Clear(manual, 0, manual.Length);
+		}
 		if (string.IsNullOrEmpty(text))
 		{
 			return false;
 		}
 		bool auto = text.StartsWith("auto;", StringComparison.Ordinal);
-		foreach (string part in (auto ? text.Substring(5) : text).Split(','))
+		foreach (string item in (auto ? text.Substring(5) : text).Split(','))
 		{
+			bool own = item.EndsWith("!", StringComparison.Ordinal);
+			string part = own ? item.Substring(0, item.Length - 1) : item;
 			string[] pair = part.Split(':');
 			string[] range = (pair.Length == 2) ? pair[1].Split('-') : null;
 			int at = (pair.Length == 2) ? Array.IndexOf(ids, pair[0]) : -1;
@@ -185,6 +197,10 @@ public static class TargetRules
 			Normalise(ref low, ref high);
 			min[at] = low;
 			max[at] = high;
+			if (manual != null && at < manual.Length)
+			{
+				manual[at] = own;
+			}
 		}
 		return auto;
 	}

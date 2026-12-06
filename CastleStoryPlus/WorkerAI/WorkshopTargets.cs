@@ -116,7 +116,7 @@ internal sealed class WorkshopTargets : MonoBehaviour
 			int max = ResourceTargets.Max(faction, kind);
 			int stock = ResourceTargets.Stock(faction, kind);
 			bool snoozed = Snoozed.TryGetValue(key, out float until) && Time.time < until;
-			if (!auto || snoozed || !TargetRules.Filling(Filling.Contains(key), stock, min, max))
+			if (!auto || snoozed || ResourceTargets.Manual(faction, kind) || !TargetRules.Filling(Filling.Contains(key), stock, min, max))
 			{
 				Filling.Remove(key);
 				TakeOff(faction, kind);

@@ -7,6 +7,10 @@ internal static class TargetTexts
 
 	internal const string Title = "Priorities and targets";
 
+	internal const string AutoColumn = "Auto";
+
+	internal const string AutoColumnTip = "Whether the workshops queue this resource on their own (with \"Queue recipes themselves\"). Off: only you queue it.";
+
 	internal const string Hint = "Minimum: under it the work that yields the resource is wanted most. Maximum: over it that work waits. Both at \"-\": as before.";
 
 	internal const string Workshops = "Workshops";
