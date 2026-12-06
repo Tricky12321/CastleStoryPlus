@@ -1,3 +1,4 @@
+using BepInEx.Configuration;
 using System;
 using System.Collections.Generic;
 using Brix.Game;
@@ -60,14 +61,39 @@ internal static class ResourceTargets
 
 	private static readonly List<Goal> Goals = new List<Goal>();
 
+	// The teams that had their start targets (or came with targets from a save): given once a game.
+	private static readonly HashSet<Faction> Started = new HashSet<Faction>();
+
+	private static ConfigEntry<string> _start;
+
 	private static void Enable()
 	{
 		NetworkBehaviour.RegisterCommandDelegate(typeof(UNetProjectCmd), SetHash, InvokeSet);
+		_start = Plugin.Cfg.Bind("ResourcePriority", "StartTargets", "wood:20-0,planks:20-0,bricks:20-0,stone:10-0,plants:20-0,rope:10-0,fabric:10-0,rawIron:10-0,iron:10-0,orange:10-0", "The targets (minimum-maximum, 0 = none) each team starts a new game with; the rest (steel, cogs, glass, coal, blue crystal...) none. Empty: no start targets. A game loaded from a save keeps its own.");
 		GameSession.OnLeave(() =>
 		{
 			Teams.Clear();
 			Yields.Clear();
+			Started.Clear();
 		});
+	}
+
+	// Host: a player's team without targets of its own (a new game) gets the start targets, once.
+	internal static void Start(Faction faction)
+	{
+		if (!NetworkServer.active || faction == null || faction.isAI || !Started.Add(faction) || Teams.ContainsKey(faction))
+		{
+			return;
+		}
+		string text = (_start != null) ? _start.Value : string.Empty;
+		if (string.IsNullOrEmpty(text))
+		{
+			return;
+		}
+		bool auto = Auto(faction);
+		Decode(faction, text);
+		SetAuto(faction, auto);
+		Plugin.Log.LogInfo("ResourceTargets: " + faction.name + " starts with " + text);
 	}
 
 	internal static IEnumerable<Faction> Factions
@@ -330,7 +356,13 @@ internal static class ResourceTargets
 
 	internal static void Decode(Faction faction, string text)
 	{
-		if (faction == null || string.IsNullOrEmpty(text))
+		if (faction == null)
+		{
+			return;
+		}
+		// A save's team: it keeps what it had, even nothing (no start targets).
+		Started.Add(faction);
+		if (string.IsNullOrEmpty(text))
 		{
 			return;
 		}

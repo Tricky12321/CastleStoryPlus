@@ -72,6 +72,10 @@ internal sealed class WorkshopTargets : MonoBehaviour
 		try
 		{
 			Labors.RemoveWhere((CraftingLabor labor) => labor == null);
+			foreach (Faction faction in Faction.GetAllFactions())
+			{
+				ResourceTargets.Start(faction);
+			}
 			Teams.Clear();
 			Teams.AddRange(ResourceTargets.Factions);
 			foreach (Faction faction in Teams)
