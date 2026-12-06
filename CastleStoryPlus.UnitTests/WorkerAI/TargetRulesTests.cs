@@ -184,4 +184,20 @@ public class TargetRulesTests
 		Assert.That(TargetRules.Weighted(new[] { 5, 5 }, steps), Is.EqualTo(0));
 		Assert.That(TargetRules.Weighted(new[] { 0, 0 }, steps), Is.EqualTo(0), "nothing yielded");
 	}
+
+	[Test]
+	public void TheAutoBoxIsSavedAndRead()
+	{
+		string[] ids = { "stone", "glass" };
+		string text = TargetRules.Encode(ids, new[] { 10, 0 }, new[] { 30, 0 }, true, new[] { false, true });
+		Assert.That(text, Is.EqualTo("auto;stone:10-30,glass:0-0!"));
+		int[] min = new int[2];
+		int[] max = new int[2];
+		bool[] manual = new bool[2];
+		Assert.That(TargetRules.Decode(text, ids, min, max, manual), Is.True);
+		Assert.That(min, Is.EqualTo(new[] { 10, 0 }));
+		Assert.That(manual, Is.EqualTo(new[] { false, true }));
+		Assert.That(TargetRules.Decode("stone:5-9", ids, min, max), Is.False, "an old save without boxes still reads");
+		Assert.That(min[0], Is.EqualTo(5));
+	}
 }
