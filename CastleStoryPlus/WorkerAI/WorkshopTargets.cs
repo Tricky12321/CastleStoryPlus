@@ -46,6 +46,8 @@ internal sealed class WorkshopTargets : MonoBehaviour
 
 	private static readonly List<int> Order = new List<int>();
 
+	private static readonly List<int> Needy = new List<int>();
+
 	private static readonly List<int> Ids = new List<int>();
 
 	private float _at;
@@ -104,6 +106,7 @@ internal sealed class WorkshopTargets : MonoBehaviour
 			Order.Add(kind);
 		}
 		Order.Sort((int a, int b) => Need(faction, b).CompareTo(Need(faction, a)));
+		Needy.Clear();
 		foreach (int kind in Order)
 		{
 			KeyValuePair<Faction, int> key = new KeyValuePair<Faction, int>(faction, kind);
@@ -118,7 +121,18 @@ internal sealed class WorkshopTargets : MonoBehaviour
 				continue;
 			}
 			Filling.Add(key);
-			Queue(faction, kind, stock, min, max);
+			Needy.Add(kind);
+		}
+		// In rounds, the neediest first: each kind short takes one free workshop a round, so four looms with rope and
+		// fabric short make two of each, and one kind alone spreads over all of them.
+		bool placed = true;
+		while (placed)
+		{
+			placed = false;
+			foreach (int kind in Needy)
+			{
+				placed |= QueueOne(faction, kind);
+			}
 		}
 	}
 
@@ -185,41 +199,48 @@ internal sealed class WorkshopTargets : MonoBehaviour
 		return labor != null && labor.gameObject.activeInHierarchy && labor.state != null && Faction.GetFaction(labor.gameObject) == faction;
 	}
 
-	// Queues the kind's recipe at the team's workshop with the shortest queue that can make it, unless orders queued
-	// here are still waiting somewhere.
-	private static void Queue(Faction faction, int kind, int stock, int min, int max)
+	// Whether the workshop has an order of its own still queued (it holds one recipe of its own at a time).
+	private static bool Busy(CraftingLabor labor)
+	{
+		if (!Queued.TryGetValue(labor, out Dictionary<int, int> marks) || marks.Count == 0)
+		{
+			return false;
+		}
+		foreach (RecipeInfo queued in labor.QueuedRecipes)
+		{
+			if (queued != null && marks.ContainsKey(queued.id))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// Queues the kind's recipe at one free workshop of the team that can make it (the shortest queue), its share of
+	// what is missing: what is missing up to the goal (counting what is made and queued already) over all the
+	// workshops that can make it. False: nothing queued (none free, or enough coming).
+	private static bool QueueOne(Faction faction, int kind)
 	{
 		CraftingLabor best = null;
 		RecipeInfo recipe = null;
+		int able = 0;
 		foreach (CraftingLabor labor in Labors)
 		{
 			if (!Mine(labor, faction))
 			{
 				continue;
 			}
-			List<RecipeInfo> queue = labor.QueuedRecipes;
-			bool busy = false;
-			if (Queued.TryGetValue(labor, out Dictionary<int, int> marks))
-			{
-				foreach (RecipeInfo queued in queue)
-				{
-					if (queued != null && marks.ContainsKey(queued.id))
-					{
-						if (KindOf(queued) == kind)
-						{
-							return;
-						}
-						busy = true;
-					}
-				}
-			}
-			// One recipe of its own at a time: the next kind waits until this one is made.
-			if (busy)
+			RecipeInfo makes = Makes(labor, kind);
+			if (makes == null)
 			{
 				continue;
 			}
-			RecipeInfo makes = Makes(labor, kind);
-			if (makes != null && Count(queue, makes.id) == 0 && (best == null || queue.Count < best.QueuedRecipes.Count))
+			able++;
+			if (Busy(labor) || Count(labor.QueuedRecipes, makes.id) > 0)
+			{
+				continue;
+			}
+			if (best == null || labor.QueuedRecipes.Count < best.QueuedRecipes.Count)
 			{
 				best = labor;
 				recipe = makes;
@@ -227,16 +248,25 @@ internal sealed class WorkshopTargets : MonoBehaviour
 		}
 		if (best == null)
 		{
-			return;
+			return false;
 		}
+		int min = ResourceTargets.Min(faction, kind);
+		int max = ResourceTargets.Max(faction, kind);
+		int stock = ResourceTargets.Stock(faction, kind);
 		Ressource product = CraftLoopLimit.Product(recipe);
-		int coming = CraftLoopLimit.Coming(faction, product, recipe.Creates, cached: true);
+		int batch = CraftLoopLimit.Batch(recipe);
+		int missing = TargetRules.Orders(TargetRules.Remaining(stock + CraftLoopLimit.Coming(faction, product, recipe.Creates, cached: false), min, max), batch);
+		if (missing <= 0)
+		{
+			return false;
+		}
+		int share = (TargetRules.Orders(TargetRules.Remaining(stock, min, max), batch) + able - 1) / Math.Max(1, able);
 		int before = best.QueueCount();
-		best.QueueRecipe(recipe, TargetRules.Orders(TargetRules.Remaining(stock + coming, min, max), CraftLoopLimit.Batch(recipe)));
+		best.QueueRecipe(recipe, Math.Max(1, Math.Min(missing, share)));
 		int added = best.QueueCount() - before;
 		if (added <= 0)
 		{
-			return;
+			return false;
 		}
 		if (!Queued.TryGetValue(best, out Dictionary<int, int> own))
 		{
@@ -245,7 +275,8 @@ internal sealed class WorkshopTargets : MonoBehaviour
 		}
 		own[recipe.id] = added;
 		KindOfId[recipe.id] = kind;
-		Plugin.Log.LogInfo("WorkshopTargets: " + faction.name + ": " + best.name + " queues " + added + " x " + ResourcePriority.Kinds[kind].Name + " (stock " + stock + ", target " + min + " to " + max + ")");
+		Plugin.Log.LogInfo("WorkshopTargets: " + faction.name + ": " + best.name + " queues " + added + " x " + ResourcePriority.Kinds[kind].Name + " (stock " + stock + ", target " + min + " to " + max + ", " + able + " workshops can)");
+		return true;
 	}
 
 	// The recipe of the workshop's menu that makes the kind (one that is a single recipe: not a kit), or null.
