@@ -75,10 +75,11 @@ public class TargetRulesTests
 	public void WorkshopsFillFromUnderTheMinimumUpToTheGoal()
 	{
 		Assert.That(TargetRules.Filling(false, 9, 10, 30), Is.True);
-		Assert.That(TargetRules.Filling(false, 15, 10, 30), Is.False);
+		Assert.That(TargetRules.Filling(false, 15, 10, 30), Is.True, "under the maximum: made up to it");
 		Assert.That(TargetRules.Filling(true, 15, 10, 30), Is.True);
 		Assert.That(TargetRules.Filling(true, 30, 10, 30), Is.False);
-		Assert.That(TargetRules.Filling(true, 0, 0, 30), Is.False);
+		Assert.That(TargetRules.Filling(true, 0, 0, 30), Is.True, "a maximum alone is a goal too");
+		Assert.That(TargetRules.Filling(false, 0, 0, 0), Is.False, "no target");
 		Assert.That(TargetRules.Remaining(15, 10, 30), Is.EqualTo(15));
 		Assert.That(TargetRules.Remaining(40, 10, 30), Is.EqualTo(0));
 		Assert.That(TargetRules.Goal(10, 0), Is.EqualTo(10));

@@ -59,11 +59,12 @@ public static class TargetRules
 		return (min <= 0 || stock >= min) ? 0 : Remaining(stock, min, max);
 	}
 
-	// Whether the workshops are filling the stock: they start under the minimum and go on to the goal, so a stock
-	// between the two is left alone until it drops under the minimum again.
+	// Whether the workshops are filling the stock: as long as it is under its goal (the maximum, or the minimum when
+	// there is none), as in a settlement game, so they make up to the maximum and stop there. was: kept for callers.
 	public static bool Filling(bool was, int stock, int min, int max)
 	{
-		return was ? (min > 0 && !AutoDone(stock, min, max)) : (min > 0 && stock < min);
+		int goal = Goal(min, max);
+		return goal > 0 && stock < goal;
 	}
 
 	// Orders of a recipe that makes batch at once for that many.
