@@ -296,6 +296,8 @@ internal class CsPrioritiesWindow : MonoBehaviour
 			_readAt = 0f;
 			if (shown)
 			{
+				// Over the right-hand panels (the resource list) it is centred onto.
+				_rect.SetAsLastSibling();
 				Read();
 				// Laid out at once, so the window is placed by its size this frame.
 				LayoutRebuilder.ForceRebuildLayoutImmediate(_rect);
