@@ -212,6 +212,20 @@ internal static class ResourcePriority
 		return Effective(faction, KindOf(resource));
 	}
 
+	// The table's index of an id ("wood", "rawIron"...), or -1.
+	internal static int IndexOf(string id)
+	{
+		Kind[] kinds = Kinds;
+		for (int i = 0; i < kinds.Length; i++)
+		{
+			if (kinds[i].Id == id)
+			{
+				return i;
+			}
+		}
+		return -1;
+	}
+
 	internal static int KindOf(Ressource resource)
 	{
 		if (resource == null)

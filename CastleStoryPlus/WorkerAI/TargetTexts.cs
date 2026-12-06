@@ -15,11 +15,11 @@ internal static class TargetTexts
 
 	internal const string Workshops = "Workshops";
 
-	internal const string ModeAuto = "Queue recipes themselves";
+	internal const string ModeAuto = "Set up work themselves";
 
 	internal const string ModePriority = "Priority only";
 
-	internal const string ModeAutoTip = "A workshop that can make a resource under its minimum queues the recipe on its own, up to the maximum, and takes it off again when there is enough. Recipes you queued are left alone.";
+	internal const string ModeAutoTip = "Workshops queue what is short up to the maximum, spread over every workshop that can make it, and a small harvest task is set up near the base for logs, plants, stones, raw iron or brimstone under their minimum; taken off again when there is enough. Your own recipes and tasks are left alone.";
 
 	internal const string ModePriorityTip = "Nothing is queued for you: the recipes you queued are weighed by the targets, like every other task.";
 
