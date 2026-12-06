@@ -120,9 +120,6 @@ public static class TargetRules
 		}
 		return Math.Max(0f, bias + adjust * 2f);
 	}
-		int level = Math.Max(1, Math.Min(DistributionRules.Most, (int)Math.Round(bias / 2f) + 1));
-		return bias + (Effective(level, adjust) - level) * 2f;
-	}
 
 	// A task's steps from what it yields: each kind's steps weighed by how many of its goals yield that kind, rounded
 	// half away from zero; nothing yielded: 0.
