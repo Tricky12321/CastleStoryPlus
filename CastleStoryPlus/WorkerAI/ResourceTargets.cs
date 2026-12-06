@@ -56,7 +56,7 @@ internal static class ResourceTargets
 	private static readonly Dictionary<Faction, Team> Teams = new Dictionary<Faction, Team>();
 
 	// Per task: when it was looked at and the kinds it yields, as bits.
-	private static readonly Dictionary<Project, KeyValuePair<float, int>> Yields = new Dictionary<Project, KeyValuePair<float, int>>();
+	private static readonly Dictionary<Project, KeyValuePair<float, int[]>> Yields = new Dictionary<Project, KeyValuePair<float, int[]>>();
 
 	private static readonly List<Goal> Goals = new List<Goal>();
 
@@ -150,27 +150,22 @@ internal static class ResourceTargets
 		return Adjust(faction, ResourcePriority.KindOf(CraftLoopLimit.Product((current != null && current.Info != null) ? current.Info : station.FirstRecipe)));
 	}
 
-	private static int Best(Faction faction, int yields)
+	// The steps of a task by what it mostly yields: each kind's steps weighed by how many of the task's goals yield it,
+	// so a quarry on an iron vein (mostly iron, some stone) waits when iron is over its maximum, even though stone is
+	// wanted, and a quarry of stone is wanted.
+	private static int Best(Faction faction, int[] counts)
 	{
-		int best = int.MinValue;
-		for (int kind = 0; yields != 0; kind++, yields >>= 1)
-		{
-			if ((yields & 1) != 0)
-			{
-				best = Math.Max(best, Adjust(faction, kind));
-			}
-		}
-		return (best == int.MinValue) ? 0 : best;
+		return TargetRules.Weighted(counts, (int kind) => Adjust(faction, kind));
 	}
 
-	// The kinds a task's goals yield, as bits; looked at every few seconds.
-	private static int YieldOf(Project project)
+	// How many of a task's goals yield each kind; looked at every few seconds.
+	private static int[] YieldOf(Project project)
 	{
-		if (Yields.TryGetValue(project, out KeyValuePair<float, int> entry) && Time.time - entry.Key < YieldSeconds)
+		if (Yields.TryGetValue(project, out KeyValuePair<float, int[]> entry) && Time.time - entry.Key < YieldSeconds)
 		{
 			return entry.Value;
 		}
-		int yields = 0;
+		int[] counts = new int[ResourcePriority.Kinds.Length];
 		Goals.Clear();
 		foreach (IGoalProvider provider in project.GetGoalProviders())
 		{
@@ -180,14 +175,14 @@ internal static class ResourceTargets
 		{
 			Goal goal = Goals[i];
 			int kind = (goal.IsNullOrReleased() || !ResourcePriority.Applies(goal)) ? -1 : ResourcePriority.KindOf(goal);
-			if (kind >= 0)
+			if (kind >= 0 && kind < counts.Length)
 			{
-				yields |= 1 << kind;
+				counts[kind]++;
 			}
 		}
 		Goals.Clear();
-		Yields[project] = new KeyValuePair<float, int>(Time.time, yields);
-		return yields;
+		Yields[project] = new KeyValuePair<float, int[]>(Time.time, counts);
+		return counts;
 	}
 
 	internal static void Set(Faction faction, int kind, int min, int max)

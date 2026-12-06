@@ -34,12 +34,10 @@ internal class CsPrioritiesWindow : MonoBehaviour
 
 		public LuiProgressBar Bar;
 
-		public Text Priority;
-
 		public Text Effective;
 	}
 
-	private const float Width = 760f;
+	private const float Width = 660f;
 
 	private const float RowHeight = 24f;
 
@@ -135,7 +133,6 @@ internal class CsPrioritiesWindow : MonoBehaviour
 		Caption(captions, TargetTexts.Min, 2f * ButtonWidth + ValueWidth + 8f, TextAnchor.MiddleCenter);
 		Caption(captions, TargetTexts.Max, 2f * ButtonWidth + ValueWidth + 8f, TextAnchor.MiddleCenter);
 		Caption(captions, TargetTexts.Level, BarWidth, TextAnchor.MiddleCenter);
-		Caption(captions, TargetTexts.Priority, 2f * ButtonWidth + ValueWidth + 8f, TextAnchor.MiddleCenter);
 		LuiHoverTip.Add(Caption(captions, TargetTexts.Effective, EffectiveWidth, TextAnchor.MiddleCenter).gameObject, TargetTexts.EffectiveTip);
 		for (int kind = 0; kind < ResourcePriority.Kinds.Length; kind++)
 		{
@@ -210,7 +207,6 @@ internal class CsPrioritiesWindow : MonoBehaviour
 		row.Min = Stepper(root, (int direction) => StepTarget(kind, direction, maximum: false));
 		row.Max = Stepper(root, (int direction) => StepTarget(kind, direction, maximum: true));
 		row.Bar = LuiWidgets.ProgressBar(root, BarWidth, 10f);
-		row.Priority = Stepper(root, (int direction) => StepPriority(kind, direction));
 		row.Effective = Cell(root, EffectiveWidth, LuiStyle.White, TextAnchor.MiddleCenter);
 		return row;
 	}
@@ -260,16 +256,6 @@ internal class CsPrioritiesWindow : MonoBehaviour
 			min = TargetRules.Next(min, direction);
 		}
 		ResourceTargets.Change(kind, min, max);
-		_readAt = 0f;
-	}
-
-	private void StepPriority(int kind, int direction)
-	{
-		if (!MayChange())
-		{
-			return;
-		}
-		ResourcePriority.Change(kind, Mathf.Clamp(ResourcePriority.Get(Team(), kind) + direction, ResourcePriority.Never, ResourcePriority.Most));
 		_readAt = 0f;
 	}
 
@@ -343,8 +329,6 @@ internal class CsPrioritiesWindow : MonoBehaviour
 			Set(row.Max, (max > 0) ? max.ToString() : TargetTexts.None);
 			row.Bar.Set(target ? TargetRules.Fill(stock, min, max) : 0f, null);
 			row.Bar.SetColor((adjust > 0) ? LuiStyle.CastleRed : ((adjust < 0) ? UiTheme.TextDim : UiTheme.Good));
-			Set(row.Priority, manual.ToString());
-			row.Priority.color = (manual == ResourcePriority.Never) ? LuiStyle.CastleRed : ((manual == ResourcePriority.Neutral) ? LuiStyle.White : LuiStyle.CastleYellow);
 			Set(row.Effective, effective.ToString());
 			row.Effective.color = (effective == ResourcePriority.Never) ? LuiStyle.CastleRed : ((effective > manual) ? UiTheme.Good : ((effective < manual) ? UiTheme.TextDim : LuiStyle.White));
 		}

@@ -101,6 +101,23 @@ public static class TargetRules
 		return bias + (Effective(level, adjust) - level) * 2f;
 	}
 
+	// A task's steps from what it yields: each kind's steps weighed by how many of its goals yield that kind, rounded
+	// half away from zero; nothing yielded: 0.
+	public static int Weighted(int[] counts, Func<int, int> steps)
+	{
+		int total = 0;
+		int sum = 0;
+		for (int kind = 0; counts != null && kind < counts.Length; kind++)
+		{
+			if (counts[kind] > 0)
+			{
+				total += counts[kind];
+				sum += counts[kind] * steps(kind);
+			}
+		}
+		return (total == 0) ? 0 : (int)Math.Round((double)sum / total, MidpointRounding.AwayFromZero);
+	}
+
 	public const int Highest = 995;
 
 	// The window's steppers: 5 at a time under 50, then 10; 0 (none) to Highest.

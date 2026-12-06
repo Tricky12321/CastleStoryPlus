@@ -167,4 +167,15 @@ public class TargetRulesTests
 		Assert.That(min, Is.EqualTo(new int[] { 0, 0 }));
 		Assert.That(TargetRules.Decode(null, ids, min, max), Is.False);
 	}
+
+	[Test]
+	public void ATaskIsWeighedByWhatItMostlyYields()
+	{
+		// kind 0 stone wanted (+2), kind 1 iron over its maximum (-2).
+		System.Func<int, int> steps = kind => (kind == 0) ? 2 : -2;
+		Assert.That(TargetRules.Weighted(new[] { 3, 7 }, steps), Is.EqualTo(-1), "an iron vein with some stone waits");
+		Assert.That(TargetRules.Weighted(new[] { 10, 0 }, steps), Is.EqualTo(2), "a stone quarry is wanted");
+		Assert.That(TargetRules.Weighted(new[] { 5, 5 }, steps), Is.EqualTo(0));
+		Assert.That(TargetRules.Weighted(new[] { 0, 0 }, steps), Is.EqualTo(0), "nothing yielded");
+	}
 }
