@@ -129,7 +129,9 @@ internal static class ResourcePriority
 					// Made in workshops only: here for their targets (ResourceTargets) and as ingredients.
 					new Kind { Id = "rope", Name = "Rope", Types = new Type[] { Adjectif.rope.GetType() }, Items = new Ressource[] { Adjectif.rope }, Lua = Brix.Lua.LuaCrafting.LuaResource.Rope },
 					new Kind { Id = "fabric", Name = "Fabric", Types = new Type[] { Adjectif.fabric.GetType() }, Items = new Ressource[] { Adjectif.fabric }, Lua = Brix.Lua.LuaCrafting.LuaResource.Fabric },
-					new Kind { Id = "steel", Name = "Steel", Types = new Type[] { Adjectif.terracotta.GetType() }, Items = new Ressource[] { Adjectif.terracotta }, Lua = Metallurgy.Metallurgy.LuaSteel }
+					new Kind { Id = "steel", Name = "Steel", Types = new Type[] { Adjectif.terracotta.GetType() }, Items = new Ressource[] { Adjectif.terracotta }, Lua = Metallurgy.Metallurgy.LuaSteel },
+					new Kind { Id = "cog", Name = "Cogs", Types = new Type[] { Adjectif.cog.GetType() }, Items = new Ressource[] { Adjectif.cog }, Lua = Brix.Lua.LuaCrafting.LuaResource.Cog },
+					new Kind { Id = "glass", Name = "Glass", Types = new Type[] { Adjectif.glass.GetType() }, Items = new Ressource[] { Adjectif.glass }, Lua = Brix.Lua.LuaCrafting.LuaResource.Glass }
 				};
 				_byType = new Dictionary<Type, int>();
 				for (int i = 0; i < _kinds.Length; i++)
