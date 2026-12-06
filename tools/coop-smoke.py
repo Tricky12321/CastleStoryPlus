@@ -865,7 +865,10 @@ def overlay_build(player_dir):
     if not os.path.isfile(os.path.join(mod, "CastleStoryPlus.dll")) or not os.path.isfile(os.path.join(devtools, "CastleStoryPlus.DevTools.dll")):
         sys.exit("no build in %s and %s: build the mod projects first (dotnet build -c Release -p:UnityTarget=player -p:SkipInstall=true)" % (mod, devtools))
     plugins = os.path.join(player_dir, "BepInEx", "plugins")
-    shutil.copy2(os.path.join(mod, "CastleStoryPlus.dll"), os.path.join(plugins, "CastleStoryPlus", "CastleStoryPlus.dll"))
+    # Every assembly of the mod the build holds (the UI one too), not only the main one.
+    for name in os.listdir(mod):
+        if name.startswith("CastleStoryPlus") and name.endswith(".dll") and os.path.isfile(os.path.join(plugins, "CastleStoryPlus", name)):
+            shutil.copy2(os.path.join(mod, name), os.path.join(plugins, "CastleStoryPlus", name))
     for folder in ("Lua", "Assets"):
         target = os.path.join(plugins, "CastleStoryPlus", folder)
         if os.path.isdir(os.path.join(mod, folder)):
