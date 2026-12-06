@@ -36,6 +36,16 @@ internal sealed class WorkshopTargets : MonoBehaviour
 
 	private static readonly List<Faction> Teams = new List<Faction>();
 
+	// A player took orders queued here off (or cleared the queue): that kind is left to the player for a while.
+	private const float SnoozeSeconds = 600f;
+
+	private static readonly Dictionary<KeyValuePair<Faction, int>, float> Snoozed = new Dictionary<KeyValuePair<Faction, int>, float>();
+
+	// The kind each recipe id queued here makes.
+	private static readonly Dictionary<int, int> KindOfId = new Dictionary<int, int>();
+
+	private static readonly List<int> Order = new List<int>();
+
 	private static readonly List<int> Ids = new List<int>();
 
 	private float _at;
@@ -47,6 +57,7 @@ internal sealed class WorkshopTargets : MonoBehaviour
 			Labors.Clear();
 			Queued.Clear();
 			Filling.Clear();
+			Snoozed.Clear();
 		});
 		Plugin.Root.AddComponent<WorkshopTargets>();
 	}
@@ -80,13 +91,23 @@ internal sealed class WorkshopTargets : MonoBehaviour
 	private static void Tend(Faction faction)
 	{
 		bool auto = ResourceTargets.Auto(faction);
+		NoticeRemoved(faction);
+		// The neediest kind first (the largest share of its minimum missing): a workshop takes one recipe of its own at
+		// a time, so it makes what is short most.
+		Order.Clear();
 		for (int kind = 0; kind < ResourcePriority.Kinds.Length; kind++)
+		{
+			Order.Add(kind);
+		}
+		Order.Sort((int a, int b) => Need(faction, b).CompareTo(Need(faction, a)));
+		foreach (int kind in Order)
 		{
 			KeyValuePair<Faction, int> key = new KeyValuePair<Faction, int>(faction, kind);
 			int min = ResourceTargets.Min(faction, kind);
 			int max = ResourceTargets.Max(faction, kind);
 			int stock = ResourceTargets.Stock(faction, kind);
-			if (!auto || !TargetRules.Filling(Filling.Contains(key), stock, min, max))
+			bool snoozed = Snoozed.TryGetValue(key, out float until) && Time.time < until;
+			if (!auto || snoozed || !TargetRules.Filling(Filling.Contains(key), stock, min, max))
 			{
 				Filling.Remove(key);
 				TakeOff(faction, kind);
@@ -95,6 +116,45 @@ internal sealed class WorkshopTargets : MonoBehaviour
 			Filling.Add(key);
 			Queue(faction, kind, stock, min, max);
 		}
+	}
+
+	// The share of the kind's minimum that is missing (0: none missing or no minimum).
+	private static float Need(Faction faction, int kind)
+	{
+		int min = ResourceTargets.Min(faction, kind);
+		return (min <= 0) ? 0f : Mathf.Max(0f, min - ResourceTargets.Stock(faction, kind)) / (float)min;
+	}
+
+	// Orders queued here that left a queue without being made were taken off by the player: their kind waits.
+	private static void NoticeRemoved(Faction faction)
+	{
+		foreach (CraftingLabor labor in Labors)
+		{
+			if (!Mine(labor, faction) || !Queued.TryGetValue(labor, out Dictionary<int, int> marks))
+			{
+				continue;
+			}
+			Ids.Clear();
+			Ids.AddRange(marks.Keys);
+			foreach (int id in Ids)
+			{
+				if (Count(labor.QueuedRecipes, id) == 0)
+				{
+					marks.Remove(id);
+					Snooze(faction, id, labor);
+				}
+			}
+		}
+	}
+
+	private static void Snooze(Faction faction, int id, CraftingLabor labor)
+	{
+		if (faction == null || !KindOfId.TryGetValue(id, out int kind))
+		{
+			return;
+		}
+		Snoozed[new KeyValuePair<Faction, int>(faction, kind)] = Time.time + SnoozeSeconds;
+		Plugin.Log.LogInfo("WorkshopTargets: " + faction.name + ": " + ((labor != null) ? labor.name : "?") + ": the player took " + ResourcePriority.Kinds[kind].Name + " off; not queued again for " + (int)(SnoozeSeconds / 60f) + " min");
 	}
 
 	// The kind a recipe makes, or -1.
@@ -134,15 +194,25 @@ internal sealed class WorkshopTargets : MonoBehaviour
 				continue;
 			}
 			List<RecipeInfo> queue = labor.QueuedRecipes;
+			bool busy = false;
 			if (Queued.TryGetValue(labor, out Dictionary<int, int> marks))
 			{
 				foreach (RecipeInfo queued in queue)
 				{
-					if (queued != null && marks.ContainsKey(queued.id) && KindOf(queued) == kind)
+					if (queued != null && marks.ContainsKey(queued.id))
 					{
-						return;
+						if (KindOf(queued) == kind)
+						{
+							return;
+						}
+						busy = true;
 					}
 				}
+			}
+			// One recipe of its own at a time: the next kind waits until this one is made.
+			if (busy)
+			{
+				continue;
 			}
 			RecipeInfo makes = Makes(labor, kind);
 			if (makes != null && Count(queue, makes.id) == 0 && (best == null || queue.Count < best.QueuedRecipes.Count))
@@ -170,6 +240,7 @@ internal sealed class WorkshopTargets : MonoBehaviour
 			Queued[best] = own;
 		}
 		own[recipe.id] = added;
+		KindOfId[recipe.id] = kind;
 		Plugin.Log.LogInfo("WorkshopTargets: " + faction.name + ": " + best.name + " queues " + added + " x " + ResourcePriority.Kinds[kind].Name + " (stock " + stock + ", target " + min + " to " + max + ")");
 	}
 
@@ -268,6 +339,14 @@ internal sealed class WorkshopTargets : MonoBehaviour
 
 	internal static void Cleared(CraftingLabor labor)
 	{
+		if (Queued.TryGetValue(labor, out Dictionary<int, int> marks))
+		{
+			Faction faction = (labor != null) ? Faction.GetFaction(labor.gameObject) : null;
+			foreach (int id in marks.Keys)
+			{
+				Snooze(faction, id, labor);
+			}
+		}
 		Queued.Remove(labor);
 	}
 
