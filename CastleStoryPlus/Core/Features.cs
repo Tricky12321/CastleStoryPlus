@@ -754,4 +754,8 @@ internal static class Features
 	public const string TeamBodies = "TeamBodies";
 
 	public const string TeamBodiesInfo = "Whose bricktrons are whose, the bricktrons kept yellow: the scarf in the team colour, a cloth band round the head ([TeamBodies] Band; hidden under a helmet) in the same colour. Tinted bodies are optional ([TeamBodies] Bodies, off).";
+
+	public const string OwnerTint = "OwnerTint";
+
+	public const string OwnerTintInfo = "Stockpiles, warehouses, weapon racks and workshops carry a small banner in their owner's colour, so with several players everyone sees whose is whose ([OwnerTint] Banner); tinting their wood is optional ([OwnerTint] TintWood, Strength).";
 }
