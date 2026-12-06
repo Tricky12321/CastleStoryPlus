@@ -1,0 +1,317 @@
+using System;
+using System.Collections.Generic;
+using Brix.Game;
+using Brix.Game.Components;
+using Brix.Lua;
+using CastleStoryPlus.Core;
+using CastleStoryPlus.Economy;
+using HarmonyLib;
+using UnityEngine;
+using UnityEngine.Networking;
+
+namespace CastleStoryPlus.WorkerAI;
+
+// Workshops that keep the targets on their own (ResourceTargets.Auto, the window's "queue recipes themselves"), on the
+// host, every few seconds, for the players' teams: a resource under its minimum gets its recipe queued at a workshop
+// of the team that can make it and has no such recipe queued, as many orders as bring the stock (with what is being
+// made and on its way) up to the maximum, as far as the queue has room; once the stock is there, the orders still
+// queued are taken off again. Only the orders queued here are taken off: they are counted per workshop and recipe
+// (not saved: after a load they are the player's), and a recipe the workshop is working on is left to finish. With
+// "priority only" nothing is queued or taken off; the targets weigh the queued recipes either way
+// (ResourceTargets.TaskAdjust).
+[Feature(Features.ResourcePriority, Features.ResourcePriorityInfo)]
+internal sealed class WorkshopTargets : MonoBehaviour
+{
+	private const float Seconds = 5f;
+
+	// The workshops' crafting (WorkshopTargetsLaborPatch adds each as it starts).
+	internal static readonly HashSet<CraftingLabor> Labors = new HashSet<CraftingLabor>();
+
+	// Per workshop and recipe id: the orders queued here that are still in its queue.
+	private static readonly Dictionary<CraftingLabor, Dictionary<int, int>> Queued = new Dictionary<CraftingLabor, Dictionary<int, int>>();
+
+	// Per team and kind: the workshops are filling the stock (TargetRules.Filling).
+	private static readonly HashSet<KeyValuePair<Faction, int>> Filling = new HashSet<KeyValuePair<Faction, int>>();
+
+	private static readonly List<Faction> Teams = new List<Faction>();
+
+	private static readonly List<int> Ids = new List<int>();
+
+	private float _at;
+
+	private static void Enable()
+	{
+		GameSession.OnLeave(() =>
+		{
+			Labors.Clear();
+			Queued.Clear();
+			Filling.Clear();
+		});
+		Plugin.Root.AddComponent<WorkshopTargets>();
+	}
+
+	private void Update()
+	{
+		if (!NetworkServer.active || Time.time < _at)
+		{
+			return;
+		}
+		_at = Time.time + Seconds;
+		try
+		{
+			Labors.RemoveWhere((CraftingLabor labor) => labor == null);
+			Teams.Clear();
+			Teams.AddRange(ResourceTargets.Factions);
+			foreach (Faction faction in Teams)
+			{
+				if (faction != null && !faction.isAI)
+				{
+					Tend(faction);
+				}
+			}
+		}
+		catch (Exception ex)
+		{
+			Plugin.Log.LogWarning("WorkshopTargets: " + ex.Message);
+		}
+	}
+
+	private static void Tend(Faction faction)
+	{
+		bool auto = ResourceTargets.Auto(faction);
+		for (int kind = 0; kind < ResourcePriority.Kinds.Length; kind++)
+		{
+			KeyValuePair<Faction, int> key = new KeyValuePair<Faction, int>(faction, kind);
+			int min = ResourceTargets.Min(faction, kind);
+			int max = ResourceTargets.Max(faction, kind);
+			int stock = ResourceTargets.Stock(faction, kind);
+			if (!auto || !TargetRules.Filling(Filling.Contains(key), stock, min, max))
+			{
+				Filling.Remove(key);
+				TakeOff(faction, kind);
+				continue;
+			}
+			Filling.Add(key);
+			Queue(faction, kind, stock, min, max);
+		}
+	}
+
+	// The kind a recipe makes, or -1.
+	private static int KindOf(RecipeInfo recipe)
+	{
+		return ResourcePriority.KindOf(CraftLoopLimit.Product(recipe));
+	}
+
+	private static int Count(List<RecipeInfo> queue, int id)
+	{
+		int count = 0;
+		foreach (RecipeInfo queued in queue)
+		{
+			if (queued != null && queued.id == id)
+			{
+				count++;
+			}
+		}
+		return count;
+	}
+
+	private static bool Mine(CraftingLabor labor, Faction faction)
+	{
+		return labor != null && labor.gameObject.activeInHierarchy && labor.state != null && Faction.GetFaction(labor.gameObject) == faction;
+	}
+
+	// Queues the kind's recipe at the team's workshop with the shortest queue that can make it, unless orders queued
+	// here are still waiting somewhere.
+	private static void Queue(Faction faction, int kind, int stock, int min, int max)
+	{
+		CraftingLabor best = null;
+		RecipeInfo recipe = null;
+		foreach (CraftingLabor labor in Labors)
+		{
+			if (!Mine(labor, faction))
+			{
+				continue;
+			}
+			List<RecipeInfo> queue = labor.QueuedRecipes;
+			if (Queued.TryGetValue(labor, out Dictionary<int, int> marks))
+			{
+				foreach (RecipeInfo queued in queue)
+				{
+					if (queued != null && marks.ContainsKey(queued.id) && KindOf(queued) == kind)
+					{
+						return;
+					}
+				}
+			}
+			RecipeInfo makes = Makes(labor, kind);
+			if (makes != null && Count(queue, makes.id) == 0 && (best == null || queue.Count < best.QueuedRecipes.Count))
+			{
+				best = labor;
+				recipe = makes;
+			}
+		}
+		if (best == null)
+		{
+			return;
+		}
+		Ressource product = CraftLoopLimit.Product(recipe);
+		int coming = CraftLoopLimit.Coming(faction, product, recipe.Creates, cached: true);
+		int before = best.QueueCount();
+		best.QueueRecipe(recipe, TargetRules.Orders(TargetRules.Remaining(stock + coming, min, max), CraftLoopLimit.Batch(recipe)));
+		int added = best.QueueCount() - before;
+		if (added <= 0)
+		{
+			return;
+		}
+		if (!Queued.TryGetValue(best, out Dictionary<int, int> own))
+		{
+			own = new Dictionary<int, int>();
+			Queued[best] = own;
+		}
+		own[recipe.id] = added;
+		Plugin.Log.LogInfo("WorkshopTargets: " + faction.name + ": " + best.name + " queues " + added + " x " + ResourcePriority.Kinds[kind].Name + " (stock " + stock + ", target " + min + " to " + max + ")");
+	}
+
+	// The recipe of the workshop's menu that makes the kind (one that is a single recipe: not a kit), or null.
+	private static RecipeInfo Makes(CraftingLabor labor, int kind)
+	{
+		List<LuaCrafting.LuaRecipe> recipes = GameUi.CraftingCatalog.RecipesOf(labor.GetComponent<CraftingStation>());
+		if (recipes == null)
+		{
+			return null;
+		}
+		GameUi.CraftingCatalog.EnsureMapped();
+		foreach (LuaCrafting.LuaRecipe recipe in recipes)
+		{
+			List<RecipeInfo> infos = LuaCrafting.ToRecipeInfo(recipe);
+			if (infos != null && infos.Count == 1 && KindOf(infos[0]) == kind)
+			{
+				return infos[0];
+			}
+		}
+		return null;
+	}
+
+	// Takes the orders of the kind queued here off the team's queues; one being worked on stays.
+	private static void TakeOff(Faction faction, int kind)
+	{
+		if (Queued.Count == 0)
+		{
+			return;
+		}
+		foreach (CraftingLabor labor in Labors)
+		{
+			if (!Mine(labor, faction) || !Queued.TryGetValue(labor, out Dictionary<int, int> marks))
+			{
+				continue;
+			}
+			Ids.Clear();
+			Ids.AddRange(marks.Keys);
+			foreach (int id in Ids)
+			{
+				List<RecipeInfo> queue = labor.QueuedRecipes;
+				int at = queue.FindIndex((RecipeInfo queued) => queued != null && queued.id == id);
+				if (at < 0)
+				{
+					marks.Remove(id);
+					continue;
+				}
+				if (KindOf(queue[at]) != kind)
+				{
+					continue;
+				}
+				int left = Math.Min(marks[id], Count(queue, id));
+				int taken = 0;
+				for (int i = queue.Count - 1; i >= 0 && left > 0; i--)
+				{
+					if (queue[i].id != id || (i == 0 && labor.CurrentRecipe != null))
+					{
+						continue;
+					}
+					labor.RemoveRecipeAt(i);
+					left--;
+					taken++;
+				}
+				if (left > 0)
+				{
+					marks[id] = left;
+				}
+				else
+				{
+					marks.Remove(id);
+				}
+				if (taken > 0)
+				{
+					Plugin.Log.LogInfo("WorkshopTargets: " + faction.name + ": " + labor.name + " takes off " + taken + " x " + ResourcePriority.Kinds[kind].Name + " (enough in stock)");
+				}
+			}
+		}
+	}
+
+	// An order of the workshop is done (a looping queue puts it back, so nothing changes there).
+	internal static void Finished(CraftingLabor labor, RecipeInfo recipe)
+	{
+		if (recipe == null || labor.LoopRecipe || !Queued.TryGetValue(labor, out Dictionary<int, int> marks) || !marks.TryGetValue(recipe.id, out int left))
+		{
+			return;
+		}
+		if (left > 1)
+		{
+			marks[recipe.id] = left - 1;
+		}
+		else
+		{
+			marks.Remove(recipe.id);
+		}
+	}
+
+	internal static void Cleared(CraftingLabor labor)
+	{
+		Queued.Remove(labor);
+	}
+
+	// For the developer tools: "workshop: recipe id x orders".
+	internal static List<string> Describe()
+	{
+		List<string> lines = new List<string>();
+		foreach (KeyValuePair<CraftingLabor, Dictionary<int, int>> entry in Queued)
+		{
+			foreach (KeyValuePair<int, int> mark in entry.Value)
+			{
+				lines.Add(((entry.Key != null) ? entry.Key.name : "?") + ": recipe " + mark.Key + " x " + mark.Value);
+			}
+		}
+		return lines;
+	}
+}
+
+[Feature(Features.ResourcePriority, Features.ResourcePriorityInfo)]
+[HarmonyPatch(typeof(CraftingLabor), nameof(CraftingLabor.Initialize))]
+internal static class WorkshopTargetsLaborPatch
+{
+	private static void Postfix(CraftingLabor __instance)
+	{
+		WorkshopTargets.Labors.Add(__instance);
+	}
+}
+
+[Feature(Features.ResourcePriority, Features.ResourcePriorityInfo)]
+[HarmonyPatch(typeof(CraftingLabor), nameof(CraftingLabor.FinishRecipe))]
+internal static class WorkshopTargetsFinishPatch
+{
+	// Before the game's own: it gives the recipe back to its pool.
+	private static void Prefix(CraftingLabor __instance, Recipe recipe)
+	{
+		WorkshopTargets.Finished(__instance, (recipe != null) ? recipe.Info : null);
+	}
+}
+
+[Feature(Features.ResourcePriority, Features.ResourcePriorityInfo)]
+[HarmonyPatch(typeof(CraftingLabor), nameof(CraftingLabor.ClearOrderQueue))]
+internal static class WorkshopTargetsClearPatch
+{
+	private static void Postfix(CraftingLabor __instance)
+	{
+		WorkshopTargets.Cleared(__instance);
+	}
+}

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
-using BepInEx.Configuration;
 using Brix.Common.Collections;
 using Brix.Engine;
 using Brix.External.Factories;
@@ -26,7 +25,8 @@ using UnityEngine.Networking;
 
 namespace CastleStoryPlus.WorkerAI;
 
-// A priority per resource, set by the player in a small table beside the resource list (Features.ResourcePriority).
+// A priority per resource, set by the player in the "Priorities" window (Features.ResourcePriority; the window also
+// holds the resource targets, ResourceTargets).
 // It is kept per team (Faction): the host holds it, saves it with the world (an extra "resourcePriorities" property
 // on the faction, ignored by the unmodded game) and syncs it to the clients; a client sets its own team's value at
 // once and tells the host.
@@ -68,6 +68,9 @@ internal static class ResourcePriority
 
 		// The resources themselves, for counting the team's stock (SmartDistribution).
 		public Ressource[] Items;
+
+		// The menu's resource: its icon, name and the count the resource list shows (the "Priorities" window).
+		public Brix.Lua.LuaCrafting.LuaResource Lua;
 	}
 
 	private static HashSet<Factory.AssetKey> LitterKeys = new HashSet<Factory.AssetKey>();
@@ -79,7 +82,7 @@ internal static class ResourcePriority
 	// Per team: the priority of each kind; a team not in here has every kind at Neutral.
 	private static readonly Dictionary<Faction, int[]> Teams = new Dictionary<Faction, int[]>();
 
-	private static ConfigEntry<bool> _shown;
+	private static bool _shown;
 
 	private static bool _enabled;
 
@@ -91,18 +94,20 @@ internal static class ResourcePriority
 
 	internal static bool Shown
 	{
-		get { return _shown != null && _shown.Value; }
+		get { return _shown; }
+	}
+
+	internal static void Close()
+	{
+		_shown = false;
 	}
 
 	internal static void ToggleShown()
 	{
-		if (_shown != null)
-		{
-			_shown.Value = !_shown.Value;
-		}
+		_shown = !_shown;
 	}
 
-	// The kinds of the table: what workers choose between. Resources not in it (glass, rope, ...) stay at Neutral.
+	// The kinds of the table: what workers choose between. Resources not in it (glass, cogs, ...) stay at Neutral.
 	internal static Kind[] Kinds
 	{
 		get
@@ -111,16 +116,20 @@ internal static class ResourcePriority
 			{
 				_kinds = new Kind[]
 				{
-					new Kind { Id = "stone", Name = "Stone", Types = new Type[] { Adjectif.stones.GetType() }, Items = new Ressource[] { Adjectif.stones } },
-					new Kind { Id = "bricks", Name = "Bricks", Types = new Type[] { Adjectif.stoneBlock.GetType() }, Items = new Ressource[] { Adjectif.stoneBlock } },
-					new Kind { Id = "wood", Name = "Wood", Types = new Type[] { Adjectif.woodBlock.GetType() }, Items = new Ressource[] { Adjectif.woodBlock } },
-					new Kind { Id = "planks", Name = "Planks", Types = new Type[] { Adjectif.plankBlock.GetType() }, Items = new Ressource[] { Adjectif.plankBlock } },
-					new Kind { Id = "rawIron", Name = "Raw iron", Types = new Type[] { Adjectif.rawIron.GetType() }, Items = new Ressource[] { Adjectif.rawIron } },
-					new Kind { Id = "iron", Name = "Iron", Types = new Type[] { Adjectif.iron.GetType() }, Items = new Ressource[] { Adjectif.iron } },
-					new Kind { Id = "orange", Name = "Orange crystal", Types = new Type[] { Adjectif.orangeCrystal.GetType() }, Items = new Ressource[] { Adjectif.orangeCrystal } },
-					new Kind { Id = "blue", Name = "Blue crystal", Types = new Type[] { Adjectif.blueCrystal.GetType() }, Items = new Ressource[] { Adjectif.blueCrystal } },
-					new Kind { Id = "coal", Name = "Coal", Types = new Type[] { Adjectif.clay.GetType() }, Items = new Ressource[] { Adjectif.clay } },
-					new Kind { Id = "plants", Name = "Plants", Types = new Type[] { Adjectif.plant.GetType() }, Items = new Ressource[] { Adjectif.plant } }
+					new Kind { Id = "stone", Name = "Stone", Types = new Type[] { Adjectif.stones.GetType() }, Items = new Ressource[] { Adjectif.stones }, Lua = Brix.Lua.LuaCrafting.LuaResource.Stones },
+					new Kind { Id = "bricks", Name = "Bricks", Types = new Type[] { Adjectif.stoneBlock.GetType() }, Items = new Ressource[] { Adjectif.stoneBlock }, Lua = Brix.Lua.LuaCrafting.LuaResource.StoneBlock },
+					new Kind { Id = "wood", Name = "Wood", Types = new Type[] { Adjectif.woodBlock.GetType() }, Items = new Ressource[] { Adjectif.woodBlock }, Lua = Brix.Lua.LuaCrafting.LuaResource.WoodBlock },
+					new Kind { Id = "planks", Name = "Planks", Types = new Type[] { Adjectif.plankBlock.GetType() }, Items = new Ressource[] { Adjectif.plankBlock }, Lua = Brix.Lua.LuaCrafting.LuaResource.PlankBlock },
+					new Kind { Id = "rawIron", Name = "Raw iron", Types = new Type[] { Adjectif.rawIron.GetType() }, Items = new Ressource[] { Adjectif.rawIron }, Lua = Brix.Lua.LuaCrafting.LuaResource.RawIron },
+					new Kind { Id = "iron", Name = "Iron", Types = new Type[] { Adjectif.iron.GetType() }, Items = new Ressource[] { Adjectif.iron }, Lua = Brix.Lua.LuaCrafting.LuaResource.Iron },
+					new Kind { Id = "orange", Name = "Orange crystal", Types = new Type[] { Adjectif.orangeCrystal.GetType() }, Items = new Ressource[] { Adjectif.orangeCrystal }, Lua = Brix.Lua.LuaCrafting.LuaResource.OrangeCrystal },
+					new Kind { Id = "blue", Name = "Blue crystal", Types = new Type[] { Adjectif.blueCrystal.GetType() }, Items = new Ressource[] { Adjectif.blueCrystal }, Lua = Brix.Lua.LuaCrafting.LuaResource.BlueCrystal },
+					new Kind { Id = "coal", Name = "Coal", Types = new Type[] { Adjectif.clay.GetType() }, Items = new Ressource[] { Adjectif.clay }, Lua = Metallurgy.Metallurgy.LuaCoal },
+					new Kind { Id = "plants", Name = "Plants", Types = new Type[] { Adjectif.plant.GetType() }, Items = new Ressource[] { Adjectif.plant }, Lua = Brix.Lua.LuaCrafting.LuaResource.Plant },
+					// Made in workshops only: here for their targets (ResourceTargets) and as ingredients.
+					new Kind { Id = "rope", Name = "Rope", Types = new Type[] { Adjectif.rope.GetType() }, Items = new Ressource[] { Adjectif.rope }, Lua = Brix.Lua.LuaCrafting.LuaResource.Rope },
+					new Kind { Id = "fabric", Name = "Fabric", Types = new Type[] { Adjectif.fabric.GetType() }, Items = new Ressource[] { Adjectif.fabric }, Lua = Brix.Lua.LuaCrafting.LuaResource.Fabric },
+					new Kind { Id = "steel", Name = "Steel", Types = new Type[] { Adjectif.terracotta.GetType() }, Items = new Ressource[] { Adjectif.terracotta }, Lua = Metallurgy.Metallurgy.LuaSteel }
 				};
 				_byType = new Dictionary<Type, int>();
 				for (int i = 0; i < _kinds.Length; i++)
@@ -138,9 +147,12 @@ internal static class ResourcePriority
 	private static void Enable()
 	{
 		_enabled = true;
-		_shown = Plugin.Cfg.Bind("ResourcePriority", "Shown", false, "Whether the resource priority table beside the resource list is shown (the \"Priorities\" button on the right-hand bar toggles it).");
 		NetworkBehaviour.RegisterCommandDelegate(typeof(UNetProjectCmd), SetHash, InvokeSet);
-		GameSession.OnLeave(Teams.Clear);
+		GameSession.OnLeave(() =>
+		{
+			Teams.Clear();
+			_shown = false;
+		});
 		GameUi.GameMenuItems.Extend((GameUi.GameMenuModel menu) =>
 		{
 			int index = menu.RightBar.FindIndex((GameUi.UiItem i) => i != null && i.Id == "resourceList");
@@ -151,7 +163,7 @@ internal static class ResourcePriority
 			menu.RightBar.Insert(index + 1, new GameUi.UiButton
 			{
 				Id = "resourcePriority",
-				Label = () => "Priorities",
+				Label = () => TargetTexts.Button,
 				Icon = () => GameUi.GameUiState.Icon(Brix.UI.Icons.IconKeys._UI_PriorityMedium_alt),
 				Highlight = () => Shown,
 				OnClick = (bool shift, bool ctrl) => ToggleShown()
@@ -176,10 +188,15 @@ internal static class ResourcePriority
 		return (faction != null && kind >= 0 && Teams.TryGetValue(faction, out int[] values) && kind < values.Length) ? values[kind] : Neutral;
 	}
 
-	// The priority the workers go by: the player's, raised for a resource the team is short of (SmartDistribution).
-	// Get(faction, kind) is the player's own, for the table and the sync.
+	// The priority the workers go by: the player's, moved by the resource's target when it has one (ResourceTargets),
+	// else raised for a resource the team is short of (SmartDistribution). Get(faction, kind) is the player's own, for
+	// the table and the sync.
 	internal static int Effective(Faction faction, int kind)
 	{
+		if (ResourceTargets.Has(faction, kind))
+		{
+			return TargetRules.Effective(Get(faction, kind), ResourceTargets.Adjust(faction, kind));
+		}
 		return DistributionRules.Effective(Get(faction, kind), SmartDistribution.Boost(faction, kind));
 	}
 
@@ -541,6 +558,7 @@ internal static class ResourcePriority
 		{
 			writer.WritePackedUInt32((uint)Get(faction, i));
 		}
+		ResourceTargets.Write(faction, writer);
 	}
 
 	internal static void Read(Faction faction, NetworkReader reader)
@@ -554,6 +572,7 @@ internal static class ResourcePriority
 				Set(faction, i, priority);
 			}
 		}
+		ResourceTargets.Read(faction, reader);
 	}
 }
 
@@ -749,12 +768,16 @@ internal static class ResourcePriorityWorkshopList
 	}
 }
 
-// Saves: an extra "resourcePriorities" property on the faction ("stone:5,wood:1", only what is off neutral).
+// Saves: an extra "resourcePriorities" property on the faction ("stone:5,wood:1", only what is off neutral), and
+// "resourceTargets" for the targets.
 [Feature(Features.ResourcePriority, Features.ResourcePriorityInfo)]
 [HarmonyPatch(typeof(DefaultGameContractResolver), nameof(DefaultGameContractResolver.GenerateDefaultMonoBehaviourContract))]
 internal static class ResourcePrioritySave
 {
 	private const string Property = "resourcePriorities";
+
+	// ResourceTargets: "auto;wood:10-30,rawIron:50-0".
+	private const string Targets = "resourceTargets";
 
 	private class PriorityProvider : IValueProvider
 	{
@@ -769,19 +792,42 @@ internal static class ResourcePrioritySave
 		}
 	}
 
+	private class TargetProvider : IValueProvider
+	{
+		public object GetValue(object target)
+		{
+			return ResourceTargets.Encode(target as Faction);
+		}
+
+		public void SetValue(object target, object value)
+		{
+			ResourceTargets.Decode(target as Faction, Convert.ToString(value));
+		}
+	}
+
 	private static void Postfix(Type objectType, JsonObjectContract __result)
 	{
-		if (objectType != typeof(Faction) || __result == null || __result.Properties.Contains(Property))
+		if (objectType != typeof(Faction) || __result == null)
 		{
 			return;
 		}
-		__result.Properties.AddProperty(new JsonProperty
+		Add(__result, Property, new PriorityProvider());
+		Add(__result, Targets, new TargetProvider());
+	}
+
+	private static void Add(JsonObjectContract contract, string name, IValueProvider provider)
+	{
+		if (contract.Properties.Contains(name))
 		{
-			PropertyName = Property,
-			UnderlyingName = Property,
+			return;
+		}
+		contract.Properties.AddProperty(new JsonProperty
+		{
+			PropertyName = name,
+			UnderlyingName = name,
 			PropertyType = typeof(string),
 			DeclaringType = typeof(Faction),
-			ValueProvider = new PriorityProvider(),
+			ValueProvider = provider,
 			Readable = true,
 			Writable = true
 		});

@@ -1,0 +1,376 @@
+using System;
+using System.Collections.Generic;
+using Brix.Game;
+using Brix.Game.AI;
+using Brix.Game.Components;
+using Brix.Game.Network;
+using CastleStoryPlus.Core;
+using CastleStoryPlus.Economy;
+using UnityEngine;
+using UnityEngine.Networking;
+
+namespace CastleStoryPlus.WorkerAI;
+
+// Resource targets (the "Priorities" window): per team, a minimum and a maximum stock for each resource of
+// ResourcePriority's table, and whether the workshops queue recipes on their own (WorkshopTargets) or are only
+// weighed. Kept like the priorities themselves: the host holds them, saves them with the world (an extra
+// "resourceTargets" property on the faction) and sends them with the faction's data (after the priorities); a client
+// sets its own team's at once and tells the host.
+//
+// What a target does, on the host (TargetRules): a resource under its minimum is wanted most (+2 priority steps),
+// over its maximum it waits (-2 steps, never down to "never"). That moves
+//   - the resource's own priority (ResourcePriority.Effective: which block, tree, loose item or ingredient), in place
+//     of SmartDistribution's scarcity boost, which is off for a resource with a target;
+//   - the priority of the task that yields it against the other tasks (TaskAdjust: a quarry and an ore mine by their
+//     blocks, a harvest area by its trees, plants and rocks, a workshop by what its recipe makes), so two tasks of the
+//     same priority are told apart by what the team lacks, not by which was made first.
+// A resource without a target is as before.
+[Feature(Features.ResourcePriority, Features.ResourcePriorityInfo)]
+internal static class ResourceTargets
+{
+	private const int SetHash = 1129595273;
+
+	// In place of a kind in the client's message: the workshops' mode (min 1 = they queue on their own), all targets
+	// cleared.
+	private const int ModeKind = -1;
+
+	private const int ResetKind = -2;
+
+	private const float YieldSeconds = 5f;
+
+	// The goals of a task looked at for what it yields (a quarry can have thousands).
+	private const int MostGoals = 4000;
+
+	private sealed class Team
+	{
+		public int[] Min = new int[ResourcePriority.Kinds.Length];
+
+		public int[] Max = new int[ResourcePriority.Kinds.Length];
+
+		public bool Auto;
+
+		// How many resources have a target (the cheap answer to "any?").
+		public int Count;
+	}
+
+	private static readonly Dictionary<Faction, Team> Teams = new Dictionary<Faction, Team>();
+
+	// Per task: when it was looked at and the kinds it yields, as bits.
+	private static readonly Dictionary<Project, KeyValuePair<float, int>> Yields = new Dictionary<Project, KeyValuePair<float, int>>();
+
+	private static readonly List<Goal> Goals = new List<Goal>();
+
+	private static void Enable()
+	{
+		NetworkBehaviour.RegisterCommandDelegate(typeof(UNetProjectCmd), SetHash, InvokeSet);
+		GameSession.OnLeave(() =>
+		{
+			Teams.Clear();
+			Yields.Clear();
+		});
+	}
+
+	internal static IEnumerable<Faction> Factions
+	{
+		get { return Teams.Keys; }
+	}
+
+	internal static int Min(Faction faction, int kind)
+	{
+		return (faction != null && Teams.TryGetValue(faction, out Team team) && kind >= 0 && kind < team.Min.Length) ? team.Min[kind] : 0;
+	}
+
+	internal static int Max(Faction faction, int kind)
+	{
+		return (faction != null && Teams.TryGetValue(faction, out Team team) && kind >= 0 && kind < team.Max.Length) ? team.Max[kind] : 0;
+	}
+
+	// Whether the team's workshops queue recipes on their own.
+	internal static bool Auto(Faction faction)
+	{
+		return faction != null && Teams.TryGetValue(faction, out Team team) && team.Auto;
+	}
+
+	internal static bool Has(Faction faction, int kind)
+	{
+		return TargetRules.HasTarget(Min(faction, kind), Max(faction, kind));
+	}
+
+	internal static bool Any(Faction faction)
+	{
+		return faction != null && Teams.TryGetValue(faction, out Team team) && team.Count > 0;
+	}
+
+	// What the team's storage holds of a kind (an ally's too with shared storage), a second old at most.
+	internal static int Stock(Faction faction, int kind)
+	{
+		ResourcePriority.Kind[] kinds = ResourcePriority.Kinds;
+		if (faction == null || kind < 0 || kind >= kinds.Length || kinds[kind].Items == null)
+		{
+			return 0;
+		}
+		int stock = 0;
+		foreach (Ressource item in kinds[kind].Items)
+		{
+			stock += TeamStock.Count(faction, item, cached: true);
+		}
+		return stock;
+	}
+
+	// Priority steps the kind's target adds for the team: host only, players' teams only.
+	internal static int Adjust(Faction faction, int kind)
+	{
+		if (!NetworkServer.active || !Has(faction, kind) || faction.isAI)
+		{
+			return 0;
+		}
+		return TargetRules.Adjust(Stock(faction, kind), Min(faction, kind), Max(faction, kind));
+	}
+
+	// Priority steps for a task, by the most wanted of what it yields.
+	internal static int TaskAdjust(Labor labor, Project project)
+	{
+		Faction faction = (labor != null) ? labor.faction : null;
+		if (!NetworkServer.active || !Any(faction) || !(project is MineProject || project is HarvestProject))
+		{
+			return 0;
+		}
+		return Best(faction, YieldOf(project));
+	}
+
+	// ... and for a workshop, by what the recipe it works on (or the first one queued) makes.
+	internal static int TaskAdjust(Labor labor, CraftingStation station)
+	{
+		Faction faction = (labor != null) ? labor.faction : null;
+		if (!NetworkServer.active || !Any(faction) || station.craftingLabor == null)
+		{
+			return 0;
+		}
+		Recipe current = station.CurrentRecipe;
+		return Adjust(faction, ResourcePriority.KindOf(CraftLoopLimit.Product((current != null && current.Info != null) ? current.Info : station.FirstRecipe)));
+	}
+
+	private static int Best(Faction faction, int yields)
+	{
+		int best = int.MinValue;
+		for (int kind = 0; yields != 0; kind++, yields >>= 1)
+		{
+			if ((yields & 1) != 0)
+			{
+				best = Math.Max(best, Adjust(faction, kind));
+			}
+		}
+		return (best == int.MinValue) ? 0 : best;
+	}
+
+	// The kinds a task's goals yield, as bits; looked at every few seconds.
+	private static int YieldOf(Project project)
+	{
+		if (Yields.TryGetValue(project, out KeyValuePair<float, int> entry) && Time.time - entry.Key < YieldSeconds)
+		{
+			return entry.Value;
+		}
+		int yields = 0;
+		Goals.Clear();
+		foreach (IGoalProvider provider in project.GetGoalProviders())
+		{
+			provider?.GetAll(Goals);
+		}
+		for (int i = 0; i < Goals.Count && i < MostGoals; i++)
+		{
+			Goal goal = Goals[i];
+			int kind = (goal.IsNullOrReleased() || !ResourcePriority.Applies(goal)) ? -1 : ResourcePriority.KindOf(goal);
+			if (kind >= 0)
+			{
+				yields |= 1 << kind;
+			}
+		}
+		Goals.Clear();
+		Yields[project] = new KeyValuePair<float, int>(Time.time, yields);
+		return yields;
+	}
+
+	internal static void Set(Faction faction, int kind, int min, int max)
+	{
+		if (faction == null || kind < 0 || kind >= ResourcePriority.Kinds.Length)
+		{
+			return;
+		}
+		TargetRules.Normalise(ref min, ref max);
+		min = Math.Min(min, TargetRules.Highest);
+		max = Math.Min(max, TargetRules.Highest);
+		if (Min(faction, kind) == min && Max(faction, kind) == max)
+		{
+			return;
+		}
+		Team team = TeamOf(faction);
+		team.Count += (TargetRules.HasTarget(min, max) ? 1 : 0) - (TargetRules.HasTarget(team.Min[kind], team.Max[kind]) ? 1 : 0);
+		team.Min[kind] = min;
+		team.Max[kind] = max;
+		Changed(faction);
+	}
+
+	internal static void SetAuto(Faction faction, bool auto)
+	{
+		if (faction == null || Auto(faction) == auto)
+		{
+			return;
+		}
+		TeamOf(faction).Auto = auto;
+		Changed(faction);
+	}
+
+	internal static void Reset(Faction faction)
+	{
+		for (int kind = 0; kind < ResourcePriority.Kinds.Length; kind++)
+		{
+			Set(faction, kind, 0, 0);
+		}
+	}
+
+	private static Team TeamOf(Faction faction)
+	{
+		if (!Teams.TryGetValue(faction, out Team team))
+		{
+			team = new Team();
+			Teams[faction] = team;
+		}
+		return team;
+	}
+
+	private static void Changed(Faction faction)
+	{
+		// The job board's memos of asks that came to nothing, as a changed priority does.
+		JobBoard.RoutesChanged();
+		if (NetworkServer.active)
+		{
+			faction.SetDirtyBit(ResourcePriorityNetwork.DirtyBit);
+		}
+	}
+
+	// The local player's team: shown at once, then sent to the host.
+	internal static void Change(int kind, int min, int max)
+	{
+		Faction faction = (User.LocalUser != null) ? User.LocalUser.faction : null;
+		Set(faction, kind, min, max);
+		Send(kind, min, max);
+	}
+
+	internal static void ChangeAuto(bool auto)
+	{
+		SetAuto((User.LocalUser != null) ? User.LocalUser.faction : null, auto);
+		Send(ModeKind, auto ? 1 : 0, 0);
+	}
+
+	internal static void ChangeReset()
+	{
+		Reset((User.LocalUser != null) ? User.LocalUser.faction : null);
+		Send(ResetKind, 0, 0);
+	}
+
+	private static void Send(int kind, int min, int max)
+	{
+		UNetProjectCmd cmd = (User.LocalUser != null) ? User.LocalUser.GetComponent<UNetProjectCmd>() : null;
+		if (cmd == null || cmd.isServer)
+		{
+			return;
+		}
+		NetworkWriter writer = new NetworkWriter();
+		writer.Write((short)0);
+		writer.Write((short)5);
+		writer.WritePackedUInt32((uint)SetHash);
+		writer.Write(cmd.GetComponent<NetworkIdentity>().netId);
+		writer.WritePackedUInt32(unchecked((uint)kind));
+		writer.WritePackedUInt32((uint)Math.Max(0, min));
+		writer.WritePackedUInt32((uint)Math.Max(0, max));
+		cmd.SendCommandInternal(writer, 0, "CmdSetResourceTarget");
+	}
+
+	private static void InvokeSet(NetworkBehaviour obj, NetworkReader reader)
+	{
+		if (!NetworkServer.active)
+		{
+			return;
+		}
+		int kind = unchecked((int)reader.ReadPackedUInt32());
+		int min = (int)reader.ReadPackedUInt32();
+		int max = (int)reader.ReadPackedUInt32();
+		User user = obj.GetComponent<User>();
+		Faction faction = (user != null) ? user.faction : null;
+		if (faction == null)
+		{
+			return;
+		}
+		if (kind == ModeKind)
+		{
+			SetAuto(faction, min != 0);
+		}
+		else if (kind == ResetKind)
+		{
+			Reset(faction);
+		}
+		else
+		{
+			Set(faction, kind, min, max);
+		}
+		Plugin.Log.LogInfo("ResourceTargets: " + faction.name + " set by a client: " + Encode(faction));
+	}
+
+	private static string[] Ids()
+	{
+		ResourcePriority.Kind[] kinds = ResourcePriority.Kinds;
+		string[] ids = new string[kinds.Length];
+		for (int i = 0; i < kinds.Length; i++)
+		{
+			ids[i] = kinds[i].Id;
+		}
+		return ids;
+	}
+
+	// The save's text (TargetRules.Encode); empty for a team that set nothing.
+	internal static string Encode(Faction faction)
+	{
+		return (faction != null && Teams.TryGetValue(faction, out Team team)) ? TargetRules.Encode(Ids(), team.Min, team.Max, team.Auto) : string.Empty;
+	}
+
+	internal static void Decode(Faction faction, string text)
+	{
+		if (faction == null || string.IsNullOrEmpty(text))
+		{
+			return;
+		}
+		int[] min = new int[ResourcePriority.Kinds.Length];
+		int[] max = new int[min.Length];
+		SetAuto(faction, TargetRules.Decode(text, Ids(), min, max));
+		for (int kind = 0; kind < min.Length; kind++)
+		{
+			Set(faction, kind, min[kind], max[kind]);
+		}
+	}
+
+	// Network, after the priorities: the mode, the number of kinds, then each one's minimum and maximum.
+	internal static void Write(Faction faction, NetworkWriter writer)
+	{
+		writer.Write(Auto(faction));
+		int count = ResourcePriority.Kinds.Length;
+		writer.WritePackedUInt32((uint)count);
+		for (int kind = 0; kind < count; kind++)
+		{
+			writer.WritePackedUInt32((uint)Min(faction, kind));
+			writer.WritePackedUInt32((uint)Max(faction, kind));
+		}
+	}
+
+	internal static void Read(Faction faction, NetworkReader reader)
+	{
+		bool auto = reader.ReadBoolean();
+		int count = (int)reader.ReadPackedUInt32();
+		SetAuto(faction, auto);
+		for (int kind = 0; kind < count; kind++)
+		{
+			int min = (int)reader.ReadPackedUInt32();
+			int max = (int)reader.ReadPackedUInt32();
+			Set(faction, kind, min, max);
+		}
+	}
+}

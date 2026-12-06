@@ -56,6 +56,7 @@ internal static class Routes
 		AchievementEndpoints.Add(routes);
 		SpawnEndpoints.Add(routes);
 		NoGoEndpoints.Add(routes);
+		TargetEndpoints.Add(routes);
 #endif
 		VolumeDumpEndpoints.Add(routes);
 		TemplateEndpoints.Add(routes);

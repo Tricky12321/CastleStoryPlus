@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 
 namespace CastleStoryPlus.WorkerAI;
 
@@ -39,16 +40,36 @@ public static class TargetRules
 		return Math.Max(1, Math.Min(DistributionRules.Most, manual + adjust));
 	}
 
+	// What a filled stock is: the maximum, or the minimum when there is no maximum (or it is under the minimum).
+	public static int Goal(int min, int max)
+	{
+		return (max >= min) ? max : min;
+	}
+
+	// How many are missing up to the goal.
+	public static int Remaining(int stock, int min, int max)
+	{
+		return Math.Max(0, Goal(min, max) - Math.Max(0, stock));
+	}
+
 	// How many a workshop should make on its own when the stock is under the minimum: up to the maximum (or the minimum
 	// when there is no maximum); 0 when nothing is needed.
 	public static int AutoAmount(int stock, int min, int max)
 	{
-		if (min <= 0 || stock >= min)
-		{
-			return 0;
-		}
-		int goal = (max >= min) ? max : min;
-		return Math.Max(0, goal - Math.Max(0, stock));
+		return (min <= 0 || stock >= min) ? 0 : Remaining(stock, min, max);
+	}
+
+	// Whether the workshops are filling the stock: they start under the minimum and go on to the goal, so a stock
+	// between the two is left alone until it drops under the minimum again.
+	public static bool Filling(bool was, int stock, int min, int max)
+	{
+		return was ? (min > 0 && !AutoDone(stock, min, max)) : (min > 0 && stock < min);
+	}
+
+	// Orders of a recipe that makes batch at once for that many.
+	public static int Orders(int amount, int batch)
+	{
+		return (amount <= 0) ? 0 : (amount + Math.Max(1, batch) - 1) / Math.Max(1, batch);
 	}
 
 	// A recipe the targets added that is no longer wanted: the stock is over the maximum.
@@ -66,5 +87,87 @@ public static class TargetRules
 		{
 			max = min;
 		}
+	}
+
+	// A task's priority bias (the game's: low 0, medium 4, high 8, the mod's levels 2 and 6 between; locked is below 0)
+	// moved by a target's steps, within low to high. A locked task stays locked.
+	public static float TaskBias(float bias, int adjust)
+	{
+		if (bias < 0f || adjust == 0)
+		{
+			return bias;
+		}
+		int level = Math.Max(1, Math.Min(DistributionRules.Most, (int)Math.Round(bias / 2f) + 1));
+		return bias + (Effective(level, adjust) - level) * 2f;
+	}
+
+	public const int Highest = 995;
+
+	// The window's steppers: 5 at a time under 50, then 10; 0 (none) to Highest.
+	public static int Next(int value, int direction)
+	{
+		int step = (direction > 0) ? ((value < 50) ? 5 : 10) : ((value <= 50) ? 5 : 10);
+		return Math.Max(0, Math.Min(Highest, value + Math.Sign(direction) * step));
+	}
+
+	// The maximum's stepper: it does not stop under the minimum, down from there is "no maximum" (0) and up from none
+	// starts at the minimum.
+	public static int NextMax(int max, int min, int direction)
+	{
+		int next = Next(max, direction);
+		if (direction > 0)
+		{
+			return Math.Max(next, min);
+		}
+		return (next < min) ? 0 : next;
+	}
+
+	// How full the bar is, 0 to 1: the stock against the goal.
+	public static float Fill(int stock, int min, int max)
+	{
+		int goal = Goal(min, max);
+		return (goal <= 0) ? 0f : Math.Max(0f, Math.Min(1f, (float)stock / goal));
+	}
+
+	// Saves: "auto;stone:10-30,rawIron:50-0": the workshops' mode first (only when they queue on their own), then the
+	// resources that have a target, by the id of ResourcePriority's table.
+	public static string Encode(string[] ids, int[] min, int[] max, bool auto)
+	{
+		StringBuilder text = new StringBuilder();
+		for (int i = 0; i < ids.Length && i < min.Length && i < max.Length; i++)
+		{
+			if (HasTarget(min[i], max[i]))
+			{
+				text.Append((text.Length > 0) ? "," : string.Empty).Append(ids[i]).Append(':').Append(min[i]).Append('-').Append(max[i]);
+			}
+		}
+		return auto ? "auto;" + text : text.ToString();
+	}
+
+	// Fills min and max (cleared first) from a save's text; answers the workshops' mode. Unknown ids and broken parts
+	// are left out.
+	public static bool Decode(string text, string[] ids, int[] min, int[] max)
+	{
+		Array.Clear(min, 0, min.Length);
+		Array.Clear(max, 0, max.Length);
+		if (string.IsNullOrEmpty(text))
+		{
+			return false;
+		}
+		bool auto = text.StartsWith("auto;", StringComparison.Ordinal);
+		foreach (string part in (auto ? text.Substring(5) : text).Split(','))
+		{
+			string[] pair = part.Split(':');
+			string[] range = (pair.Length == 2) ? pair[1].Split('-') : null;
+			int at = (pair.Length == 2) ? Array.IndexOf(ids, pair[0]) : -1;
+			if (at < 0 || at >= min.Length || at >= max.Length || range.Length != 2 || !int.TryParse(range[0], out int low) || !int.TryParse(range[1], out int high))
+			{
+				continue;
+			}
+			Normalise(ref low, ref high);
+			min[at] = low;
+			max[at] = high;
+		}
+		return auto;
 	}
 }

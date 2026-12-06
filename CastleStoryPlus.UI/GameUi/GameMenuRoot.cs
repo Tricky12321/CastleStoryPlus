@@ -98,10 +98,6 @@ internal class GameMenuRoot : MonoBehaviour
 		{
 			ResourceListView.Create(parent, Model);
 		}
-		if (ResourcePriority.Enabled)
-		{
-			ResourcePriorityView.Create(parent, Model);
-		}
 #endif
 		CsBarView.Create(parent, Model.LeftBar, rightSide: false, LuiStyle.BgDefault);
 		CsBarView.Create(parent, Model.RightBar, rightSide: true, LuiStyle.BgDefault);
@@ -121,6 +117,10 @@ internal class GameMenuRoot : MonoBehaviour
 		CsMarketWindow.Create(parent);
 		CsRackFilterWindow.Create(parent);
 		CsStockpileFilterWindow.Create(parent);
+		if (ResourcePriority.Enabled)
+		{
+			CsPrioritiesWindow.Create(parent);
+		}
 #endif
 		CsPausedView.Create(parent);
 		foreach (UiPanel panel in Model.ExtraPanels)

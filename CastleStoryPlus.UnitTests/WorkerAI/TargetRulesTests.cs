@@ -70,4 +70,101 @@ public class TargetRulesTests
 		TargetRules.Normalise(ref min, ref max);
 		Assert.That((min, max), Is.EqualTo((0, 0)));
 	}
+
+	[Test]
+	public void WorkshopsFillFromUnderTheMinimumUpToTheGoal()
+	{
+		Assert.That(TargetRules.Filling(false, 9, 10, 30), Is.True);
+		Assert.That(TargetRules.Filling(false, 15, 10, 30), Is.False);
+		Assert.That(TargetRules.Filling(true, 15, 10, 30), Is.True);
+		Assert.That(TargetRules.Filling(true, 30, 10, 30), Is.False);
+		Assert.That(TargetRules.Filling(true, 0, 0, 30), Is.False);
+		Assert.That(TargetRules.Remaining(15, 10, 30), Is.EqualTo(15));
+		Assert.That(TargetRules.Remaining(40, 10, 30), Is.EqualTo(0));
+		Assert.That(TargetRules.Goal(10, 0), Is.EqualTo(10));
+	}
+
+	[Test]
+	public void OrdersAreWholeBatches()
+	{
+		Assert.That(TargetRules.Orders(0, 3), Is.EqualTo(0));
+		Assert.That(TargetRules.Orders(1, 3), Is.EqualTo(1));
+		Assert.That(TargetRules.Orders(7, 3), Is.EqualTo(3));
+		Assert.That(TargetRules.Orders(5, 0), Is.EqualTo(5));
+	}
+
+	[Test]
+	public void TaskBiasMovesBetweenLowAndHigh()
+	{
+		Assert.That(TargetRules.TaskBias(4f, 2), Is.EqualTo(8f));
+		Assert.That(TargetRules.TaskBias(6f, 2), Is.EqualTo(8f));
+		Assert.That(TargetRules.TaskBias(8f, 2), Is.EqualTo(8f));
+		Assert.That(TargetRules.TaskBias(4f, -2), Is.EqualTo(0f));
+		Assert.That(TargetRules.TaskBias(2f, -2), Is.EqualTo(0f));
+		Assert.That(TargetRules.TaskBias(4f, 0), Is.EqualTo(4f));
+	}
+
+	[Test]
+	public void LockedTaskStaysLocked()
+	{
+		Assert.That(TargetRules.TaskBias(-10f, 2), Is.EqualTo(-10f));
+	}
+
+	[Test]
+	public void SteppersGoByFiveThenTen()
+	{
+		Assert.That(TargetRules.Next(0, 1), Is.EqualTo(5));
+		Assert.That(TargetRules.Next(50, 1), Is.EqualTo(60));
+		Assert.That(TargetRules.Next(60, -1), Is.EqualTo(50));
+		Assert.That(TargetRules.Next(50, -1), Is.EqualTo(45));
+		Assert.That(TargetRules.Next(0, -1), Is.EqualTo(0));
+		Assert.That(TargetRules.Next(TargetRules.Highest, 1), Is.EqualTo(TargetRules.Highest));
+	}
+
+	[Test]
+	public void MaximumStepsRoundTheMinimum()
+	{
+		Assert.That(TargetRules.NextMax(0, 20, 1), Is.EqualTo(20));
+		Assert.That(TargetRules.NextMax(20, 20, -1), Is.EqualTo(0));
+		Assert.That(TargetRules.NextMax(30, 20, -1), Is.EqualTo(25));
+		Assert.That(TargetRules.NextMax(0, 0, 1), Is.EqualTo(5));
+	}
+
+	[Test]
+	public void BarFillsToTheGoal()
+	{
+		Assert.That(TargetRules.Fill(15, 10, 30), Is.EqualTo(0.5f));
+		Assert.That(TargetRules.Fill(60, 10, 30), Is.EqualTo(1f));
+		Assert.That(TargetRules.Fill(5, 10, 0), Is.EqualTo(0.5f));
+		Assert.That(TargetRules.Fill(5, 0, 0), Is.EqualTo(0f));
+	}
+
+	[Test]
+	public void TargetsSurviveASave()
+	{
+		string[] ids = { "stone", "wood", "rawIron" };
+		string text = TargetRules.Encode(ids, new int[] { 0, 10, 50 }, new int[] { 0, 30, 0 }, auto: true);
+		Assert.That(text, Is.EqualTo("auto;wood:10-30,rawIron:50-0"));
+		int[] min = { 9, 9, 9 };
+		int[] max = { 9, 9, 9 };
+		Assert.That(TargetRules.Decode(text, ids, min, max), Is.True);
+		Assert.That(min, Is.EqualTo(new int[] { 0, 10, 50 }));
+		Assert.That(max, Is.EqualTo(new int[] { 0, 30, 0 }));
+	}
+
+	[Test]
+	public void SaveTextWithoutModeOrWithRubbish()
+	{
+		string[] ids = { "stone", "wood" };
+		Assert.That(TargetRules.Encode(ids, new int[2], new int[2], auto: false), Is.EqualTo(string.Empty));
+		Assert.That(TargetRules.Encode(ids, new int[2], new int[2], auto: true), Is.EqualTo("auto;"));
+		int[] min = new int[2];
+		int[] max = new int[2];
+		Assert.That(TargetRules.Decode("gold:1-2,wood,stone:x-3,wood:40-20", ids, min, max), Is.False);
+		Assert.That(min, Is.EqualTo(new int[] { 0, 40 }));
+		Assert.That(max, Is.EqualTo(new int[] { 0, 40 }));
+		Assert.That(TargetRules.Decode("auto;", ids, min, max), Is.True);
+		Assert.That(min, Is.EqualTo(new int[] { 0, 0 }));
+		Assert.That(TargetRules.Decode(null, ids, min, max), Is.False);
+	}
 }

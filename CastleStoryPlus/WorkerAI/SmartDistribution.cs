@@ -68,7 +68,8 @@ internal static class SmartDistribution
 	// Priority steps added to a kind of ResourcePriority's table for the team.
 	internal static int Boost(Faction faction, int kind)
 	{
-		if (_scarcity == null || !_scarcity.Value || faction == null || faction.isAI || !NetworkServer.active)
+		// A resource with a target goes by the target (ResourceTargets), not by both.
+		if (_scarcity == null || !_scarcity.Value || faction == null || faction.isAI || !NetworkServer.active || ResourceTargets.Has(faction, kind))
 		{
 			return 0;
 		}
@@ -85,10 +86,11 @@ internal static class SmartDistribution
 		return DistributionRules.ScarcityBoost(stock, _scarceBelow.Value);
 	}
 
-	// Whether the team is short of anything, once a second (asked for every goal a worker weighs).
+	// Whether the team is short of anything or a target moves a resource, once a second (asked for every goal a worker
+	// weighs).
 	internal static bool AnyBoost(Faction faction)
 	{
-		if (_scarcity == null || !_scarcity.Value || faction == null || faction.isAI || !NetworkServer.active)
+		if (faction == null || faction.isAI || !NetworkServer.active)
 		{
 			return false;
 		}
@@ -99,7 +101,7 @@ internal static class SmartDistribution
 		bool any = false;
 		for (int i = 0; i < ResourcePriority.Kinds.Length && !any; i++)
 		{
-			any = Boost(faction, i) > 0;
+			any = Boost(faction, i) > 0 || ResourceTargets.Adjust(faction, i) != 0;
 		}
 		Short[faction] = new KeyValuePair<float, bool>(Time.time, any);
 		return any;
@@ -160,7 +162,8 @@ internal static class SmartDistribution
 	}
 }
 
-// A task's priority for a worker: its mastery of the task's profession, in a large team. A locked task stays locked.
+// A task's priority for a worker: moved by the target of the resource the task yields (ResourceTargets), then its
+// mastery of the task's profession, in a large team. A locked task stays locked.
 [Feature]
 [HarmonyPatch(typeof(Project), nameof(Project.PriorityInput))]
 internal static class SmartDistributionProjectPatch
@@ -169,6 +172,7 @@ internal static class SmartDistributionProjectPatch
 	{
 		if (__result.manualBias > (float)ProjectPriority.Bias.Locked)
 		{
+			__result.manualBias = TargetRules.TaskBias(__result.manualBias, ResourceTargets.TaskAdjust(labor, __instance));
 			__result.manualBias += SmartDistribution.TaskBias(labor, SmartDistribution.ProfessionOf(__instance));
 		}
 	}
@@ -182,6 +186,7 @@ internal static class SmartDistributionWorkshopPatch
 	{
 		if (__result.manualBias > (float)ProjectPriority.Bias.Locked)
 		{
+			__result.manualBias = TargetRules.TaskBias(__result.manualBias, ResourceTargets.TaskAdjust(labor, __instance));
 			__result.manualBias += SmartDistribution.TaskBias(labor, WorkerExperience.ProfessionOfStation(__instance));
 		}
 	}
