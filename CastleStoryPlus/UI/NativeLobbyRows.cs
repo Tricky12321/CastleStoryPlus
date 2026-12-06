@@ -269,10 +269,36 @@ internal static class NativeLobbyRows
 			rect.pivot = new Vector2(1f, 0.5f);
 			rect.sizeDelta = new Vector2(size, size);
 		}
-		// The left middle of the arrow, in the host's space; the icon's right edge a little left of it.
-		panel._arrowImage.rectTransform.GetWorldCorners(Corners);
-		Vector3 arrowLeft = host.InverseTransformPoint((Corners[0] + Corners[1]) * 0.5f);
-		rect.localPosition = new Vector3(arrowLeft.x - size * 0.5f, arrowLeft.y, 0f);
+		// Kept beside the arrow every frame: a row refreshed before the game laid it out has its arrow at the left end.
+		LobbyIconPlace place = rect.GetComponent<LobbyIconPlace>() ?? rect.gameObject.AddComponent<LobbyIconPlace>();
+		place.Arrow = panel._arrowImage.rectTransform;
+		place.Gap = size * 0.5f;
+		place.Place();
+	}
+
+	// Puts the icon's right edge a little left of the left middle of the row's dropdown arrow.
+	internal sealed class LobbyIconPlace : MonoBehaviour
+	{
+		internal RectTransform Arrow;
+
+		internal float Gap;
+
+		private void LateUpdate()
+		{
+			Place();
+		}
+
+		internal void Place()
+		{
+			Transform host = transform.parent;
+			if (Arrow == null || host == null)
+			{
+				return;
+			}
+			Arrow.GetWorldCorners(Corners);
+			Vector3 arrowLeft = host.InverseTransformPoint((Corners[0] + Corners[1]) * 0.5f);
+			transform.localPosition = new Vector3(arrowLeft.x - Gap, arrowLeft.y, 0f);
+		}
 	}
 
 	private static bool SameOptions(List<Dropdown.OptionData> have, string[] want)
