@@ -52,7 +52,7 @@ internal static class TargetEndpoints
 			{
 				if (project is MineProject || project is HarvestProject)
 				{
-					tasks.Add(Obj("id", project.GetInstanceID(), "type", project.GetType().Name, "bias", (int)project.PriorityBias, "adjust", ResourceTargets.TaskAdjust(worker, project), "crew", project.CrewCount()));
+					tasks.Add(Obj("id", project.GetHashCode(), "type", project.GetType().Name, "bias", (int)project.PriorityBias, "adjust", ResourceTargets.TaskAdjust(worker, project), "crew", project.CrewCount()));
 				}
 			}
 			foreach (CraftingStation station in Object.FindObjectsOfType<CraftingStation>())
@@ -65,7 +65,7 @@ internal static class TargetEndpoints
 						queue.Add(recipe.id);
 					}
 				}
-				tasks.Add(Obj("id", station.GetInstanceID(), "type", station.name, "bias", (int)station.PriorityBias, "adjust", ResourceTargets.TaskAdjust(worker, station), "queue", queue));
+				tasks.Add(Obj("id", station.GetHashCode(), "type", station.name, "bias", (int)station.PriorityBias, "adjust", ResourceTargets.TaskAdjust(worker, station), "queue", queue));
 			}
 		}
 		return Obj("faction", team.name, "enabled", ResourcePriority.Enabled, "shown", ResourcePriority.Shown, "mode", ResourceTargets.Auto(team) ? "auto" : "priority", "saved", ResourceTargets.Encode(team), "kinds", kinds, "tasks", tasks, "queuedByTargets", WorkshopTargets.Describe());
