@@ -8,6 +8,7 @@ using CastleStoryPlus.Core;
 using CastleStoryPlus.Giant;
 using CastleStoryPlus.Market;
 using CastleStoryPlus.Menus;
+using CastleStoryPlus.Multiplayer;
 using CastleStoryPlus.Nature;
 using CastleStoryPlus.Pathfinding;
 using CastleStoryPlus.Rendering;
@@ -22,6 +23,8 @@ namespace CastleStoryPlus.UI;
 // "Castle Story Plus settings" window, opened from the in-game Settings menu. Every value is a BepInEx
 // config entry, so a change here is written to BepInEx/config/com.tricky12321.castlestoryplus.cfg at once.
 // Autosave, firefly energy, giant bricktron values, debug mode, keys and feature switches (FeatureToggle) apply immediately.
+// On a client of a multiplayer game the game's settings and features are the host's (HostSettings): their rows say
+// "set by the host" and cannot be changed; the player's own (graphics, sounds, keys, windows) stay editable.
 [Feature]
 internal class ModSettingsPanel : MonoBehaviour
 {
@@ -39,6 +42,8 @@ internal class ModSettingsPanel : MonoBehaviour
 		public ConfigEntry<bool> Entry;
 
 		public Text Label;
+
+		public Button Button;
 	}
 
 #if !ESSENTIALS
@@ -78,6 +83,9 @@ internal class ModSettingsPanel : MonoBehaviour
 	private KeyRow _capturing;
 
 	private int _captureFrame;
+
+	// The HostSettings.Revision the rows were last refreshed for.
+	private int _hostRevision;
 
 	private static void Enable()
 	{
@@ -151,6 +159,11 @@ end
 		{
 			return;
 		}
+		// The host's settings came, changed or went while the window is open.
+		if (_hostRevision != HostSettings.Revision)
+		{
+			Refresh();
+		}
 		if (_capturing != null)
 		{
 			UpdateCapture();
@@ -163,6 +176,7 @@ end
 
 	private void Refresh()
 	{
+		_hostRevision = HostSettings.Revision;
 #if !ESSENTIALS
 		if (_autosaveText != null)
 		{
@@ -182,8 +196,10 @@ end
 		foreach (FeatureRow row in _featureRows)
 		{
 			bool value = row.Entry.Value;
-			row.Label.text = row.Entry.Definition.Key + ": " + (value ? "ON" : "OFF");
+			bool locked = HostSettings.Locked(row.Entry.Definition);
+			row.Label.text = row.Entry.Definition.Key + ": " + (value ? "ON" : "OFF") + (locked ? " (host)" : string.Empty);
 			row.Label.color = value ? On : Off;
+			row.Button.interactable = !locked;
 			if (Plugin.LoadedFeatures.TryGetValue(row.Entry.Definition.Key, out bool loaded) && loaded != value)
 			{
 				restartNeeded = true;
@@ -301,6 +317,11 @@ end
 		});
 		Flexible(all.gameObject);
 
+		// A client of a multiplayer game: whose settings these are.
+		Text hostNote = CreateText(_window.transform, "You are in another player's game: the game's settings and features are " + HostSettings.Note + " and cannot be changed here. Your own values are kept for your own games; graphics, sounds, keys and windows stay yours.", 12, Yellow, TextAnchor.UpperLeft);
+		hostNote.horizontalOverflow = HorizontalWrapMode.Wrap;
+		_refreshers.Add(() => hostNote.gameObject.SetActive(HostSettings.Active));
+
 		// The window has more settings than fit on a screen: the body scrolls, the title stays put.
 		_body = CreateScrollList(_window.transform, out LayoutElement bodySize);
 		bodySize.minHeight = 720f;
@@ -317,7 +338,7 @@ end
 		}
 
 		AddSection("ECONOMY");
-		_energyText = AddStepperRow("Energy per brewed firefly", StepEnergy);
+		_energyText = AddStepperRow("Energy per brewed firefly", StepEnergy, Plugin.EnergyMultiplier);
 #endif
 
 		if (HeuristicPatch.Weight != null)
@@ -500,6 +521,7 @@ end
 			}
 			FeatureRow featureRow = new FeatureRow { Entry = switches[i] };
 			Button button = CreateButton(row, string.Empty, 0f, () => ToggleFeature(featureRow));
+			featureRow.Button = button;
 			Flexible(button.gameObject);
 			featureRow.Label = button.GetComponentInChildren<Text>();
 			featureRow.Label.fontSize = 12;
@@ -529,7 +551,7 @@ end
 		return note;
 	}
 
-	private Text AddStepperRow(string name, Action<int> step)
+	private Text AddStepperRow(string name, Action<int> step, ConfigEntryBase entry = null)
 	{
 		Transform row = CreateRow(_body, 26f);
 		Text label = CreateText(row, name, 14, TextColor, TextAnchor.MiddleLeft);
@@ -538,7 +560,29 @@ end
 		Text value = CreateText(row, string.Empty, 15, Yellow, TextAnchor.MiddleRight);
 		Fixed(value.gameObject, 70f, 26f);
 		CreateButton(row, "+", 26f, () => step(1));
+		HostRow(entry, label, row);
 		return value;
+	}
+
+	// A row of a setting that is the host's on a client (HostSettings): its name says so and its buttons are off.
+	private void HostRow(ConfigEntryBase entry, Text label, Transform row)
+	{
+		if (entry == null)
+		{
+			return;
+		}
+		string name = label.text;
+		Button[] buttons = row.GetComponentsInChildren<Button>(true);
+		_refreshers.Add(() =>
+		{
+			bool locked = HostSettings.Locked(entry.Definition);
+			label.text = locked ? name + " (" + HostSettings.Note + ")" : name;
+			label.color = locked ? Grey : TextColor;
+			foreach (Button button in buttons)
+			{
+				button.interactable = !locked;
+			}
+		});
 	}
 
 	// UPDATES: the installed and newest version, a check for a new release, the update itself (the game is saved, closed,
@@ -596,6 +640,7 @@ end
 			value.text = entry.Value ? "ON" : "OFF";
 			value.color = entry.Value ? On : Off;
 		});
+		HostRow(entry, label, row);
 	}
 
 	// The graphics API to start with (Default, OpenGL, Vulkan), and a button that saves and starts the game again with it
@@ -635,7 +680,7 @@ end
 		{
 			entry.Value = Mathf.Clamp(Mathf.Round(entry.Value / step) * step + direction * step, min, max);
 			Refresh();
-		});
+		}, entry);
 		_refreshers.Add(() => value.text = entry.Value.ToString(format));
 	}
 
@@ -645,7 +690,7 @@ end
 		{
 			entry.Value = Mathf.Clamp(entry.Value + direction * step, min, max);
 			Refresh();
-		});
+		}, entry);
 		_refreshers.Add(() => value.text = entry.Value.ToString());
 	}
 
@@ -668,6 +713,7 @@ end
 			value.text = entry.Value.ToString().ToUpperInvariant();
 			value.color = On;
 		});
+		HostRow(entry, label, row);
 	}
 
 	// Only shown when the feature that owns the key is on (its entry is bound at startup).

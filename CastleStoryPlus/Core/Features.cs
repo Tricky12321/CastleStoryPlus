@@ -746,4 +746,8 @@ internal static class Features
 	public const string SharedStorage = "SharedStorage";
 
 	public const string SharedStorageInfo = "Co-op, allies that are separate factions: with the host's \"shared storage\" setting on, bricktrons use an allied player's stockpiles and weapon racks as their own (take material, store goods, equip and store gear), and the stock counters, build menu and shortage lists add up the allies' stock; each player can switch \"Share my storage\" off in the in-game settings sidebar. Off: as the game. (The game's co-op presets put all players in one faction, which shares already.)";
+
+	public const string HostSettings = "HostSettings";
+
+	public const string HostSettingsInfo = "Multiplayer: every player plays by the host's game settings and feature switches, sent when a player joins and whenever the host changes one; a client's own config file is not changed and its values are back when it leaves. Graphics, sounds, keys, windows, camera, debug and performance settings stay each player's own.";
 }

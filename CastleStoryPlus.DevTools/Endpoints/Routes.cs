@@ -53,6 +53,7 @@ internal static class Routes
 		RandomWorldEndpoints.Add(routes);
 		TreasureEndpoints.Add(routes);
 		WeatherEndpoints.Add(routes);
+		HostSettingsEndpoints.Add(routes);
 		AchievementEndpoints.Add(routes);
 		SpawnEndpoints.Add(routes);
 		NoGoEndpoints.Add(routes);

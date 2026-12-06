@@ -18,8 +18,9 @@ internal static class ModMessages
 	internal const short Last = ModMessageRange.Last;
 
 	// A client's messages to the host (DesyncProtection, Sprint's command, the reset of all bricktrons, EditionCheck's
-	// refusal, the system log's request for the team's bricktrons, a pause request, the "Share my storage" choice, the heartbeat, the match table request).
-	private static readonly short[] ToHost = { 203, 212, 214, 215, 217, 219, 220, 222, 223 };
+	// refusal, the system log's request for the team's bricktrons, a pause request, the "Share my storage" choice, the heartbeat, the match table request, the request
+	// for the host's settings).
+	private static readonly short[] ToHost = { 203, 212, 214, 215, 217, 219, 220, 221, 222, 223 };
 
 	private static NetworkClient _client;
 

@@ -174,6 +174,7 @@ switched off on the host no edition is sent either.
 | `Healtron` | Out | A new enemy |
 | `HiddenDeliveries` | In | Multiplayer bug fix |
 | `HordeLobby` | Out | Gameplay: game and enemy settings in the lobby (crystals together, shared storage, strength) |
+| `HostSettings` | In | Multiplayer: every player plays by the host's game settings |
 | `IdleLog` | In | Diagnostics |
 | `ItemHint` | Out | A new information display |
 | `JobBoard` | In | Worker AI performance: idle workers skip tasks that just had nothing |

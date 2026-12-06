@@ -138,6 +138,20 @@ internal static class CheatGuard
 	// Every frame: the client's handler, the host's broadcast, and the editor mode switched off while cheats are off.
 	internal static void Update()
 	{
+		Link();
+		if (Architecte.editorMode && InputModeController.DefaultMode != InputMode.worldEditor && Restricted)
+		{
+			Architecte.editorMode = false;
+			GameSignals.Invoke(GameSignals.OnEditorModeChanged, false);
+			Plugin.Log.LogInfo("CheatGuard: instant build switched off (cheats are off in this multiplayer game)");
+		}
+	}
+
+	// The message itself: the client's handler and the host's broadcast. It also carries the host's edition and that
+	// the host sends its settings (EditionCheck, HostSettings), so it goes out and is read with this feature switched
+	// off as well (HostSettings calls this then); a host with the feature off says "allowed", as it refuses nothing.
+	internal static void Link()
+	{
 		EditionCheck.Update();
 		NetworkClient client = (UNetManager.instance != null) ? UNetManager.instance.LocalNetworkClient : null;
 		if (client == null && !NetworkServer.active)
@@ -159,13 +173,7 @@ internal static class CheatGuard
 		{
 			_changed = false;
 			_nextBroadcast = Time.unscaledTime + BroadcastSeconds;
-			NetworkServer.SendToAll(SyncMessage, new CheatsMessage { Allowed = _hostAllows });
-		}
-		if (Architecte.editorMode && InputModeController.DefaultMode != InputMode.worldEditor && Restricted)
-		{
-			Architecte.editorMode = false;
-			GameSignals.Invoke(GameSignals.OnEditorModeChanged, false);
-			Plugin.Log.LogInfo("CheatGuard: instant build switched off (cheats are off in this multiplayer game)");
+			NetworkServer.SendToAll(SyncMessage, new CheatsMessage { Allowed = _hostAllows || !Plugin.IsEnabled(Features.CheatGuard) });
 		}
 	}
 

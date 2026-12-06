@@ -4,9 +4,9 @@ namespace CastleStoryPlus.Multiplayer;
 // handler for its number makes the network layer throw the rest of the packet away, other messages with it, so the host
 // sends a message only to a player whose release knows it. Releases before 0.11 had handlers for 200 to 216
 // (ModMessages); 217 and 218 (the system log's bricktrons) came with 0.11; 219 to 223 (the shared pause, the match
-// table, the host's settings, "Share my storage" and the heartbeat) come with 0.12. A player who never said its version
-// is taken for the oldest release that can join (0.11): it is an older client, since every newer client says it with
-// its heartbeat. Unit tests: CastleStoryPlus.UnitTests/Multiplayer.
+// table, the host's settings, "Share my storage" and the heartbeat) come with 0.12 (the host sends 221 only to a player
+// who asked for it, HostSettings). A player whose version is not known is taken for the oldest release that can join
+// (0.11). Unit tests: CastleStoryPlus.UnitTests/Multiplayer.
 internal static class MessageVersionRules
 {
 	// The release a player is taken for when its version is not known.

@@ -33,6 +33,8 @@ Answers are JSON. `GET /api` lists every endpoint with its parameters.
 | `GET /api/status` | In a game, host or client, paused, speed, scene, fps |
 | `GET /api/log?after=&count=&problems=` | BepInEx log lines, including the ones from before the plugin started. `after` gives only newer lines |
 | `GET /api/features` | The mod's features and whether each is on |
+| `GET /api/hostsettings?section=` | The mod's settings in use: whether this player plays by the host's (`fromHost`), the values that differ from its own (`differ`: value in use, own value), and with `section` every value of that section (value, own, personal, locked) |
+| `POST /api/hostsettings?section=&key=&value=` | Sets one value of the mod's config as the settings page does (on a client a value set by the host is put back) |
 | `GET /api/bricktrons?all=&q=` | Bricktrons: name, job, activity, task, position, what they carry (`healtron: true` marks a Healtron) |
 | `GET /api/objects?q=&max=` | Things in the world by type name, with counts |
 | `GET /api/storage?q=&empty=&max=` | Storages and what they hold: amounts per resource (type and the name the UI shows) and stored objects by type |

@@ -27,6 +27,10 @@ internal static class EditionCheck
 	// Before the edition in message 207, so the fields can be told from anything else a later version adds there.
 	private const string Marker = "CSPEdition";
 
+	// After the edition and version in message 207: this host answers a client's request for its settings (HostSettings,
+	// message 221). A host without it has no handler for the request, so nothing is asked of it.
+	private const string SettingsMarker = "CSPSettings";
+
 	private static NetworkClient _checked;
 
 	private static bool _toldOld;
@@ -37,6 +41,19 @@ internal static class EditionCheck
 	private static NetworkClient _hostClient;
 
 	private static bool _hostSameRelease;
+
+	// The client whose host said it sends its settings.
+	private static NetworkClient _settingsClient;
+
+	// A client: the host is of this edition and answers a request for its settings (HostSettings).
+	internal static bool HostSendsSettings
+	{
+		get
+		{
+			NetworkClient client = (UNetManager.instance != null) ? UNetManager.instance.LocalNetworkClient : null;
+			return client != null && client == _settingsClient;
+		}
+	}
 
 	// A client: the host is known and has the same release (major.minor) as this player, so messages that only that
 	// release has a handler for can be sent to it. (False before the host's first message 207, for an older host and
@@ -56,6 +73,11 @@ internal static class EditionCheck
 		writer.Write(Marker);
 		writer.Write(Edition.Id);
 		writer.Write(Plugin.Version);
+		// A host with HostSettings off sends no marker: its clients play by their own files.
+		if (Plugin.IsEnabled(Features.HostSettings))
+		{
+			writer.Write(SettingsMarker);
+		}
 	}
 
 	// A client, on the host's message 207 after the cheat setting: the host's edition, or nothing from an older host.
@@ -72,12 +94,14 @@ internal static class EditionCheck
 		}
 		string hostEdition = null;
 		string hostVersion = null;
+		bool sendsSettings = false;
 		try
 		{
 			if (reader.Position < reader.Length && reader.ReadString() == Marker)
 			{
 				hostEdition = reader.ReadString();
 				hostVersion = reader.ReadString();
+				sendsSettings = reader.Position < reader.Length && reader.ReadString() == SettingsMarker;
 			}
 		}
 		catch (Exception ex)
@@ -99,6 +123,7 @@ internal static class EditionCheck
 			Plugin.Log.LogInfo("EditionCheck: the host has the " + hostEdition + " edition (" + hostVersion + "), as this player");
 			_hostClient = client;
 			_hostSameRelease = VersionRules.SameRelease(hostVersion, Plugin.Version);
+			_settingsClient = sendsSettings ? client : null;
 			if (!_hostSameRelease)
 			{
 				// Not a reason to leave: the editions are the same, so the game plays; the host's settings may not reach this player.

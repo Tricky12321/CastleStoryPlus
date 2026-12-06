@@ -6,6 +6,7 @@ using System.Linq;
 using System.Reflection;
 using BepInEx.Configuration;
 using CastleStoryPlus.Core;
+using CastleStoryPlus.Multiplayer;
 using CastleStoryPlus.WorkerAI;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -22,6 +23,7 @@ namespace CastleStoryPlus.UI;
 // a key press for a key, -/+ and a field for a number, a field for anything else (in the file's own text form).
 // Values of a feature that is switched off are not bound by the mod in this session (BepInEx keeps them as text, as
 // it found them in the file); they are edited as that text and apply when the feature runs.
+// On a client of a multiplayer game the game's values are the host's (HostSettings): shown, not editable.
 internal class AllSettingsPanel : MonoBehaviour
 {
 	private const float WindowWidth = 980f;
@@ -84,6 +86,9 @@ internal class AllSettingsPanel : MonoBehaviour
 	private Text _captureLabel;
 
 	private int _captureFrame;
+
+	// The HostSettings.Revision the rows were built for.
+	private int _hostRevision;
 
 	public static void Toggle()
 	{
@@ -201,6 +206,12 @@ internal class AllSettingsPanel : MonoBehaviour
 		if (!_window.activeSelf)
 		{
 			return;
+		}
+		// The host's settings came, changed or went while the window is open: the rows are built again.
+		if (_hostRevision != HostSettings.Revision)
+		{
+			FillSections();
+			ShowValues();
 		}
 		if (_capturing != null)
 		{
@@ -365,6 +376,7 @@ internal class AllSettingsPanel : MonoBehaviour
 
 	private void ShowValues()
 	{
+		_hostRevision = HostSettings.Revision;
 		Clear(_values);
 		_refreshers.Clear();
 		_capturing = null;
@@ -476,6 +488,11 @@ internal class AllSettingsPanel : MonoBehaviour
 			Text label = CreateText(row, name, 13, setting.Orphan ? Grey : TextColor, TextAnchor.MiddleLeft);
 			Flexible(label.gameObject);
 			label.GetComponent<LayoutElement>().minWidth = NameMinWidth;
+		}
+		if (HostSettings.Locked(setting.Definition))
+		{
+			AddHostValue(row, setting);
+			return;
 		}
 		if (setting.Orphan)
 		{
@@ -622,7 +639,19 @@ internal class AllSettingsPanel : MonoBehaviour
 		{
 			text += ": " + entry.Description.Description;
 		}
+		if (HostSettings.Locked(setting.Definition))
+		{
+			text += " In this game it is " + HostSettings.Note + (HostSettings.TryOwn(setting.Definition, out object own) ? "; your own value (" + TomlTypeConverter.ConvertToString(own, entry.SettingType) + ") is kept for your own games." : ".");
+		}
 		return text;
+	}
+
+	// A client of a multiplayer game: a value of the game is the host's, shown and not editable.
+	private void AddHostValue(Transform row, Setting setting)
+	{
+		Text value = CreateText(row, string.Empty, 13, _embedded ? GameTextSoft : Grey, TextAnchor.MiddleRight);
+		Fixed(value.gameObject, 260f, 24f);
+		_refreshers.Add(() => value.text = (setting.Orphan ? string.Empty : Text(setting.Entry) + "   ") + "(" + HostSettings.Note + ")");
 	}
 
 	private void AddSwitch(Transform row, Setting setting)
