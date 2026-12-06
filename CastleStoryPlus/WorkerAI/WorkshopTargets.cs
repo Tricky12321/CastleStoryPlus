@@ -62,6 +62,7 @@ internal sealed class WorkshopTargets : MonoBehaviour
 			Snoozed.Clear();
 		});
 		Plugin.Root.AddComponent<WorkshopTargets>();
+		WorkshopAutoChoice.Enable();
 	}
 
 	private void Update()
@@ -98,6 +99,7 @@ internal sealed class WorkshopTargets : MonoBehaviour
 	{
 		bool auto = ResourceTargets.Auto(faction);
 		NoticeRemoved(faction);
+		LeaveOptedOut(faction);
 		// The neediest kind first (the largest share of its minimum missing): a workshop takes one recipe of its own at
 		// a time, so it makes what is short most.
 		Order.Clear();
@@ -141,6 +143,34 @@ internal sealed class WorkshopTargets : MonoBehaviour
 	{
 		int min = ResourceTargets.Min(faction, kind);
 		return (min <= 0) ? 0f : Mathf.Max(0f, min - ResourceTargets.Stock(faction, kind)) / (float)min;
+	}
+
+	// A workshop taken out of the auto queue (its menu's "Auto queue: Off"): the orders queued there by the targets
+	// are taken off (one being worked on stays) and it is forgotten here.
+	private static void LeaveOptedOut(Faction faction)
+	{
+		foreach (CraftingLabor labor in Labors)
+		{
+			if (!Mine(labor, faction) || WorkshopAutoChoice.Takes(labor) || !Queued.TryGetValue(labor, out Dictionary<int, int> marks))
+			{
+				continue;
+			}
+			foreach (KeyValuePair<int, int> mark in marks)
+			{
+				int left = mark.Value;
+				List<RecipeInfo> queue = labor.QueuedRecipes;
+				for (int i = queue.Count - 1; i >= 0 && left > 0; i--)
+				{
+					if (queue[i] != null && queue[i].id == mark.Key && !(i == 0 && labor.CurrentRecipe != null))
+					{
+						labor.RemoveRecipeAt(i);
+						left--;
+					}
+				}
+			}
+			Queued.Remove(labor);
+			Plugin.Log.LogInfo("WorkshopTargets: " + faction.name + ": " + labor.name + " left the auto queue; its orders from the targets taken off");
+		}
 	}
 
 	// Orders queued here that left a queue without being made were taken off by the player: their kind waits.
@@ -227,6 +257,10 @@ internal sealed class WorkshopTargets : MonoBehaviour
 		foreach (CraftingLabor labor in Labors)
 		{
 			if (!Mine(labor, faction))
+			{
+				continue;
+			}
+			if (!WorkshopAutoChoice.Takes(labor))
 			{
 				continue;
 			}
