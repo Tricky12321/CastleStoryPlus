@@ -138,4 +138,13 @@ public class FrozenUnitRulesTests
 		Assert.That(FrozenUnitRules.Repeat(10f, 10f + FrozenUnitRules.RepeatSeconds - 1f), Is.False);
 		Assert.That(FrozenUnitRules.Repeat(10f, 10f + FrozenUnitRules.RepeatSeconds), Is.True);
 	}
+
+	[TestCase(true, true, true)]
+	[TestCase(true, false, true)]
+	[TestCase(false, true, true)]
+	[TestCase(false, false, false)]
+	public void AClientWatchesOnlyItsOwnBricktrons(bool host, bool ownTeam, bool expected)
+	{
+		Assert.That(FrozenUnitRules.Watches(host, ownTeam), Is.EqualTo(expected));
+	}
 }

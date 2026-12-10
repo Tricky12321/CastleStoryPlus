@@ -92,6 +92,14 @@ internal static class FrozenUnitRules
 		public bool Moved;
 	}
 
+	// Whether a peer watches a bricktron: the host watches every player's, a client only its own player's (#255). A
+	// client is not sent the other players' task groups, so their bricktrons always sit there without one (in the
+	// scene's loose objects), and their behaviour runs on the host only: their copies looked frozen on every client.
+	public static bool Watches(bool host, bool ownTeam)
+	{
+		return host || ownTeam;
+	}
+
 	public static Kind Classify(Facts facts)
 	{
 		if (facts.Released || facts.PhasedOut || facts.Dead || !facts.Players)

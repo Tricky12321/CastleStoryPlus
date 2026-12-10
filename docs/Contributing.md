@@ -5,7 +5,9 @@
 This is a fan mod in early development, so bugs will happen. Please report them as [GitHub issues](https://github.com/Tricky12321/CastleStoryPlus/issues) and include:
 - your system (Windows or Linux) and the mod version;
 - what you did and what happened;
-- the log file `BepInEx/LogOutput.log` from the Castle Story folder.
+- the log file `CastleStoryPlus-Unity6/BepInEx/LogOutput.log` from the Castle Story folder (in multiplayer, the host's
+  and the clients' logs). `BepInEx/LogOutput.log` directly in the Castle Story folder is not it: that one is from a
+  Castle Story Plus for the original game, before the Unity 6 port.
 
 Please do not report problems caused by the mod to Sauropod Studio. Turn the mod off first to check whether a problem also happens in the normal game.
 

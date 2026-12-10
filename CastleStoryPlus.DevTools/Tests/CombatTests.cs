@@ -37,7 +37,7 @@ internal static class CombatTests
 		t.False(Scenario.Alive(corruptron), "The corruptron still lives");
 	}
 
-	[GameTest("Combat", "A knight that kills two corruptrons one after another keeps its project and is left alone by the reset of all bricktrons and the failed-task recovery (#121)", TimeoutSeconds = 300f)]
+	[GameTest("Combat", "A knight that kills two corruptrons one after another keeps its project and stance through the reset of all bricktrons and the failed-task recovery (#121, #255)", TimeoutSeconds = 300f)]
 	private static IEnumerator KnightKeepsItsTaskThroughRecovery(TestContext t)
 	{
 		XYZ site = Scenario.Site(t, 10, 6);

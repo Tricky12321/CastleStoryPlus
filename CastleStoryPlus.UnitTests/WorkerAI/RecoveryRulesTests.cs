@@ -140,4 +140,12 @@ public class RecoveryRulesTests
 	{
 		Assert.That(RecoveryRules.LegsOutOfStep(canMove, stands, inTransition), Is.EqualTo(expected));
 	}
+
+	[Test]
+	public void AShootOrderHangsOnlyAfterItsTime()
+	{
+		Assert.That(RecoveryRules.ShootOrderHung(100f, 100f + RecoveryRules.ShootOrderSeconds), Is.False);
+		Assert.That(RecoveryRules.ShootOrderHung(100f, 100f + RecoveryRules.ShootOrderSeconds + 0.5f), Is.True);
+		Assert.That(RecoveryRules.ShootOrderHung(0f, 1000f), Is.False);
+	}
 }
