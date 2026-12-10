@@ -463,6 +463,14 @@ internal static class Features
 
 	public const string SpawnDistanceInfo = "Corruptron waves spawn at least 60 blocks from the nearest block a player has built, when the map has a spawn point that far, and the farther a spawn point is from the players' blocks the likelier it is picked; otherwise a random one as before ([SpawnDistance] MinBlocks).";
 
+	public const string EnemyDigThrough = "EnemyDigThrough";
+
+	public const string EnemyDigThroughInfo = "An enemy wave unit that breaks its way (corruptron, biftron, minitron, magitron) and has had no route to its raid's target for a while (a ramp broken, a cliff, a gap) digs its way there through the ground and breakable blocks, step by step, instead of standing at the cliff for good ([EnemyDigThrough] StuckSeconds).";
+
+	public const string EnemyStuckReset = "EnemyStuckReset";
+
+	public const string EnemyStuckResetInfo = "Failsafe for enemy waves: a wave unit that has not moved more than [EnemyStuckReset] Blocks (15) in [EnemyStuckReset] Minutes (20) outside its raid's target zone is put back at a random enemy spawn point of the map and goes on with its raid from there.";
+
 	public const string CraftFinishFix = "CraftFinishFix";
 
 	public const string CraftFinishFixInfo = "A finished order always leaves the workshop's queue: the game removed it by object, and an entry read again from the synced queue was another object, so a queue that did not loop made the same order again and again. It is now matched by recipe id.";

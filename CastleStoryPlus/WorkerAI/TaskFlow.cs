@@ -352,7 +352,8 @@ internal static class TaskFlowStoreAfterGatherPatch
 
 	private static void Postfix(Goal __instance, Labor Worker, ref Node __result)
 	{
-		if (__result == null || Worker == null)
+		// Not an enemy's dig (EnemyDigThrough, the game's own MakeWay): what it carries is loot, not a load to store.
+		if (__result == null || Worker == null || (Worker.faction != null && Worker.faction.isAI))
 		{
 			return;
 		}
@@ -370,7 +371,8 @@ internal static class TaskFlowStoreForeignFirstPatch
 {
 	private static void Postfix(Goal __instance, Labor Worker, ref Node __result)
 	{
-		if (__result == null || Worker == null)
+		// Not an enemy's dig (EnemyDigThrough, the game's own MakeWay): what it carries is loot, not a load to store.
+		if (__result == null || Worker == null || (Worker.faction != null && Worker.faction.isAI))
 		{
 			return;
 		}

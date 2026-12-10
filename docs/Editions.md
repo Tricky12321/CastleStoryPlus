@@ -151,6 +151,8 @@ switched off on the host no edition is sent either.
 | `Economy` | Out | Balance: changes the energy a firefly carries |
 | `EditorCameraSave` | Out | A camera convenience: the editor camera kept with a save |
 | `EmptyStockpile` | Out | A new storage control |
+| `EnemyDigThrough` | In | Enemy AI and getting unstuck: waves with no route dig their way to their target |
+| `EnemyStuckReset` | In | AI failsafe: stuck enemy wave units are put back at a spawn point |
 | `EnemyTreeClearing` | In (borderline) | Enemy AI: waves are no longer shut out by trees they cannot route through |
 | `EnergyHint` | Out | A new information display |
 | `Experience` | Out | A new progression system |

@@ -10,6 +10,8 @@ The first start creates `BepInEx/config/com.tricky12321.castlestoryplus.cfg`. Ed
 | `[Building] MoveStructureKey`, `CopyKey`, `PasteKey` | M, Ctrl+C, Ctrl+V | keys for moving buildings and copy/paste |
 | `[RouteOverlay] Shown`, `Key` | off, 8 | the route overlay of the selected bricktrons, and the key that shows and hides it |
 | `[Building] DemolishKey` | Delete | hold it and click one of your buildings to have it demolished (again to cancel) |
+| `[EnemyStuckReset] Blocks`, `Minutes` | `15`, `20` | an enemy wave unit that has not moved more than Blocks in Minutes (outside its raid's target zone) is put back at a random enemy spawn point; Minutes `0` = never (host's settings in multiplayer) |
+| `[EnemyDigThrough] StuckSeconds` | `15` | seconds an enemy wave unit with no route to its raid's target may come no closer before it digs its way there |
 | `[Fear] Trigger`, `Distance`, `Shelter`, `Fallback`, `CalmSeconds` | Near, 10, Crystal, Fight, 8 | fear of unarmed workers (`WorkerFear`): what scares them, where they run to, what they do with no way to safety and how long until they go back to work |
 | `[Debug] DebugMode` | off | opens the debug windows (F7, F8, F9) |
 | `[Debug] XRayKey` | F6 | turns the semi x-ray on and off, also without debug mode |
