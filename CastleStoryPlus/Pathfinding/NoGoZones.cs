@@ -32,7 +32,7 @@ internal sealed class NoGoZones : MonoBehaviour
 {
 	private const string SaveFile = "castlestoryplus_nogo.json";
 
-	// The game's own messages end at 63; Castle Story Plus uses 200-216 (ModMessages).
+	// The game's own messages end at 63; Castle Story Plus uses 200-218 (ModMessages).
 	private const short ZonesMessage = 216;
 
 	private const int EditHash = 1129595281;

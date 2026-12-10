@@ -148,6 +148,7 @@ switched off on the host no edition is sent either.
 | `DragRelease` | In | Bug fix: a drag build stops when the mouse button is let go |
 | `DropGearOnDeath` | Out (borderline) | Balance: gear is no longer lost |
 | `Economy` | Out | Balance: changes the energy a firefly carries |
+| `EditorCameraSave` | Out | A camera convenience: the editor camera kept with a save |
 | `EmptyStockpile` | Out | A new storage control |
 | `EnemyTreeClearing` | In (borderline) | Enemy AI: waves are no longer shut out by trees they cannot route through |
 | `EnergyHint` | Out | A new information display |

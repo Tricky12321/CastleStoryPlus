@@ -33,7 +33,7 @@
     <Compile Remove="Pathfinding/Ladders.cs;Pathfinding/NoGoZones.cs;Pathfinding/NoGoZonesSearch.cs;Pathfinding/NoGoZonesTool.cs;Pathfinding/Roads.cs;Pathfinding/RoadsSync.cs" />
     <Compile Remove="Saving/AutoSave.cs" />
     <Compile Remove="Diagnostics/SpawnView.cs" />
-    <Compile Remove="UI/CameraZoomOut.cs;UI/TextureRecolour.cs;UI/EnergyHint.cs;UI/ItemHint.cs;UI/MinimapTerrain.cs;UI/MinimapZoom.cs;UI/ResourceList.cs;UI/ResourceSeen.cs;UI/StockpileTooltip.cs;UI/TaskCrewSizeLobby.cs;UI/WardRangeFade.cs;UI/WaveDirection.cs;UI/WaveWarning.cs;UI/WorldSearch.cs" />
+    <Compile Remove="UI/CameraZoomOut.cs;UI/EditorCameraSave.cs;UI/TextureRecolour.cs;UI/EnergyHint.cs;UI/ItemHint.cs;UI/MinimapTerrain.cs;UI/MinimapZoom.cs;UI/ResourceList.cs;UI/ResourceSeen.cs;UI/StockpileTooltip.cs;UI/TaskCrewSizeLobby.cs;UI/WardRangeFade.cs;UI/WaveDirection.cs;UI/WaveWarning.cs;UI/WorldSearch.cs" />
     <Compile Remove="WorkerAI/AutoCleanup.cs;WorkerAI/AutoRepair.cs;WorkerAI/BaseJobs.cs;WorkerAI/BaseRanges.cs;WorkerAI/DirectTask.cs;WorkerAI/LargerTasks.cs;WorkerAI/PauseTasks.cs;WorkerAI/PriorityLevels.cs;WorkerAI/QuarrySpeed.cs;WorkerAI/ResourcePriority.cs;WorkerAI/TaskCrewSize.cs;WorkerAI/UnreachableThought.cs;WorkerAI/WorkLimit.cs;WorkerAI/StockpileConsolidation.cs;WorkerAI/StockpileConsolidationPatch.cs;WorkerAI/Logic/BaseJobRules.cs;WorkerAI/Logic/ConsolidationPile.cs;WorkerAI/Logic/ConsolidationRules.cs;WorkerAI/Logic/ConsolidationSettings.cs" />
     <Compile Remove="Workers/DropGearOnDeath.cs" />
   </ItemGroup>
