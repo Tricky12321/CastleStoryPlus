@@ -81,11 +81,19 @@ internal sealed class NoGoZones : MonoBehaviour
 
 	private static NetworkClient _client;
 
-	// A client: whether the host has sent its zones since the game began (it does every few seconds when it has the
-	// feature), and when the game began.
+	// A client: whether the host has sent its zones since the level loaded here (it does every few seconds when it has
+	// the feature on), whether the level loaded here, and since when the client is in the game (the host ready too; -1
+	// before). The client's own level is ready before the host's (it waits for the host and the other players), so
+	// the host's silence only counts from the moment both are.
 	private static bool _heardHost;
 
-	private static float _readyAt;
+	private static bool _levelReady;
+
+	private static float _inGameSince = -1f;
+
+	// How long a client in the game waits for the host's zones before it takes the host to be without the feature
+	// (three of the host's sends).
+	private const float HostSilentSeconds = 3f * BroadcastSeconds;
 
 	// Something to say when a drawing was refused (too many rectangles), for the tool.
 	internal static string LastRefusal;
@@ -189,7 +197,8 @@ internal sealed class NoGoZones : MonoBehaviour
 		_changed = false;
 		_client = null;
 		_heardHost = false;
-		_readyAt = Time.unscaledTime;
+		_levelReady = false;
+		_inGameSince = -1f;
 		LastRefusal = null;
 		_version++;
 	}
@@ -197,6 +206,7 @@ internal sealed class NoGoZones : MonoBehaviour
 	private static void LevelReady()
 	{
 		Clear();
+		_levelReady = true;
 		Asset_Map map = GameParam.Map;
 		if (!NetworkServer.active || map == null || map.IsNewGame() || string.IsNullOrEmpty(map.path))
 		{
@@ -211,11 +221,17 @@ internal sealed class NoGoZones : MonoBehaviour
 		{
 			Dictionary<string, List<NoGoRect>> saved = NoGoRules.FromJson(JObject.Parse(File.ReadAllText(file)));
 			Faction host = (User.LocalUser != null) ? User.LocalUser.faction : null;
+			if (host != null && (host.isAI || host.IsSpectator))
+			{
+				host = null;
+			}
 			Dictionary<Faction, List<NoGoRect>> owned = new Dictionary<Faction, List<NoGoRect>>();
+			List<List<NoGoRect>> orphans = new List<List<NoGoRect>>();
 			foreach (KeyValuePair<string, List<NoGoRect>> entry in saved)
 			{
 				// A faction the loaded game does not have (renamed, or a save made in another mode): its zones are the
-				// host's, so they are not lost and still belong to one faction only.
+				// host's, so they are not lost and still belong to one faction only. Added after the factions found,
+				// so the host's own zones come first within the rectangle limit.
 				Faction faction = Faction.FindByName(entry.Key);
 				if (faction == null || faction.isAI || faction.IsSpectator)
 				{
@@ -225,20 +241,14 @@ internal sealed class NoGoZones : MonoBehaviour
 						continue;
 					}
 					Plugin.Log.LogInfo("NoGoZones: the save's faction " + entry.Key + " is not in this game; its zones go to " + host.name);
-					faction = host;
+					orphans.Add(entry.Value);
+					continue;
 				}
-				if (!owned.TryGetValue(faction, out List<NoGoRect> list))
-				{
-					list = new List<NoGoRect>();
-					owned[faction] = list;
-				}
-				foreach (NoGoRect rect in entry.Value)
-				{
-					if (list.Count < NoGoRules.MaxRects)
-					{
-						NoGoRules.Add(list, rect);
-					}
-				}
+				AddSaved(owned, faction, entry.Value);
+			}
+			foreach (List<NoGoRect> rects in orphans)
+			{
+				AddSaved(owned, host, rects);
 			}
 			int count = 0;
 			foreach (KeyValuePair<Faction, List<NoGoRect>> entry in owned)
@@ -251,6 +261,22 @@ internal sealed class NoGoZones : MonoBehaviour
 		catch (Exception ex)
 		{
 			Plugin.Log.LogWarning("NoGoZones: could not read the zones: " + ex.Message);
+		}
+	}
+
+	private static void AddSaved(Dictionary<Faction, List<NoGoRect>> owned, Faction faction, List<NoGoRect> rects)
+	{
+		if (!owned.TryGetValue(faction, out List<NoGoRect> list))
+		{
+			list = new List<NoGoRect>();
+			owned[faction] = list;
+		}
+		foreach (NoGoRect rect in rects)
+		{
+			if (list.Count < NoGoRules.MaxRects)
+			{
+				NoGoRules.Add(list, rect);
+			}
 		}
 	}
 
@@ -303,7 +329,10 @@ internal sealed class NoGoZones : MonoBehaviour
 		return (index < 0 || slots <= 0) ? 0 : index % slots;
 	}
 
-	// Whether a unit of this faction heeds the zones in the slot (its own faction's are there).
+	// Whether a unit of this faction heeds the zones in the slot (its own faction's are there). The mesh has only a few
+	// zone areas (NavMeshExperiment.ZoneAreas): from the fifth faction with zones on, factions share a slot, and on the
+	// mesh a unit then also pays for the zones of the other factions in its slot (the A*, NoGoZonesSearchPatch, and
+	// the view take only its own).
 	internal static bool HeedsSlot(Faction unit, int slot, int slots)
 	{
 		if (unit == null || unit.isAI)
@@ -479,9 +508,10 @@ internal sealed class NoGoZones : MonoBehaviour
 			Apply(faction, op, rect);
 			return;
 		}
-		// The host computes the routes: without its zones (it never sent any, so it does not have the feature on) a
-		// zone shown here would be heeded by nobody.
-		if (!_heardHost && Time.unscaledTime - _readyAt > 2f * BroadcastSeconds)
+		// The host computes the routes: without its zones (it never sent any in the game, so it does not have the
+		// feature on) a zone shown here would be heeded by nobody. Only once the client has been in the game (its
+		// level and the host ready) longer than three of the host's sends, never while loading or just after.
+		if (!_heardHost && _inGameSince >= 0f && Time.unscaledTime - _inGameSince > HostSilentSeconds)
 		{
 			LastRefusal = "The host does not use no-go zones (the feature is off there), so they cannot be drawn in this game";
 			return;
@@ -570,6 +600,12 @@ internal sealed class NoGoZones : MonoBehaviour
 				client.UnregisterHandler(ZonesMessage);
 			}
 			client.RegisterHandler(ZonesMessage, Received);
+		}
+		// A client: in the game once its level is loaded and the host is ready (it waited for the host and the other
+		// players); the host's silence counts from then.
+		if (!NetworkServer.active && _levelReady && _inGameSince < 0f && GameParam.instance != null && GameParam.instance.HostReady)
+		{
+			_inGameSince = Time.unscaledTime;
 		}
 		if (!NetworkServer.active || !Neo.multiplayer)
 		{
