@@ -235,6 +235,10 @@ internal static class Features
 
 	public const string CameraZoomOutInfo = "The camera zooms further out than the game allows ([Camera] MaxZoomOut, 250 blocks by default).";
 
+	public const string EditorCameraSave = "EditorCameraSave";
+
+	public const string EditorCameraSaveInfo = "The editor camera is saved with the game: a save made with it on loads with it on (single player and the host).";
+
 	public const string WardRangeFade = "WardRangeFade";
 
 	public const string WardRangeFadeInfo = "The ward range spheres (shown while a ward is hovered or placed) are drawn fainter, so the ground under them can be seen ([WardRange] Strength).";
@@ -294,6 +298,10 @@ internal static class Features
 	public const string SoldierPosts = "SoldierPosts";
 
 	public const string SoldierPostsInfo = "A post of its own for each unit: \"Set post\" in the action wheel keeps the place each selected unit stands on, \"Back to post\" sends them there, and a call to arms sends units with a post there instead of to their class's rally point.";
+
+	public const string DropKit = "DropKit";
+
+	public const string DropKitInfo = "\"Drop kit\" in the action wheel of the player's soldiers: they drop their kit on the ground where they stand and become builders who go back to work, so builders can be had even when every weapon stand is destroyed. The kit stays an item (one bundle with KitBundles) that the workers store on a stand later.";
 
 	public const string MixedRacks = "MixedRacks";
 
@@ -574,6 +582,10 @@ internal static class Features
 	public const string MineShafts = "MineShafts";
 
 	public const string MineShaftsInfo = "Mine shafts: 2 to 4 big lodes of ore in the deep rock of every map, showing on an island's cliff face. A lode holds about 1000 to 1500 blocks of orange crystal, iron, blue crystal (with BlueCrystalDeposits) and coal (with Metallurgy) and no stone, but its blocks take 3 times as long to dig.";
+
+	public const string StrandedItems = "StrandedItems";
+
+	public const string StrandedItemsInfo = "Loose items that come to rest on a workshop, stockpile or other placed building (thrown there when a stockpile is destroyed or a carrier killed, or popped up by the physics), where workers cannot walk to them, are moved to open ground beside it after a few seconds of lying still, also items stuck there in a saved game (host only, #259).";
 
 	public const string StuckEscape = "StuckEscape";
 

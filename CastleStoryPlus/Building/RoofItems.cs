@@ -11,6 +11,7 @@ using Brix.Lifecycle.Pooling;
 using Brix.Utils;
 using CastleStoryPlus.Core;
 using CastleStoryPlus.Pathfinding;
+using CastleStoryPlus.WorkerAI;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -39,9 +40,6 @@ internal static class RoofItems
 
 	// Same layers as the game's cleanup zones (and AutoCleanup): loose stones, free blocks and accessories.
 	private const int Layers = 1073152;
-
-	// How far from the building's edge the ground is looked for, in blocks.
-	private const int MaxRing = 6;
 
 	private static readonly Collider[] Hits = new Collider[256];
 
@@ -178,23 +176,12 @@ internal static class RoofItems
 	// A physical item lying free: not inside a storage, not carried or worn, not a building or a unit.
 	private static bool IsLooseItem(GameObject go)
 	{
-		if (go.IsNullOrReleased() || !go.activeInHierarchy || go.GetComponent<Labor>() != null || go.GetComponent<Blueprint>() != null)
-		{
-			return false;
-		}
-		Rigidbody body = go.GetComponent<Rigidbody>();
-		if (body == null || body.isKinematic)
-		{
-			return false;
-		}
-		Transform parent = go.transform.parent;
-		return parent == null || (parent.GetComponentInParent<Recepteur>() == null && parent.GetComponentInParent<Labor>() == null);
+		return StrandedItems.IsLooseItem(go);
 	}
 
 	private static bool IsStill(GameObject item)
 	{
-		Rigidbody body = item.GetComponent<Rigidbody>();
-		return body != null && (body.IsSleeping() || body.velocity.sqrMagnitude < 0.04f);
+		return StrandedItems.IsStill(item);
 	}
 
 	// Puts the item on the nearest open ground beside the building.
@@ -205,92 +192,12 @@ internal static class RoofItems
 		{
 			return false;
 		}
-		Bounds bounds = box.bounds;
-		int minX = Mathf.FloorToInt(bounds.min.x + 0.01f);
-		int maxX = Mathf.FloorToInt(bounds.max.x - 0.01f);
-		int minZ = Mathf.FloorToInt(bounds.min.z + 0.01f);
-		int maxZ = Mathf.FloorToInt(bounds.max.z - 0.01f);
-		int baseY = Mathf.FloorToInt(bounds.min.y + 0.5f);
-		Faction faction = Faction.GetFaction(building);
-		bool mapped = faction != null && ReachMap.Has(faction);
-		Vector3 from = item.transform.position;
-		bool found = false;
-		bool foundReachable = false;
-		XYZ bestColumn = XYZ.zero;
-		float bestSurface = 0f;
-		float bestDistance = float.MaxValue;
-		for (int ring = 1; ring <= MaxRing && !foundReachable; ring++)
+		if (!StrandedItems.PutBeside(box.bounds, Faction.GetFaction(building), item, Placed))
 		{
-			for (int x = minX - ring; x <= maxX + ring; x++)
-			{
-				for (int z = minZ - ring; z <= maxZ + ring; z++)
-				{
-					if (RoofRules.Ring(minX, maxX, minZ, maxZ, x, z) != ring || !Ground(x, z, baseY, out float surface))
-					{
-						continue;
-					}
-					XYZ stand = new XYZ(x, Mathf.FloorToInt(surface) + 1, z);
-					bool reachable = !mapped || ReachMap.Near(faction, stand, 1, 2, 1);
-					float distance = (new Vector3(x + 0.5f, 0f, z + 0.5f) - new Vector3(from.x, 0f, from.z)).sqrMagnitude;
-					// A reachable place beats any unreachable one; then the nearest to the item.
-					if (!found || (reachable && !foundReachable) || (reachable == foundReachable && distance < bestDistance))
-					{
-						found = true;
-						foundReachable = reachable;
-						bestColumn = new XYZ(x, 0, z);
-						bestSurface = surface;
-						bestDistance = distance;
-					}
-				}
-			}
-		}
-		if (!found)
-		{
-			Plugin.Log.LogWarning("RoofItems: no open ground next to " + building.name + " for " + item.name);
 			return false;
-		}
-		Placed.TryGetValue(bestColumn, out int slot);
-		Placed[bestColumn] = slot + 1;
-		float ox = ((slot & 1) == 0) ? -0.25f : 0.25f;
-		float oz = ((slot & 2) == 0) ? -0.25f : 0.25f;
-		Vector3 at = new Vector3(bestColumn.x + 0.5f + ox, bestSurface + 0.3f + (slot / 4) * 0.35f, bestColumn.z + 0.5f + oz);
-		item.transform.position = at;
-		item.transform.rotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
-		item.Deposer();
-		item.SetActive(true);
-		// The item's synced position follows at once: its transform snaps back to the last synced one when it is more
-		// than 10 away from it (UNetTransform.BrixUpdate).
-		UNetTransform synced = item.GetComponent<UNetTransform>();
-		if (synced != null)
-		{
-			synced.NetworkLastServerPosition = at;
-			synced.NetworkLastServerRotation = item.transform.rotation;
-		}
-		Rigidbody body = item.GetComponent<Rigidbody>();
-		if (body != null && !body.isKinematic)
-		{
-			body.velocity = Vector3.zero;
-			body.angularVelocity = Vector3.zero;
 		}
 		Moved++;
-		Plugin.Log.LogInfo("RoofItems: " + item.name + " moved from the roof of " + building.name + " to the ground at " + at);
-		return true;
-	}
-
-	// The top of the ground in the column near the building's foot (not the top of a wall), with room over it.
-	private static bool Ground(int x, int z, int y, out float surface)
-	{
-		surface = 0f;
-		if (!Architecte.VoxelDessus(new XZ(x, z), out XYZ top, y - 3, y + 2))
-		{
-			return false;
-		}
-		XYZ above = new XYZ(x, top.y + 1, z);
-		if (top.y > y + 1 || !Voxel.IsEmpty(above) || !Voxel.IsEmpty(above + XYZ.up))
-		{
-			return false;
-		}
-		surface = top.y + 0.5f;
+		Plugin.Log.LogInfo("RoofItems: " + item.name + " moved from the roof of " + building.name + " to the ground at " + item.transform.position);
 		return true;
 	}
 }
