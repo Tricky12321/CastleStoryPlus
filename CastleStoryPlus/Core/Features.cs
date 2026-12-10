@@ -575,6 +575,10 @@ internal static class Features
 
 	public const string MineShaftsInfo = "Mine shafts: 2 to 4 big lodes of ore in the deep rock of every map, showing on an island's cliff face. A lode holds about 1000 to 1500 blocks of orange crystal, iron, blue crystal (with BlueCrystalDeposits) and coal (with Metallurgy) and no stone, but its blocks take 3 times as long to dig.";
 
+	public const string StrandedItems = "StrandedItems";
+
+	public const string StrandedItemsInfo = "Loose items that come to rest on a workshop, stockpile or other placed building (thrown there when a stockpile is destroyed or a carrier killed, or popped up by the physics), where workers cannot walk to them, are moved to open ground beside it after a few seconds of lying still, also items stuck there in a saved game (host only, #259).";
+
 	public const string StuckEscape = "StuckEscape";
 
 	public const string StuckEscapeInfo = "A bricktron shut in a hole (a pit dug too deep, a closed-off pocket) digs its own way out to the nearest place on its team's routes, also while it keeps trying tasks it cannot reach from there: steps one block up or down at most, terrain only, without drops (needs UnreachableTasks for the route map).";
