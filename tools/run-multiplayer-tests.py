@@ -17,8 +17,9 @@ game. The checks compare what the client has with what the host has, through the
     Demolition            the demolition task (#200): the host refuses a client's demolition of the host's building, the
                           host's demolition blueprint reaches the client, and the client's demolition of its own building
                           (and its cancel) is done by the host
-    NoGoZones             a no-go zone drawn on the client reaches the host as the client's faction's, and one drawn
-                          on the host reaches the client (issue #200)
+    NoGoZones             a no-go zone drawn on the client reaches the host as the client's faction's; one drawn on
+                          the host reaches the client only when both share a faction, else the client never sees it
+                          (zones belong to one faction, issue #221); an erase on the client reaches the host (#200)
     SavedTeams            three players (host, client and a third player) in a Conquest Versus lobby, two of
                           them in one team, are allied in the game; the game saved and loaded again in a new lobby puts both
                           back in the same team, and they are allied again
@@ -357,10 +358,20 @@ def check_no_go_zones(host, client):
         except RuntimeError:
             return False, "the host has %s for the client's faction %s" % (zones_of(host, client_faction), client_faction)
         host.call("POST", "/api/nogo", op="add", x0=20, z0=20, x1=22, z1=23)
-        try:
-            client.wait_for("the host's zone", lambda: [20, 20, 22, 23] in zones_of(client, host_faction), 15)
-        except RuntimeError:
-            return False, "the client has %s for the host's faction %s" % (zones_of(client, host_faction), host_faction)
+        if client_faction == host_faction:
+            # Co-op: one faction, its zones are both players'.
+            try:
+                client.wait_for("the host's zone", lambda: [20, 20, 22, 23] in zones_of(client, host_faction), 15)
+            except RuntimeError:
+                return False, "the client has %s for the shared faction %s" % (zones_of(client, host_faction), host_faction)
+        else:
+            # Another faction's zones never reach the client (#221); the host sends every few seconds, so wait past one.
+            time.sleep(12)
+            others = [z for z in client.call("GET", "/api/nogo")["zones"] if z["faction"] != client_faction]
+            if others:
+                return False, "the client got another faction's zones: %s" % others
+            if [20, 20, 22, 23] in zones_of(host, client_faction):
+                return False, "the host's zone went to the client's faction"
         # The client's erasing goes through the host too, and comes back.
         client.call("POST", "/api/nogo", op="erase", x0=10, z0=10, x1=14, z1=12)
         try:
@@ -368,7 +379,8 @@ def check_no_go_zones(host, client):
             client.wait_for("the erase back from the host", lambda: [10, 10, 14, 12] not in zones_of(client, client_faction), 15)
         except RuntimeError:
             return False, "after erasing: host %s, client %s" % (zones_of(host, client_faction), zones_of(client, client_faction))
-        return True, "client's zone on the host, host's zone on the client, erase synced"
+        shared = "shared faction: host's zone on the client" if client_faction == host_faction else "host's zone kept from the client's faction"
+        return True, "client's zone on the host, %s, erase synced" % shared
     finally:
         for player in (host, client):
             try:
