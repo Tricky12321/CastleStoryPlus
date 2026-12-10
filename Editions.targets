@@ -19,7 +19,7 @@
     <Compile Remove="Weather/**" />
     <Compile Remove="WorldGen/**" />
     <!-- Army: call to arms, posts, guard, kits. -->
-    <Compile Remove="Army/KitBundles.cs;Army/KitSetCombiner.cs;Army/Logic/KitSetRules.cs;Army/CallToArms.cs;Army/CallToArmsHooks.cs;Army/CallToArmsNetwork.cs;Army/CallToArmsPanel.cs;Army/CallToArmsSettings.cs;Army/RackEquipDrop.cs;Army/RangedGuard.cs;Army/SoldierOrders.cs;Army/SoldierPosts.cs" />
+    <Compile Remove="Army/KitBundles.cs;Army/KitSetCombiner.cs;Army/Logic/KitSetRules.cs;Army/CallToArms.cs;Army/CallToArmsHooks.cs;Army/CallToArmsNetwork.cs;Army/CallToArmsPanel.cs;Army/CallToArmsSettings.cs;Army/DropKit.cs;Army/Logic/DropKitRules.cs;Army/RackEquipDrop.cs;Army/RangedGuard.cs;Army/SoldierOrders.cs;Army/SoldierPosts.cs" />
     <!-- Building: new blocks, buildings, storage and building tools. -->
     <Compile Remove="Building/BlockAnchor.cs;Building/BlueprintVisibilityPatch.cs;Building/BuildBlocked.cs;Building/BuildNeeds.cs;Building/BuildNeedsMenu.cs;Building/BuildPriority.cs;Building/BuildShortage.cs;Building/CopyPaste.cs;Building/CustomBlocks.cs;Building/Demolish.cs;Building/EmptyStockpile.cs;Building/Eyedropper.cs;Building/EyedropperPatch.cs;Building/LadderSupport.cs;Building/LargeStockpile.cs;Building/LargeStockpileVisual.cs;Building/LongStoneTexture.cs;Building/MixedRacks.cs;Building/MixedStockpiles.cs;Building/MoveStructure.cs;Building/RackFilter.cs;Building/RoofItems.cs;Building/SidePlanks.cs;Building/SlabOnPlanks.cs;Building/StockpileHeadroom.cs;Building/StockpileSpill.cs;Building/Warehouse.cs;Building/WarehouseModel.cs;Building/WoodOverhang.cs" />
     <!-- Combat: new abilities, enemies and balance. -->
@@ -33,7 +33,7 @@
     <Compile Remove="Pathfinding/Ladders.cs;Pathfinding/NoGoZones.cs;Pathfinding/NoGoZonesSearch.cs;Pathfinding/NoGoZonesTool.cs;Pathfinding/Roads.cs;Pathfinding/RoadsSync.cs" />
     <Compile Remove="Saving/AutoSave.cs" />
     <Compile Remove="Diagnostics/SpawnView.cs" />
-    <Compile Remove="UI/CameraZoomOut.cs;UI/TextureRecolour.cs;UI/EnergyHint.cs;UI/ItemHint.cs;UI/MinimapTerrain.cs;UI/MinimapZoom.cs;UI/ResourceList.cs;UI/ResourceSeen.cs;UI/StockpileTooltip.cs;UI/TaskCrewSizeLobby.cs;UI/WardRangeFade.cs;UI/WaveDirection.cs;UI/WaveWarning.cs;UI/WorldSearch.cs" />
+    <Compile Remove="UI/CameraZoomOut.cs;UI/EditorCameraSave.cs;UI/TextureRecolour.cs;UI/EnergyHint.cs;UI/ItemHint.cs;UI/MinimapTerrain.cs;UI/MinimapZoom.cs;UI/ResourceList.cs;UI/ResourceSeen.cs;UI/StockpileTooltip.cs;UI/TaskCrewSizeLobby.cs;UI/WardRangeFade.cs;UI/WaveDirection.cs;UI/WaveWarning.cs;UI/WorldSearch.cs" />
     <Compile Remove="WorkerAI/AutoCleanup.cs;WorkerAI/AutoRepair.cs;WorkerAI/BaseJobs.cs;WorkerAI/BaseRanges.cs;WorkerAI/DirectTask.cs;WorkerAI/LargerTasks.cs;WorkerAI/PauseTasks.cs;WorkerAI/PriorityLevels.cs;WorkerAI/QuarrySpeed.cs;WorkerAI/ResourcePriority.cs;WorkerAI/TaskCrewSize.cs;WorkerAI/UnreachableThought.cs;WorkerAI/WorkLimit.cs;WorkerAI/StockpileConsolidation.cs;WorkerAI/StockpileConsolidationPatch.cs;WorkerAI/Logic/BaseJobRules.cs;WorkerAI/Logic/ConsolidationPile.cs;WorkerAI/Logic/ConsolidationRules.cs;WorkerAI/Logic/ConsolidationSettings.cs" />
     <Compile Remove="Workers/DropGearOnDeath.cs" />
   </ItemGroup>
@@ -51,7 +51,7 @@
 
   <!-- The developer tools: the in-game tests, endpoints and test worlds of Out features. -->
   <ItemGroup Condition="'$(Edition)' == 'Essentials' And '$(MSBuildProjectName)' == 'CastleStoryPlus.DevTools'">
-    <Compile Remove="Tests/AchievementTests.cs;Tests/BaseJobsTests.cs;Tests/CoalStockpileTests.cs;Tests/ConsolidationTests.cs;Tests/DemolishTests.cs;Tests/DirectTaskTests.cs;Tests/GuardianSoundTests.cs;Tests/KitBundleTests.cs;Tests/KitSetCombinerTests.cs;Tests/NoGoZoneTests.cs;Tests/ResourcePriorityTests.cs;Tests/RoadTests.cs;Tests/RoofItemTests.cs;Tests/SavedContentTests.cs;Tests/SprintTests.cs;Tests/TreasureTests.cs;Tests/TreeFarmPlacementTests.cs;Tests/WeatherTests.cs;Tests/WorkerFearTests.cs" />
+    <Compile Remove="Tests/AchievementTests.cs;Tests/BaseJobsTests.cs;Tests/CoalStockpileTests.cs;Tests/ConsolidationTests.cs;Tests/DemolishTests.cs;Tests/DirectTaskTests.cs;Tests/DropKitTests.cs;Tests/GuardianSoundTests.cs;Tests/KitBundleTests.cs;Tests/KitSetCombinerTests.cs;Tests/NoGoZoneTests.cs;Tests/ResourcePriorityTests.cs;Tests/RoadTests.cs;Tests/RoofItemTests.cs;Tests/SavedContentTests.cs;Tests/SprintTests.cs;Tests/TreasureTests.cs;Tests/TreeFarmPlacementTests.cs;Tests/WeatherTests.cs;Tests/WorkerFearTests.cs" />
     <Compile Remove="Endpoints/AchievementEndpoints.cs;Endpoints/NoGoEndpoints.cs;Endpoints/RandomWorldEndpoints.cs;Endpoints/SpawnEndpoints.cs;Endpoints/TreasureEndpoints.cs;Endpoints/WeatherEndpoints.cs;Worlds/PhotoStudio.cs" />
   </ItemGroup>
 

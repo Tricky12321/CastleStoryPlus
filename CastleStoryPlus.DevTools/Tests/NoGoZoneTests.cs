@@ -13,7 +13,7 @@ namespace CastleStoryPlus.DevTools.Tests;
 
 // No-go zones (NoGoZones): a route goes round a zone of the unit's team on open ground (the game's search, and the
 // walk the unit is given, over the navigation mesh in the port), a goal inside a zone is still reached, a unit
-// standing in a zone walks out of it, and an enemy's route ignores the zone.
+// standing in a zone walks out of it, and an enemy's route and another faction ignore the zone.
 [ParallelTests]
 internal static class NoGoZoneTests
 {
@@ -191,5 +191,36 @@ internal static class NoGoZoneTests
 		t.True(report.Valid && report.AStar.Found, "No route for the enemy: " + report.Problem);
 		t.Record("inside", Inside(report.AStar.Nodes, zone));
 		t.AtLeast(1, Inside(report.AStar.Nodes, zone), "Route voxels inside the zone (the straight way)");
+	}
+
+	// #221: a zone is its faction's only. Another player faction (allied or not; the game counts players as allied in
+	// co-op modes) neither heeds nor sees it.
+	[GameTest("NoGoZones", "Another faction, allied or not, does not heed the player's no-go zone")]
+	private static IEnumerator OtherFactionIgnoresZone(TestContext t)
+	{
+		Faction player = Scenario.Player;
+		Faction other = null;
+		foreach (Faction faction in Faction.GetAllFactions())
+		{
+			if (faction != null && faction != player && !faction.isAI && !faction.IsSpectator)
+			{
+				other = faction;
+				break;
+			}
+		}
+		if (other == null)
+		{
+			t.Skip("The game has no other faction that is not the AI's");
+		}
+		XYZ center = Scenario.Site(t, 2 * Reach + 5, 2 * Half + 7, 3);
+		NoGoRect zone = ZoneAt(center);
+		yield return Draw(t, zone);
+		t.Record("other", other.name);
+		t.Record("allied", Affiliation.IsAllied(other, player));
+		t.True(NoGoZones.Heeds(player, player), "The player's faction does not heed its own zone");
+		t.True(NoGoZones.MapFor(player) != null && NoGoZones.MapFor(player).Contains(center.x, center.z), "The player's faction's map has no zone at " + center);
+		t.True(!NoGoZones.Heeds(other, player), "The faction " + other.name + " heeds the player's zone");
+		NoGoMap map = NoGoZones.MapFor(other);
+		t.True(map == null || !map.Contains(center.x, center.z), "The faction " + other.name + " routes round the player's zone");
 	}
 }

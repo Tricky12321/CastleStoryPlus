@@ -8,11 +8,13 @@ using Brix.Game.AI;
 using Brix.Input;
 using Brix.UI.Icons;
 using CastleStoryPlus.Core;
+using CastleStoryPlus.UI;
 using HarmonyLib;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 namespace CastleStoryPlus.Pathfinding;
 
@@ -20,9 +22,10 @@ namespace CastleStoryPlus.Pathfinding;
 // [NoGoZones] ToolKey (N), starts the tool: a left-button drag on the ground marks a rectangle of columns as a zone of
 // the player's faction, Shift held when the drag starts erases instead; right-click, Esc, the button or the key again
 // end it. The drag shows its rectangle as a box (yellow: a zone, red: erasing), as Ctrl+C's area does (CopyPaste), and
-// while the tool runs the game's pickers stand by (no unit selection, no placing). The zones of the player's team are
-// shown on the ground as red cells (their edge brighter): faint all the time ([NoGoZones] AlwaysShow), clearer while
-// the tool runs. A drawing goes through NoGoZones.Request: at once on the host, to the host from a client.
+// while the tool runs the game's pickers stand by (no unit selection, no placing) and a line at the top of the screen
+// says what a zone does. The zones of the player's own faction (no one else's) are shown as red cells (their edge
+// brighter) lying on the ground as it is now: faint all the time ([NoGoZones] AlwaysShow), clearer while the tool
+// runs. A drawing goes through NoGoZones.Request: at once on the host, to the host from a client.
 [Feature(Features.NoGoZones, Features.NoGoZonesInfo)]
 internal static class NoGoZonesTool
 {
@@ -45,10 +48,15 @@ internal static class NoGoZonesTool
 	// While true, the game's pickers are paused so a drag does not select units or place anything.
 	internal static bool Drawing;
 
+	// What a zone does, for the button's tooltip and the line shown while drawing (#221: "no clear function").
+	internal static string Explanation => "No-go zone: your own bricktrons route round the marked area if the detour is at most about " + NoGoZones.CurrentStrength + " blocks longer; no wall is built. A bricktron whose task or start is inside, or that has no other way, still goes in. Only your faction sees and heeds your zones; other players and enemies do not.";
+
+	internal const string Controls = "Drag on the ground to mark, Shift+drag to erase, right-click or Esc to end.";
+
 	private static void Enable()
 	{
 		_key = Plugin.Cfg.Bind("NoGoZones", "ToolKey", KeyCode.N, "With Ctrl held: start or end drawing no-go zones (drag on the ground; Shift+drag erases).");
-		AlwaysShow = Plugin.Cfg.Bind("NoGoZones", "AlwaysShow", true, "Show your team's no-go zones on the ground all the time (faint), not only while drawing them.");
+		AlwaysShow = Plugin.Cfg.Bind("NoGoZones", "AlwaysShow", true, "Show your faction's no-go zones on the ground all the time (faint), not only while drawing them.");
 		SceneManager.activeSceneChanged += (Scene from, Scene to) => Stop();
 		GameUi.GameMenuItems.Extend((GameUi.GameMenuModel menu) =>
 		{
@@ -60,7 +68,7 @@ internal static class NoGoZonesTool
 				Icon = () => GameUi.GameUiState.Icon(IconKeys._UI_Cancel),
 				Hotkey = () => "Ctrl+" + _key.Value,
 				Highlight = () => Drawing,
-				Tooltip = () => "No-go zones: drag on the ground to mark an area your team's units route round (no wall is built; a unit whose goal is inside still goes in). Shift+drag erases, right-click or Esc ends." + (string.IsNullOrEmpty(NoGoZones.LastRefusal) ? string.Empty : "\n" + NoGoZones.LastRefusal),
+				Tooltip = () => Explanation + "\n" + Controls + (string.IsNullOrEmpty(NoGoZones.LastRefusal) ? string.Empty : "\n" + NoGoZones.LastRefusal),
 				OnClick = (bool shift, bool ctrl) => Toggle()
 			});
 		});
@@ -242,13 +250,24 @@ internal static class NoGoZonesTool
 	}
 }
 
-// The zones of the local player's team on the ground: one quad per column, on the column's ground (the map's own top,
-// not a building or block on it), red, the zone's edge brighter. Made again when the zones change and every few
-// seconds (the ground under them is dug or built up).
+// The zones of the local player's faction on the ground: one cell per column, red, the zone's edge brighter. A cell lies
+// on the column's surface as it is now (#221: they were drawn at the map's own height, so over dug ground they floated
+// and under built-up ground they were hidden): the topmost solid voxel from the map's top (blocks built on it climbed,
+// ground dug away searched down), its four corners at the height of that voxel's slope (Voxel.GetNiveaux, as the
+// terrain and the route graph shape it). Made again when the zones change and every few seconds (the ground under them
+// is dug or built up). While the tool runs, a line at the top of the screen says what a zone does.
 [Feature(Features.NoGoZones, Features.NoGoZonesInfo)]
 internal sealed class NoGoZonesView : MonoBehaviour
 {
-	private const float RefreshSeconds = 10f;
+	private const float RefreshSeconds = 5f;
+
+	// How far a cell's surface is searched up from the map's top (blocks built on it) and down (ground dug away).
+	private const int MaxClimb = 48;
+
+	private const int MaxDig = 96;
+
+	// Every corner of a voxel at its top (Voxel.GetNiveaux of a full voxel).
+	private const int FullNiveaux = 0x3333;
 
 	// The most columns drawn (a quad each).
 	private const int MaxCells = 60000;
@@ -281,6 +300,10 @@ internal sealed class NoGoZonesView : MonoBehaviour
 
 	private readonly List<int> _triangles = new List<int>();
 
+	private RectTransform _hint;
+
+	private Text _hintText;
+
 	private void LateUpdate()
 	{
 		try
@@ -293,11 +316,64 @@ internal sealed class NoGoZonesView : MonoBehaviour
 			Hide();
 			enabled = false;
 		}
+		try
+		{
+			RefreshHint();
+		}
+		catch (Exception ex)
+		{
+			Plugin.Log.LogWarning("NoGoZones hint: " + ex.Message);
+			HideHint();
+		}
 	}
 
 	private void OnDisable()
 	{
 		Hide();
+		HideHint();
+	}
+
+	// The mod reloaded: the hint's canvas goes with this component.
+	private void OnDestroy()
+	{
+		if (_hint != null && _hint.parent != null)
+		{
+			Destroy(_hint.parent.gameObject);
+		}
+	}
+
+	// The line at the top of the screen while drawing: what a zone does, the controls and a refusal.
+	private void RefreshHint()
+	{
+		if (!NoGoZonesTool.Drawing)
+		{
+			HideHint();
+			return;
+		}
+		if (_hint == null)
+		{
+			// Kept on the plugin object for the session.
+			Transform canvas = UiKit.CreateCanvas("CastleStoryPlusNoGoHint", transform, 950).transform;
+			canvas.GetComponent<GraphicRaycaster>().enabled = false;
+			_hint = UiKit.CreatePanel("Hint", canvas).GetComponent<RectTransform>();
+			_hint.GetComponent<Image>().raycastTarget = false;
+			UiKit.SetRect(_hint, new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0f, -70f), new Vector2(900f, 96f));
+			_hint.pivot = new Vector2(0.5f, 1f);
+			_hintText = UiKit.CreateText(_hint, string.Empty, 15, UiKit.Yellow, TextAnchor.MiddleCenter);
+			UiKit.SetRect(_hintText.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, new Vector2(-24f, -8f));
+		}
+		string refusal = NoGoZones.LastRefusal;
+		_hintText.text = NoGoZonesTool.Explanation + "\n" + NoGoZonesTool.Controls + (string.IsNullOrEmpty(refusal) ? string.Empty : "\n" + refusal);
+		_hint.sizeDelta = new Vector2(900f, string.IsNullOrEmpty(refusal) ? 96f : 116f);
+		_hint.gameObject.SetActive(true);
+	}
+
+	private void HideHint()
+	{
+		if (_hint != null)
+		{
+			_hint.gameObject.SetActive(false);
+		}
 	}
 
 	private void Hide()
@@ -375,13 +451,12 @@ internal sealed class NoGoZonesView : MonoBehaviour
 					{
 						for (int z = rect.MinZ; z <= rect.MaxZ && cells < MaxCells; z++)
 						{
-							int top = VoxelEngine.GetColumnTop(x, z);
-							if (top <= 0)
+							if (!Surface(x, z, out XYZ ground))
 							{
 								continue;
 							}
 							bool border = !map.Contains(x - 1, z) || !map.Contains(x + 1, z) || !map.Contains(x, z - 1) || !map.Contains(x, z + 1);
-							Quad(x, top - 0.5f + Lift, z, border ? edge : inside);
+							Cell(ground, border ? edge : inside);
 							cells++;
 						}
 					}
@@ -395,23 +470,65 @@ internal sealed class NoGoZonesView : MonoBehaviour
 		_mesh.RecalculateBounds();
 	}
 
-	private void Quad(int x, float y, int z, Color color)
+	// The topmost solid voxel of the column where its ground is now: from the map's own top, up over blocks built on it,
+	// or down through ground dug away. False when the column has no ground within reach (a hole through the island).
+	private static bool Surface(int x, int z, out XYZ ground)
 	{
+		VoxelEngine.GetColumnData(x, z, out int bottom, out int top);
+		ground = new XYZ(x, top - 1, z);
+		if (top <= 0 || bottom >= top)
+		{
+			return false;
+		}
+		if (Voxel.IsNonEmpty(ground))
+		{
+			for (int i = 0; i < MaxClimb && Voxel.IsNonEmpty(new XYZ(x, ground.y + 1, z)); i++)
+			{
+				ground = new XYZ(x, ground.y + 1, z);
+			}
+			return true;
+		}
+		for (int i = 0; i < MaxDig && ground.y > bottom; i++)
+		{
+			ground = new XYZ(x, ground.y - 1, z);
+			if (Voxel.IsNonEmpty(ground))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// A cell on the voxel's top: on terrain each corner at the height of the ground's surface there (a slope, a crust
+	// not filled up), split along the same diagonal as the terrain's own surface; on a block its flat top.
+	private void Cell(XYZ voxel, Color color)
+	{
+		int niveaux = Voxel.IsTerrain(voxel) ? Voxel.GetNiveaux(voxel) : FullNiveaux;
 		int i = _vertices.Count;
-		_vertices.Add(new Vector3(x - 0.5f, y, z - 0.5f));
-		_vertices.Add(new Vector3(x - 0.5f, y, z + 0.5f));
-		_vertices.Add(new Vector3(x + 0.5f, y, z + 0.5f));
-		_vertices.Add(new Vector3(x + 0.5f, y, z - 0.5f));
+		_vertices.Add(Corner(voxel, niveaux, -0.5f, -0.5f));
+		_vertices.Add(Corner(voxel, niveaux, -0.5f, 0.5f));
+		_vertices.Add(Corner(voxel, niveaux, 0.5f, 0.5f));
+		_vertices.Add(Corner(voxel, niveaux, 0.5f, -0.5f));
 		for (int k = 0; k < 4; k++)
 		{
 			_colors.Add(color);
 		}
 		_triangles.Add(i);
 		_triangles.Add(i + 1);
-		_triangles.Add(i + 2);
-		_triangles.Add(i);
+		_triangles.Add(i + 3);
+		_triangles.Add(i + 1);
 		_triangles.Add(i + 2);
 		_triangles.Add(i + 3);
+	}
+
+	private static Vector3 Corner(XYZ voxel, int niveaux, float dx, float dz)
+	{
+		float height = Voxel.ComputeSurfaceHeightFromNiveaux(niveaux, dx, dz);
+		if (float.IsNaN(height) || height < -0.5f || height > 0.5f)
+		{
+			height = 0.5f;
+		}
+		return new Vector3(voxel.x + dx, voxel.y + height + Lift, voxel.z + dz);
 	}
 }
 

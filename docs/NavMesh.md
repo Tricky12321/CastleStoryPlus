@@ -25,7 +25,8 @@ Code: `CastleStoryPlus/Pathfinding/NavMeshExperiment.cs`, `CastleStoryPlus/Pathf
   blocks under a low ceiling (the place to stand on a block is the empty voxel above it).
 - **Areas** (Unity has 32 per agent): 0 ground, 2 a stone road, 3 near trees (the game's `Forest` branches), 4 climb, 5
   step down, 6 ladder, 8 a stockpile's pallets, 9 to 27 ground under a door, one area per faction that owns doors, 28
-  to 31 no-go zones (`NoGoZones`, #200), one area per faction with zones (the fifth and later share).
+  to 31 no-go zones (`NoGoZones`, #200), one area per faction with zones (the fifth and later share: a unit whose
+  faction's zones share an area with another faction's pays for both on the mesh; the A\* takes only its own).
   - Ground under a building (an obstacle with the null pass-through, which no unit's search crosses) is left out of
     the mesh. As an area of its own (7) it bordered the walkable ground with no agent radius in between, so routes
     ran along a building's very edge and, on the voxels, through its first row.
@@ -42,7 +43,7 @@ Code: `CastleStoryPlus/Pathfinding/NavMeshExperiment.cs`, `CastleStoryPlus/Pathf
   - No-go zones (`NoGoZones`) are not in the chunk meshes: each zone rectangle is a modifier box over its columns (every
     height) with its faction's zone area, added to the sources of every build and update, and a zone drawn or erased
     marks the chunks under it, so only their tiles are built again. Every filter lets every unit walk the zone areas;
-    a unit of the zone's team (its faction or an ally) pays `NoGoRules.MeshCost` per metre there (1 + Strength / 5
+    a unit of the zone's faction (not an ally, #221) pays `NoGoRules.MeshCost` per metre there (1 + Strength / 5
     times the ground, 13 by default), as Detour has no price for entering an area. A modifier box takes the area of
     whatever lies under it (a road, a door, a pallet, forest); what the unit may not cross is still refused at the
     voxels by its branch evaluator, and mended or left to the A\*.
