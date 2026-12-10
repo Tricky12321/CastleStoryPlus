@@ -147,6 +147,7 @@ switched off on the host no edition is sent either.
 | `DoorRepair` | In (borderline) | Bug fix: repair zones skipped damaged doors |
 | `DragRelease` | In | Bug fix: a drag build stops when the mouse button is let go |
 | `DropGearOnDeath` | Out (borderline) | Balance: gear is no longer lost |
+| `DropKit` | Out (borderline) | A new order (the game's own hidden "unequip tools" button, shown); gets soldiers back to work with no weapon stand left |
 | `Economy` | Out | Balance: changes the energy a firefly carries |
 | `EditorCameraSave` | Out | A camera convenience: the editor camera kept with a save |
 | `EmptyStockpile` | Out | A new storage control |
