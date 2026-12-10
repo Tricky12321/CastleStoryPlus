@@ -295,6 +295,10 @@ internal static class Features
 
 	public const string SoldierPostsInfo = "A post of its own for each unit: \"Set post\" in the action wheel keeps the place each selected unit stands on, \"Back to post\" sends them there, and a call to arms sends units with a post there instead of to their class's rally point.";
 
+	public const string DropKit = "DropKit";
+
+	public const string DropKitInfo = "\"Drop kit\" in the action wheel of the player's soldiers: they drop their kit on the ground where they stand and become builders who go back to work, so builders can be had even when every weapon stand is destroyed. The kit stays an item (one bundle with KitBundles) that the workers store on a stand later.";
+
 	public const string MixedRacks = "MixedRacks";
 
 	public const string MixedRacksInfo = "A weapon stand holds the weapons and armour of all soldier classes at once (as many weapons, props and hats as before, any classes mixed); equipping takes one whole kit of a single class (see [MixedRacks]).";
