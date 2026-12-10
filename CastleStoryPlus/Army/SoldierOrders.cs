@@ -254,10 +254,10 @@ internal static class SoldierOrdersWheel
 		}
 		if (text.Contains("BUTTON HoldFireON") && !text.Contains("BUTTON " + GuardButton))
 		{
-			text += Button(GuardButton, "Guard here", "Condition_" + GuardButton + "Label", "_Defend_Area", "Stay on this place and shoot every enemy in range from here: no running out to the enemy or to a better shot (or again to stop guarding).");
+			text += Button(GuardButton, "Guard here", "Condition_" + GuardButton + "Label", "_Defend_Area", "Stay on this place and shoot every enemy in range from here, without running out to the enemy or to a better shot. Click again to stop guarding.");
 			text += Button(SetPostButton, "Set post", null, "_UI_Flag", "Each selected unit keeps the place it stands on as its post. A call to arms sends it there, and Back to post too.");
 			text += Button(BackToPostButton, "Back to post", null, "_Bricktron_MoveTo", "Send the selected units to their posts.");
-			text += Button(ClearPostButton, "Clear post", null, "Cancel", "Forget the posts of the selected units: a call to arms sends them to the rally point of their class again.");
+			text += Button(ClearPostButton, "Clear post", null, "Cancel", "Forget the posts of the selected units. A call to arms sends them to the rally point of their class again.");
 			return text;
 		}
 		if (!text.Contains("MENU ArcherSelf") || text.Contains("Button: " + GuardButton) || text.Contains("Button: " + SetPostButton))

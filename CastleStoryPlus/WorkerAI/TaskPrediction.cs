@@ -55,11 +55,22 @@ internal static class TaskPrediction
 	// The task each worker was last given by a prediction (RouteView colours its route).
 	private static readonly Dictionary<Labor, Task> Predicted = new Dictionary<Labor, Task>();
 
-	// A predicted task that has not started by then never will (see PredictionWatch).
-	private const float StartSeconds = 2f;
+	// A predicted task that has not started by then never will (see PredictionWatch). A task that starts does so within a
+	// few ticks; 2 s (checked every 0.5 s) left such a worker standing up to 2.5 s, now at most 1.25 s (#256).
+	private const float StartSeconds = 1f;
 
-	// When each predicted task was given.
+	// How often PredictionWatch looks.
+	private const float WatchSeconds = 0.25f;
+
+	// Frames a predicted task gets to start besides StartSeconds. The worker starts it in AI ticks, and below 25 fps a
+	// second holds fewer than 50 of them (AiTickCap); every frame there runs at least one, so a task about to start is
+	// not let go at a low frame rate (at 25 fps and more StartSeconds is the longer wait).
+	private const int StartFrames = 25;
+
+	// When each predicted task was given, and in which frame.
 	private static readonly Dictionary<Task, float> Given = new Dictionary<Task, float>();
+
+	private static readonly Dictionary<Task, int> GivenFrame = new Dictionary<Task, int>();
 
 	private static void Enable()
 	{
@@ -69,6 +80,7 @@ internal static class TaskPrediction
 			SearchChose.Clear();
 			LastArea.Clear();
 			Given.Clear();
+			GivenFrame.Clear();
 		});
 		Plugin.Root.AddComponent<PredictionWatch>();
 	}
@@ -91,7 +103,7 @@ internal static class TaskPrediction
 			{
 				return;
 			}
-			_next = Time.time + 0.5f;
+			_next = Time.time + WatchSeconds;
 			_done.Clear();
 			foreach (KeyValuePair<Task, float> entry in Given)
 			{
@@ -102,7 +114,7 @@ internal static class TaskPrediction
 					_done.Add(task);
 					continue;
 				}
-				if (Time.time - entry.Value < StartSeconds || labor.CurrentTask != task)
+				if (Time.time - entry.Value < StartSeconds || (GivenFrame.TryGetValue(task, out int frame) && Time.frameCount - frame < StartFrames) || labor.CurrentTask != task)
 				{
 					continue;
 				}
@@ -119,6 +131,7 @@ internal static class TaskPrediction
 			foreach (Task task in _done)
 			{
 				Given.Remove(task);
+				GivenFrame.Remove(task);
 			}
 		}
 	}
@@ -140,6 +153,7 @@ internal static class TaskPrediction
 		}
 		labor.CurrentTask = null;
 		Given.Remove(task);
+		GivenFrame.Remove(task);
 		Plugin.Log.LogInfo("TaskPrediction: " + labor.name + " had a task it never started (" + task.Description + "), let go: " + why);
 		Trace(labor, "the task never started, let go: " + why);
 		return true;
@@ -295,6 +309,7 @@ internal static class TaskPrediction
 		if (labor.PendingTask != null)
 		{
 			Given[labor.PendingTask] = Time.time;
+			GivenFrame[labor.PendingTask] = Time.frameCount;
 		}
 		Trace(labor, "next task predicted: " + action + " at " + name);
 	}
@@ -384,6 +399,7 @@ internal static class TaskPrediction
 		if (labor.PendingTask != null)
 		{
 			Given[labor.PendingTask] = Time.time;
+			GivenFrame[labor.PendingTask] = Time.frameCount;
 		}
 		Trace(labor, "next task predicted: " + best.name + " in " + project.GetType().Name + " (" + checkedGoals + " tasks checked, " + Clock.Elapsed.TotalMilliseconds.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + " ms)");
 	}
