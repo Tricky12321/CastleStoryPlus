@@ -21,7 +21,8 @@ namespace CastleStoryPlus.Diagnostics;
 // Diagnostic log for bricktrons that freeze (issue #199: a bricktron put on a task the moment the task ended froze for
 // good in a co-op game; VanishedTask fixed the cases found, but the freeze could not be reproduced). Log only: nothing
 // here changes what a bricktron does. Every peer (host and clients) writes its own view to the BepInEx log
-// (BepInEx/LogOutput.log), each episode once, as a warning: a player's bricktron that is not dead or pooled but for a
+// (CastleStoryPlus-Unity6/BepInEx/LogOutput.log), each episode once, as a warning; a client only of its own player's
+// bricktrons (#255: it has not got the other players' task groups, so their copies always sat without one): a player's bricktron that is not dead or pooled but for a
 // few seconds (FrozenUnitRules.HierarchySeconds) is switched off, sits under a pool's container or under a task
 // released to the pool, has no task group (or one that is gone), or sits outside its task group's crew holder; and
 // when such a bricktron is fine again. With [Debug] FrozenUnitStallLog (default off) the host also writes, as
@@ -127,10 +128,15 @@ internal sealed class FrozenUnitLog : MonoBehaviour
 		bool host = NetworkServer.active;
 		bool watchStall = host && _stall != null && _stall.Value;
 		float now = Time.time;
+		Faction own = (User.LocalUser != null) ? User.LocalUser.faction : null;
 		foreach (Labor labor in Labors)
 		{
 			try
 			{
+				if (!FrozenUnitRules.Watches(host, own != null && labor.faction == own))
+				{
+					continue;
+				}
 				Look(labor, host, watchStall, now);
 			}
 			catch (System.Exception ex)
@@ -287,7 +293,7 @@ internal sealed class FrozenUnitLog : MonoBehaviour
 			.Append(" | parent ").Append(ParentPath(labor.transform))
 			.Append(" | group ").Append(Describe(labor.Project))
 			.Append(" | autonomy ").Append((autonomy != null) ? autonomy.Id.ToString() : "-")
-			.Append(" | activity ").Append(labor.Activity)
+			.Append(" | activity ").Append(host ? labor.Activity.ToString() : "- (host only)")
 			.Append(" | task ").Append(Describe(labor.CurrentTask))
 			.Append(" | pending ").Append(Describe(labor.PendingTask))
 			.Append(" | queued ").Append(labor.InstructionQueue.Count)
@@ -420,14 +426,19 @@ internal sealed class FrozenUnitLog : MonoBehaviour
 	// A hire into a task that is gone, refused by VanishedTask: who the bricktron is, the task, and who asked.
 	internal static void HireRefused(Project project, Labor labor)
 	{
+		// A client's refusal only keeps its own copy of the bricktron out of the task; the host's hire is the one that
+		// counts and is logged there. The client's were the game's pool putting its tasks away as a game is left (#255).
+		if (!NetworkServer.active)
+		{
+			return;
+		}
 		if (!Once("hire " + labor.InstanceId() + " " + (((object)project != null) ? project.InstanceId() : 0)))
 		{
 			return;
 		}
 		Plugin.Log.LogWarning("VanishedTask: hire refused: " + labor.name + " was not put on " + Describe(project) + ", the task is gone (#199)"
 			+ " | asked by " + (Asker ?? ("the game (" + Callers() + ")"))
-			+ " | " + (NetworkServer.active ? "host" : "client")
-			+ " | " + Brief(labor));
+			+ " | host | " + Brief(labor));
 	}
 
 	// The game's methods that asked, nearest first: those outside the mod, past the hire itself.

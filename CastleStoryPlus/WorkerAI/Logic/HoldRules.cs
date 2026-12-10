@@ -11,8 +11,12 @@ internal static class HoldRules
 	// After a dig order, carrying something or not.
 	public const float DigSeconds = 10f;
 
-	// The default of [WorkerAI] MoveHoldSeconds: after a move order (issue #211).
-	public const float MoveSeconds = 60f;
+	// The default of [WorkerAI] MoveHoldSeconds: after a move order (issue #211). It was 60 s; a minute of standing about
+	// after every move was felt as a long wait (#256), and 15 s is still time enough to give the next order.
+	public const float MoveSeconds = 15f;
+
+	// The default of [WorkerAI] MoveHoldSeconds before #256; a config still holding it is moved to MoveSeconds.
+	public const float OldMoveSeconds = 60f;
 
 	// Why a bricktron waits after an order, if it does.
 	public enum Kind

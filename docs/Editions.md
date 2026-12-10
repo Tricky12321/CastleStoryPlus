@@ -147,7 +147,9 @@ switched off on the host no edition is sent either.
 | `DoorRepair` | In (borderline) | Bug fix: repair zones skipped damaged doors |
 | `DragRelease` | In | Bug fix: a drag build stops when the mouse button is let go |
 | `DropGearOnDeath` | Out (borderline) | Balance: gear is no longer lost |
+| `DropKit` | Out (borderline) | A new order (the game's own hidden "unequip tools" button, shown); gets soldiers back to work with no weapon stand left |
 | `Economy` | Out | Balance: changes the energy a firefly carries |
+| `EditorCameraSave` | Out | A camera convenience: the editor camera kept with a save |
 | `EmptyStockpile` | Out | A new storage control |
 | `EnemyDigThrough` | In | Enemy AI and getting unstuck: waves with no route dig their way to their target |
 | `EnemyStuckReset` | In | AI failsafe: stuck enemy wave units are put back at a spawn point |
@@ -237,6 +239,7 @@ switched off on the host no edition is sent either.
 | `StockpilePickup` | In | Bug fix: fetching no longer fails when the chosen item was taken |
 | `StockpileSpill` | Out (borderline) | Balance: demolished storage keeps its contents |
 | `StockpileTooltip` | Out | A new information display |
+| `StrandedItems` | In | Bug fix: items stuck on buildings where workers cannot reach them |
 | `StuckEscape` | In | Worker AI: a bricktron shut in a hole digs its way out |
 | `StuckReset` | In | AI failsafe: hanging workers start afresh |
 | `SystemLog` | In | Diagnostics (debug mode only) |
@@ -265,6 +268,7 @@ switched off on the host no edition is sent either.
 | `WiderVision` | Out | Balance: units see further |
 | `WildPlants` | Out | New world behaviour |
 | `WoodOverhang` | Out | Changes the building support rules |
+| `WorkerFear` | Out | A new combat behaviour: unarmed workers run from enemies |
 | `WorkerAI` | In | Worker AI: starts work, helps other groups, picks targets by walking distance |
 | `WorkLimit` | Out | A new task control |
 | `WorkshopFetchRange` | Out | A new workshop control |

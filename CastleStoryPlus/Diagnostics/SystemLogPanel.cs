@@ -13,9 +13,11 @@ using static CastleStoryPlus.UI.UiKit;
 namespace CastleStoryPlus.Diagnostics;
 
 // The system log window, toggled with F9 ([Debug] SystemLogKey) while debug mode is on. Three tabs:
-// - Bricktrons: every bricktron of the player's faction (or of all factions) with its job, activity, task, how long
-//   it has been on it and what it carries; idle ones in yellow, fighting ones in red, ones on the same task for over
-//   two minutes in orange. Tasks only exist on the host, so a multiplayer client sees jobs and activities only.
+// - Bricktrons: every bricktron of the player's team (the player's faction and the factions allied to it), or of all
+//   factions, with its job, activity, task, how long it has been on it and what it carries; idle ones in yellow,
+//   fighting ones in red, ones on the same task for over two minutes in orange. Activities and tasks only exist on the
+//   host, so a multiplayer client gets them for its team's bricktrons from the host (SystemLogSync, #254); a bricktron
+//   the host sent nothing about (another team's, or before the first answer) shows "?".
 // - Problems: errors and warnings of the game, the mod and Harmony, and bricktron tasks that failed (SystemLog).
 //   Click one to see its details.
 // - Log: the mod's own log lines.
@@ -213,7 +215,7 @@ internal class SystemLogPanel : MonoBehaviour
 		int problems = SystemLog.Problems().Count;
 		_problemsTabLabel.text = (problems > 0) ? ("Problems (" + problems + ")") : "Problems";
 		_factionLabel.transform.parent.gameObject.SetActive(_tab == Tab.Bricktrons);
-		_factionLabel.text = _allFactions ? "All factions" : "My faction";
+		_factionLabel.text = _allFactions ? "All factions" : "My team";
 		_detailsBox.SetActive(_tab != Tab.Bricktrons);
 		switch (_tab)
 		{
@@ -231,11 +233,16 @@ internal class SystemLogPanel : MonoBehaviour
 
 	private void ShowBricktrons()
 	{
+		bool host = NetworkServer.active;
+		if (!host)
+		{
+			SystemLogSync.Request();
+		}
 		Faction local = (User.LocalUser != null) ? User.LocalUser.faction : null;
 		List<Labor> labors = new List<Labor>();
 		foreach (Labor labor in Live<Labor>.Active())
 		{
-			if (labor != null && (_allFactions || (local != null && local.IsSame(labor.gameObject))))
+			if (labor != null && (_allFactions || SystemLogSync.OnTeam(local, labor)))
 			{
 				labors.Add(labor);
 			}
@@ -245,13 +252,44 @@ internal class SystemLogPanel : MonoBehaviour
 		int idle = 0;
 		int fighting = 0;
 		int stuck = 0;
+		int unknown = 0;
 		Header("Name", "Job", "Activity", "Task", "Time", "Carrying");
 		foreach (Labor labor in labors)
 		{
-			Task task = labor.CurrentTask;
-			float seconds = (task != null) ? (Time.time - task.TaskStartedTimestamp) : 0f;
+			Activity activity;
+			bool hasTask;
+			string taskText;
+			float seconds;
+			if (host)
+			{
+				Task task = labor.CurrentTask;
+				activity = labor.Activity;
+				hasTask = task != null;
+				taskText = hasTask ? task.Description : null;
+				seconds = hasTask ? (Time.time - task.TaskStartedTimestamp) : 0f;
+			}
+			else if (SystemLogSync.TryGet(labor, out SystemLogSync.Report report))
+			{
+				activity = report.Activity;
+				hasTask = report.HasTask;
+				taskText = report.Task;
+				seconds = report.Seconds;
+			}
+			else
+			{
+				// A client without the host's answer: the bricktron's own activity is not synced (it would read Fighting).
+				unknown++;
+				string unknownJob = (labor.Occupation != null) ? labor.Occupation.CurrentJob.ToString() : "?";
+				string unknownCarrying = (labor.recepteur == null || labor.recepteur.IsEmpty()) ? string.Empty : labor.recepteur.ContentString();
+				Row(TextColor, null, labor.gameObject.name, unknownJob, "?", "(no data from the host)", string.Empty, unknownCarrying);
+				if (_rows.childCount >= MaxRows)
+				{
+					break;
+				}
+				continue;
+			}
 			Color color = TextColor;
-			switch (labor.Activity)
+			switch (activity)
 			{
 				case Activity.Fighting:
 					fighting++;
@@ -266,22 +304,22 @@ internal class SystemLogPanel : MonoBehaviour
 					working++;
 					break;
 			}
-			if (task != null && seconds > StuckSeconds && labor.Activity == Activity.Working)
+			if (hasTask && seconds > StuckSeconds && activity == Activity.Working)
 			{
 				stuck++;
 				color = Stuck;
 			}
 			string job = (labor.Occupation != null) ? labor.Occupation.CurrentJob.ToString() : "?";
-			string description = (task != null) ? (string.IsNullOrEmpty(task.Description) ? "(task)" : task.Description) : (NetworkServer.active ? "-" : "(host only)");
-			string time = (task != null) ? FormatSeconds(seconds) : string.Empty;
+			string description = hasTask ? (string.IsNullOrEmpty(taskText) ? "(task)" : taskText) : "-";
+			string time = hasTask ? FormatSeconds(seconds) : string.Empty;
 			string carrying = (labor.recepteur == null || labor.recepteur.IsEmpty()) ? string.Empty : labor.recepteur.ContentString();
-			Row(color, null, labor.gameObject.name, job, labor.Activity.ToString(), description, time, carrying);
+			Row(color, null, labor.gameObject.name, job, activity.ToString(), description, time, carrying);
 			if (_rows.childCount >= MaxRows)
 			{
 				break;
 			}
 		}
-		_summary.text = labors.Count + " bricktrons: " + working + " working, " + idle + " idle, " + fighting + " fighting" + ((stuck > 0) ? (", " + stuck + " on the same task for over 2 min") : string.Empty);
+		_summary.text = labors.Count + " bricktrons: " + working + " working, " + idle + " idle, " + fighting + " fighting" + ((stuck > 0) ? (", " + stuck + " on the same task for over 2 min") : string.Empty) + ((unknown > 0) ? (", " + unknown + " without data from the host") : string.Empty);
 	}
 
 	private void ShowEntries(List<SystemLog.Entry> entries, string empty)

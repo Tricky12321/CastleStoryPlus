@@ -60,6 +60,10 @@ public static class Entrypoint
 					Log(gameDir, "no Unity 6 port in " + portDir + " after the update");
 					Environment.Exit(1);
 				}
+				if (first)
+				{
+					PointToPortLog(gameDir);
+				}
 				first = false;
 				DateTime started = DateTime.Now;
 				Process port = Process.Start(start);
@@ -88,6 +92,46 @@ public static class Entrypoint
 			Log(gameDir, "could not start the Unity 6 port: " + ex);
 		}
 	}
+
+	// The original game's BepInEx no longer runs (doorstop starts this launcher), so <game>/BepInEx/LogOutput.log is the
+	// log of a Castle Story Plus for the original game, from before the port, and was sent with bug reports in place of
+	// the port's log (#255). It is kept as LogOutput.old.log, and LogOutput.log says where the port's log is.
+	private static void PointToPortLog(string gameDir)
+	{
+		string bepinex = Path.Combine(gameDir, "BepInEx");
+		string log = Path.Combine(bepinex, "LogOutput.log");
+		try
+		{
+			if (!File.Exists(log))
+			{
+				return;
+			}
+			string firstLine;
+			using (StreamReader reader = new StreamReader(log))
+			{
+				firstLine = reader.ReadLine() ?? string.Empty;
+			}
+			if (firstLine.StartsWith(PortLogNote, StringComparison.Ordinal))
+			{
+				return;
+			}
+			string old = Path.Combine(bepinex, "LogOutput.old.log");
+			if (File.Exists(old))
+			{
+				File.Delete(old);
+			}
+			File.Move(log, old);
+			string portLog = Path.Combine(Path.Combine(Path.Combine(gameDir, PortFolder), "BepInEx"), "LogOutput.log");
+			File.WriteAllText(log, PortLogNote + Environment.NewLine + "Castle Story Plus runs on the Unity 6 port. Its log (to send with a bug report) is:" + Environment.NewLine + portLog + Environment.NewLine + "The log that was here, from before the port, is LogOutput.old.log." + Environment.NewLine);
+			Log(gameDir, "BepInEx/LogOutput.log (from before the port) moved to LogOutput.old.log; it now says where the port's log is");
+		}
+		catch (Exception ex)
+		{
+			Log(gameDir, "could not point BepInEx/LogOutput.log to the port's log: " + ex.Message);
+		}
+	}
+
+	private const string PortLogNote = "This is not the Castle Story Plus log.";
 
 	// The game's folder: doorstop's own path is <game>/BepInEx/core/CastleStoryPlus.PortLauncher.dll.
 	private static string GameDir()

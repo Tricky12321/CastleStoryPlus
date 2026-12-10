@@ -26,7 +26,14 @@ namespace CastleStoryPlus.WorkerAI;
 //   214) and the host resets the sender's own team only. Asked for while the game is paused (the Escape menu pauses a
 //   single player game), the reset waits until the game runs again: the workers' behaviour does not run while paused,
 //   so a task let go of then was only half let go of (#142). A worker marked as fighting is reset too, and legs that
-//   cannot move are put back on their feet (LocomotionRecovery, #156).
+//   cannot move are put back on their feet (LocomotionRecovery, #156). Soldiers are reset too (#255): an order or
+//   fight they hang in is let go of and their legs put back on their feet, their stance stays. The host's handler of
+//   the command is kept registered whichever of the level and the network server starts first, and the command is
+//   written to the log on both sides.
+// - A player's "shoot at" order (an archer told to aim at a place or a thing) that has not ended after
+//   RecoveryRules.ShootOrderSeconds is ended (#255): the order waits for its arrow, and an aim that ended without a
+//   shot and without a failure (the bow lowered, the turn on the spot not matched) left it waiting for good; while it
+//   waits, the instinct does not send the archer to fight (PlayerOrdersFirst), so it stood frozen.
 // - A loop of failed tasks: a worker whose tasks fail again and again (a block no one can get to, a build that has run
 //   out of planks, an item that fell off the map) lets go of what it holds, and when the loop comes back within two
 //   minutes it waits longer before it looks again. A worker locked to a task goes free (it stays a member of the task, so
@@ -50,6 +57,8 @@ internal sealed class BricktronRecovery : MonoBehaviour
 	private sealed class ResetNetMessage : MessageBase
 	{
 	}
+
+	private static readonly NetworkMessageDelegate ResetHandler = ResetReceived;
 
 	// The failed tasks in a row of one worker on one task area or goal.
 	private sealed class Run
@@ -107,7 +116,7 @@ internal sealed class BricktronRecovery : MonoBehaviour
 				Id = "resetBricktrons",
 				Label = () => "Reset bricktrons",
 				Icon = () => GameUi.GameUiState.Icon(IconKeys.UI_Reset),
-				Tooltip = () => "Every bricktron of your team lets go of its task, queued task and reservations and looks for work afresh (what it carries stays in its hands). Use it when bricktrons stand frozen." + (string.IsNullOrEmpty(LastResult) ? string.Empty : "\n" + LastResult),
+				Tooltip = () => "Every bricktron of your team lets go of its task, queued task and reservations and looks for work afresh (what it carries stays in its hands); soldiers let go of the order or fight they hang in. Use it when bricktrons stand frozen." + (string.IsNullOrEmpty(LastResult) ? string.Empty : "\n" + LastResult),
 				OnClick = (bool shift, bool ctrl) => LastResult = Request()
 			});
 		});
@@ -120,8 +129,20 @@ internal sealed class BricktronRecovery : MonoBehaviour
 		if (NetworkServer.active)
 		{
 			NetworkServer.UnregisterHandler(ResetMessage);
-			NetworkServer.RegisterHandler(ResetMessage, ResetReceived);
+			NetworkServer.RegisterHandler(ResetMessage, ResetHandler);
 		}
+	}
+
+	// Host: the clients' reset command is handled here, also when the network server started (or started again) after
+	// the level was ready, and not by ModMessages' handler that ignores it (#255).
+	private static void KeepHandler()
+	{
+		if (NetworkServer.handlers.TryGetValue(ResetMessage, out NetworkMessageDelegate handler) && handler == ResetHandler)
+		{
+			return;
+		}
+		NetworkServer.UnregisterHandler(ResetMessage);
+		NetworkServer.RegisterHandler(ResetMessage, ResetHandler);
 	}
 
 	// ---- the reset
@@ -150,7 +171,13 @@ internal sealed class BricktronRecovery : MonoBehaviour
 		{
 			return "Not connected to a host.";
 		}
-		client.Send(ResetMessage, new ResetNetMessage());
+		// UNet drops the message when the client is not connected (its error goes to Unity's log only, not BepInEx's).
+		if (!client.Send(ResetMessage, new ResetNetMessage()))
+		{
+			Plugin.Log.LogWarning("BricktronRecovery: the reset of the bricktrons of " + team.name + " could not be sent to the host (connected " + client.isConnected + ")");
+			return "Could not reach the host: your bricktrons were not reset.";
+		}
+		Plugin.Log.LogInfo("BricktronRecovery: asked the host to reset the bricktrons of " + team.name);
 		return "Asked the host to reset your bricktrons (the host needs the StuckReset feature on).";
 	}
 
@@ -163,11 +190,14 @@ internal sealed class BricktronRecovery : MonoBehaviour
 		}
 		Faction team = Multiplayer.ConnectionTeams.TeamOf(netMsg.conn);
 		float last = (team != null && LastReset.TryGetValue(team, out float at)) ? at : -1f;
+		string from = "connection " + ((netMsg.conn != null) ? netMsg.conn.connectionId.ToString() : "?");
 		if (!RecoveryRules.AcceptResetCommand(team != null, last, Time.time))
 		{
+			Plugin.Log.LogInfo("BricktronRecovery: a reset asked for by " + from + " ignored (" + ((team == null) ? "no team found for it" : "asked again too soon") + ")");
 			return;
 		}
 		LastReset[team] = Time.time;
+		Plugin.Log.LogInfo("BricktronRecovery: " + from + " asked for a reset of the bricktrons of " + team.name);
 		if (!RecoveryRules.CanResetNow(Time.timeScale))
 		{
 			PendingResets.Add(team);
@@ -227,7 +257,7 @@ internal sealed class BricktronRecovery : MonoBehaviour
 			Forget(labor);
 			try
 			{
-				if (Unstick(labor))
+				if (Unstick(labor) || UnstickSoldier(labor))
 				{
 					count++;
 				}
@@ -278,6 +308,41 @@ internal sealed class BricktronRecovery : MonoBehaviour
 		}
 		LocomotionRecovery.ResetLegs(labor, "reset");
 		return true;
+	}
+
+	// A soldier of the player's (#255; soldiers were left out, so one that hung in an order stayed frozen until the game
+	// was loaded again): its queued order and its order or fight are let go of, and legs that cannot move are put back on
+	// their feet. Its stance (holding its position, waiting for orders) stays: the end of the order moves it on as the
+	// end of any order does, and one left waiting for an order without any goes back to its instinct the same way.
+	private static bool UnstickSoldier(Labor labor)
+	{
+		if (!IsPlayersSoldier(labor) || labor.IsPhasedOut)
+		{
+			return false;
+		}
+		labor.PendingTask = null;
+		HoldAfterOrder.Release(labor);
+		if (labor.CurrentTask != null && labor.Operable == null)
+		{
+			labor.AbortWorkSignal.Invoke(TaskResult.ProjectCancelledTask);
+		}
+		else if (labor.CurrentTask == null && labor.Autonomy != null && (labor.Autonomy.Id == AutonomyStatus.Ids.waitForOrder || labor.Autonomy.Id == AutonomyStatus.Ids.waitForOrderDefensive))
+		{
+			labor.Autonomy = labor.Autonomy.OnTaskEnded;
+		}
+		LocomotionRecovery.ResetLegs(labor, "reset");
+		return true;
+	}
+
+	// A bricktron of a player's that is not a worker (a soldier).
+	internal static bool IsPlayersSoldier(Labor labor)
+	{
+		if (labor.IsNullOrReleased() || labor.faction == null || labor.faction.isAI)
+		{
+			return false;
+		}
+		Profession profession = (labor.Occupation != null) ? labor.Occupation.GetProfession() : null;
+		return profession != null && !profession.IsWorker();
 	}
 
 	// A locked worker goes free but stays a member of its task (the task's work brings it back, as with the game's
@@ -403,6 +468,7 @@ internal sealed class BricktronRecovery : MonoBehaviour
 		{
 			return;
 		}
+		KeepHandler();
 		RunPendingResets();
 		if (Loops.Count > 0)
 		{
@@ -430,6 +496,7 @@ internal sealed class BricktronRecovery : MonoBehaviour
 		{
 			try
 			{
+				CheckShootOrder(labor);
 				CheckTarget(labor);
 			}
 			catch (System.Exception ex)
@@ -439,6 +506,37 @@ internal sealed class BricktronRecovery : MonoBehaviour
 		}
 		Prune();
 		CheckVoidItems();
+	}
+
+	// ---- a player's shot that never ends (#255)
+
+	// Host: a player's "shoot at" order that has run for RecoveryRules.ShootOrderSeconds is ended. The order waits for
+	// its arrow to be let off or the aim to fail; an aim that ended without either (the bow lowered, a turn on the spot
+	// that did not reach its target) left the archer waiting for good, and while a player's order runs the instinct does
+	// not send it to fight (PlayerOrdersFirst).
+	private static void CheckShootOrder(Labor labor)
+	{
+		Task task = (labor != null) ? labor.CurrentTask : null;
+		if (task == null || task.Status != TaskProgression.Running || task.InitialPackage == null || task.InitialPackage.DecisionSource != Labor.DecisionSource.User)
+		{
+			return;
+		}
+		if (task.Description != Order.Combat.ShootAt.Description || labor.IsPhasedOut || labor.faction == null || labor.faction.isAI)
+		{
+			return;
+		}
+		if (!RecoveryRules.ShootOrderHung(task.TaskStartedTimestamp, Time.time))
+		{
+			return;
+		}
+		Plugin.Log.LogInfo("BricktronRecovery: " + labor.name + "'s shot ordered by the player has not ended after " + Mathf.RoundToInt(Time.time - task.TaskStartedTimestamp) + " s (legs " + LegsState(labor) + "): order ended");
+		labor.AbortWorkSignal.Invoke(TaskResult.WorkerFailed);
+	}
+
+	private static string LegsState(Labor labor)
+	{
+		Locomotion4 legs = LocomotionRecovery.LegsOf(labor);
+		return (legs != null) ? legs.state.ToString() : "-";
 	}
 
 	private static void CheckTarget(Labor labor)

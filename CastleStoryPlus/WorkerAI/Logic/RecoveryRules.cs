@@ -22,6 +22,16 @@ internal static class RecoveryRules
 	// A client may ask for a reset this often at most.
 	public const float MinResetGap = 2f;
 
+	// A player's "shoot at" order (one shot: turn, draw, aim, let off) that has run this long hangs (#255). The aim
+	// itself gives up after 3 s without a clear shot, and a bow left drawn is lowered after 10 s.
+	public const float ShootOrderSeconds = 20f;
+
+	// Whether a player's "shoot at" order that started at startedAt (game time; 0 or less: not started) hangs now.
+	public static bool ShootOrderHung(float startedAt, float now)
+	{
+		return startedAt > 0f && now - startedAt > ShootOrderSeconds;
+	}
+
 	// A task ended: the times of the recent failures in a row, with the new one added (or cleared by a task done
 	// well). True when the failures now make a loop (the list is cleared then, so the next loop needs a full run).
 	public static bool RecordOutcome(List<float> failures, float now, bool failed)
