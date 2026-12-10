@@ -41,6 +41,9 @@ internal sealed class EnemyDigThrough : MonoBehaviour
 
 	private const float AdvanceSeconds = 0.5f;
 
+	// A unit seen breaking something this recently still counts as breaking (between its swings it stands still).
+	private const float BreakMemorySeconds = 3f * CheckSeconds;
+
 	// A plan looks this many places at most and this far (blocks, each way) from the unit.
 	private const int MaxSearch = 30000;
 
@@ -123,6 +126,8 @@ internal sealed class EnemyDigThrough : MonoBehaviour
 		public XYZ FailedAt;
 
 		public float FailedUntil;
+
+		public float LastBreak = float.MinValue;
 	}
 
 	private static readonly Dictionary<Labor, Dig> Digs = new Dictionary<Labor, Dig>();
@@ -266,13 +271,20 @@ internal sealed class EnemyDigThrough : MonoBehaviour
 		Vector3 at = labor.transform.position;
 		XYZ beacon = raid.BalisePosition;
 		float distance = Vector3.Distance(at, beacon.ToVector3());
-		// In its target zone, or fighting or breaking something: it is where it should be, or working its way there.
-		if (WaveRaiders.InZone(raid, at) || WaveRaiders.IsBusy(labor))
+		// In its target zone, or fighting: it is where it should be, or busy with an enemy.
+		if (WaveRaiders.InZone(raid, at) || WaveRaiders.IsFighting(labor))
 		{
 			watch.Clock.Restart(distance, now);
 			return false;
 		}
-		float seconds = (StuckSeconds != null) ? StuckSeconds.Value : EnemyStuckRules.DefaultDigSeconds;
+		// Breaking something (a wall it sieges, the ground beside it) it is working its way, and is given longer; but
+		// the game's own breaking out of a pit gets about a block up a minute, which must not hold the dig off for good.
+		if (WaveRaiders.IsBusy(labor))
+		{
+			watch.LastBreak = now;
+		}
+		bool breaking = now - watch.LastBreak <= BreakMemorySeconds;
+		float seconds = EnemyStuckRules.DigSeconds((StuckSeconds != null) ? StuckSeconds.Value : EnemyStuckRules.DefaultDigSeconds, breaking);
 		if (!watch.Clock.Update(distance, now, seconds) || !mayPlan || Digs.Count >= MaxDiggers || DiggersOf(raid) >= MaxDiggersPerRaid)
 		{
 			return false;

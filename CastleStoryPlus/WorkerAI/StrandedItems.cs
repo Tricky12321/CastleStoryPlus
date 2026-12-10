@@ -25,7 +25,7 @@ namespace CastleStoryPlus.WorkerAI;
 // looks round every placed building every few seconds; a loose item that lies still on it (the building holds it up)
 // and that the workers cannot walk to (the route map, when it is there) is put on open ground beside the building, the
 // nearest place the workers can reach, else the nearest ground. Items stuck in a saved game are moved the same way
-// soon after it is loaded.
+// soon after it is loaded. The roofs of the mod's large buildings are RoofItems' while it is on.
 [Feature(Features.StrandedItems, Features.StrandedItemsInfo)]
 internal static class StrandedItems
 {
@@ -204,11 +204,29 @@ internal static class StrandedItems
 	// A finished, placed building (not a blueprint, not a unit), of the kinds an item can get stuck on.
 	private static bool IsBuilding(GameObject go, Factory.AssetKey key)
 	{
-		if (key == null || key.Factory != BuildingFactory || NotBuildings.Contains(key.Name))
+		if (key == null || key.Factory != BuildingFactory || NotBuildings.Contains(key.Name) || RoofCleaned(key))
 		{
 			return false;
 		}
 		return !go.IsNullOrReleased() && go.activeInHierarchy && go.GetComponent<Blueprint>() == null && go.GetComponent<Labor>() == null;
+	}
+
+	// The mod's large buildings whose roof RoofItems looks after (when it is on): their roof is all an item can rest on,
+	// and two features moving the same item raced each other.
+	private static bool RoofCleaned(Factory.AssetKey key)
+	{
+		if (!Plugin.IsEnabled(Features.RoofItems))
+		{
+			return false;
+		}
+		foreach (CustomBuilding building in CustomBuilding.All)
+		{
+			if (building.RoofCleanup && building.BuildingKey.Name == key.Name && building.BuildingKey.Factory == key.Factory)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static void Scan(GameObject building)
