@@ -263,6 +263,7 @@ switched off on the host no edition is sent either.
 | `WiderVision` | Out | Balance: units see further |
 | `WildPlants` | Out | New world behaviour |
 | `WoodOverhang` | Out | Changes the building support rules |
+| `WorkerFear` | Out | A new combat behaviour: unarmed workers run from enemies |
 | `WorkerAI` | In | Worker AI: starts work, helps other groups, picks targets by walking distance |
 | `WorkLimit` | Out | A new task control |
 | `WorkshopFetchRange` | Out | A new workshop control |

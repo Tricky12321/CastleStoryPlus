@@ -279,6 +279,10 @@ internal static class Features
 
 	public const string RetreatInfo = "Melee fighters low on health run to a healing ward or the home crystal and heal before fighting again (see [Retreat]).";
 
+	public const string WorkerFear = "WorkerFear";
+
+	public const string WorkerFearInfo = "Workers without a soldier's gear are afraid of enemies: when one comes near ([Fear] Trigger and Distance) they stop work and run to safety (the home crystal, or a healing ward, [Fear] Shelter) and go back to work once no enemy has been near for [Fear] CalmSeconds. A worker with no way to safety fights back or holds still ([Fear] Fallback). A player's order wins; host only.";
+
 	public const string MixedStockpiles = "MixedStockpiles";
 
 	public const string MixedStockpilesInfo = "A stockpile holds several resources at once: each of its four columns holds one resource type.";
