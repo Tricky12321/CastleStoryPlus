@@ -188,10 +188,11 @@ internal class WorkerFear : MonoBehaviour
 		return !Retreat.IsRetreating(labor);
 	}
 
-	// A unit that can hurt a worker: any unit of another faction but an unarmed worker of a player.
+	// A unit that can hurt a worker: any unit of another faction but an unarmed worker of a player, and but a treasure
+	// chest's guardian that is calm (it does not attack until provoked, so workers may work next to the ruins).
 	private static bool IsThreat(Labor labor)
 	{
-		return labor.faction != null && labor.Profession != null && !UnarmedWorkersPatch.IsUnarmedWorker(labor);
+		return labor.faction != null && labor.Profession != null && !UnarmedWorkersPatch.IsUnarmedWorker(labor) && !CastleStoryPlus.Treasure.BeastTemper.IsCalm(labor);
 	}
 
 	// Takes the enemies' places once per check; fills Workers with the players' unarmed workers.
@@ -340,6 +341,11 @@ internal class WorkerFear : MonoBehaviour
 			if (state.Before != null && (IsFearTask(labor.CurrentTask) || IsFearTask(labor.PendingTask)))
 			{
 				RestoreOnEnd[labor] = state.Before;
+			}
+			// Still on its way: the run would go on to the shelter (the wait there ends at once), however far it is.
+			if (state.Phase == Phase.Fleeing && IsFearTask(labor.CurrentTask))
+			{
+				labor.AbortWorkSignal.Invoke(TaskResult.ProjectCancelledTask);
 			}
 		}
 	}
@@ -534,6 +540,11 @@ internal class WorkerFear : MonoBehaviour
 					else if (now - state.Since > FleeSeconds)
 					{
 						Corner(labor, state, "did not reach the shelter in " + FleeSeconds + " s");
+					}
+					else if (EnemyNear(labor.faction, state.Destination, radius))
+					{
+						// The enemies got to the shelter first (an invasion makes for the crystal): no running into them.
+						Corner(labor, state, "enemies at the shelter");
 					}
 				}
 				else if (state.Phase == Phase.Sheltering && EnemyInReach(labor))
