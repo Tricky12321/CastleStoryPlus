@@ -55,8 +55,9 @@ internal static class StrandedItemTests
 		yield return t.Frames(3);
 		t.True(StrandedItems.ItemsOn(workbench).Contains(plank), "The plank is not seen on the workbench");
 		int moved = StrandedItems.Moved;
-		float high = bounds.min.y + 0.6f;
-		yield return t.Until(() => StrandedItems.Moved > moved && plank.transform.position.y < high, 30f, "the plank to be moved off the workbench");
+		// Moved beside the workbench (not by its height: it is put a little over the ground and drops onto it, a voxel
+		// higher on ground whose top voxel is not full, as on Test Island's grass).
+		yield return t.Until(() => StrandedItems.Moved > moved && Beside(plank.transform.position, bounds), 30f, "the plank to be moved off the workbench");
 		body.useGravity = true;
 		// Still there a second later: the item's synced position did not pull it back onto the workbench.
 		float settle = Time.time + 1f;
@@ -64,7 +65,12 @@ internal static class StrandedItemTests
 		Vector3 p = plank.transform.position;
 		t.Record("movedTo", p.ToString());
 		t.False(StrandedItems.ItemsOn(workbench).Contains(plank), "The plank is still on the workbench");
-		bool outside = p.x < bounds.min.x - 0.2f || p.x > bounds.max.x + 0.2f || p.z < bounds.min.z - 0.2f || p.z > bounds.max.z + 0.2f;
-		t.True(outside, "The plank was put " + p + ", not beside the workbench " + bounds);
+		t.True(Beside(p, bounds), "The plank was put " + p + ", not beside the workbench " + bounds);
+		t.True(p.y < bounds.min.y + 1.5f, "The plank was put " + p + ", not on the ground beside the workbench " + bounds);
+	}
+
+	private static bool Beside(Vector3 p, Bounds bounds)
+	{
+		return p.x < bounds.min.x - 0.2f || p.x > bounds.max.x + 0.2f || p.z < bounds.min.z - 0.2f || p.z > bounds.max.z + 0.2f;
 	}
 }

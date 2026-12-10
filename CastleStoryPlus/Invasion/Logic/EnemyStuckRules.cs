@@ -21,6 +21,17 @@ internal static class EnemyStuckRules
 	// How much closer (blocks) counts as coming closer.
 	internal const float ProgressBlocks = 1.5f;
 
+	// EnemyDigThrough: a unit breaking something (a wall it sieges, the ground beside it) may come no closer for at least
+	// this long before its way is dug: it is working its way, but the game's own breaking out of a pit gets about a block
+	// up a minute, which is no way out.
+	internal const float BusyDigSeconds = 45f;
+
+	// The seconds without coming closer after which a unit's way is dug (seconds: [EnemyDigThrough] StuckSeconds).
+	internal static float DigSeconds(float seconds, bool breaking)
+	{
+		return breaking ? Math.Max(seconds, BusyDigSeconds) : seconds;
+	}
+
 	// Whether two places are more than blocks apart.
 	internal static bool MovedFar(float ax, float ay, float az, float bx, float by, float bz, float blocks)
 	{

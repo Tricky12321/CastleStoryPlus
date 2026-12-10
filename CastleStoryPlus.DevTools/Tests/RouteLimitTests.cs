@@ -27,7 +27,7 @@ internal static class RouteLimitTests
 	private static IEnumerator NoRouteIntoWalledSpot(TestContext t)
 	{
 		XYZ site = Scenario.Site(t, 9, 9, TallWall + 2);
-		Labor builder = Scenario.Bricktron(t, Occupation.Type.Builder, new XYZ(site.x - 4, site.y, site.z));
+		Labor builder = Builder(t, new XYZ(site.x - 4, site.y, site.z));
 		yield return Reachable(t, builder, site);
 		TestWorld.PlaceBlocks(t, Ring(site, TallWall, false));
 		yield return TestWorld.WaitForGraph(t);
@@ -40,7 +40,7 @@ internal static class RouteLimitTests
 	private static IEnumerator NoRouteOutOfWalledSpot(TestContext t)
 	{
 		XYZ site = Scenario.Site(t, 9, 9, TallWall + 2);
-		Labor builder = Scenario.Bricktron(t, Occupation.Type.Builder, new XYZ(site.x - 4, site.y, site.z));
+		Labor builder = Builder(t, new XYZ(site.x - 4, site.y, site.z));
 		yield return Reachable(t, builder, site);
 		TestWorld.PlaceBlocks(t, Ring(site, TallWall, false));
 		yield return TestWorld.WaitForGraph(t);
@@ -53,7 +53,7 @@ internal static class RouteLimitTests
 	private static IEnumerator RouteThroughGapInTallWall(TestContext t)
 	{
 		XYZ site = Scenario.Site(t, 9, 9, TallWall + 2);
-		Labor builder = Scenario.Bricktron(t, Occupation.Type.Builder, new XYZ(site.x - 4, site.y, site.z));
+		Labor builder = Builder(t, new XYZ(site.x - 4, site.y, site.z));
 		yield return Reachable(t, builder, site);
 		TestWorld.PlaceBlocks(t, Ring(site, TallWall, true));
 		yield return TestWorld.WaitForGraph(t);
@@ -67,7 +67,7 @@ internal static class RouteLimitTests
 	private static IEnumerator RouteOpensWhenWallRemoved(TestContext t)
 	{
 		XYZ site = Scenario.Site(t, 9, 9, TallWall + 2);
-		Labor builder = Scenario.Bricktron(t, Occupation.Type.Builder, new XYZ(site.x - 4, site.y, site.z));
+		Labor builder = Builder(t, new XYZ(site.x - 4, site.y, site.z));
 		yield return Reachable(t, builder, site);
 		TestWorld.PlaceBlocks(t, Ring(site, TallWall, false));
 		yield return TestWorld.WaitForGraph(t);
@@ -93,7 +93,7 @@ internal static class RouteLimitTests
 	private static IEnumerator LowWallIsNotClimbed(TestContext t)
 	{
 		XYZ site = Scenario.Site(t, 9, 9, 6);
-		Labor builder = Scenario.Bricktron(t, Occupation.Type.Builder, new XYZ(site.x - 4, site.y, site.z));
+		Labor builder = Builder(t, new XYZ(site.x - 4, site.y, site.z));
 		yield return Reachable(t, builder, site);
 		TestWorld.PlaceBlocks(t, Ring(site, 3, false));
 		yield return TestWorld.WaitForGraph(t);
@@ -106,7 +106,7 @@ internal static class RouteLimitTests
 	private static IEnumerator RouteUpOneStep(TestContext t)
 	{
 		XYZ site = Scenario.Site(t, 9, 5, 5);
-		Labor builder = Scenario.Bricktron(t, Occupation.Type.Builder, new XYZ(site.x - 4, site.y, site.z));
+		Labor builder = Builder(t, new XYZ(site.x - 4, site.y, site.z));
 		List<XYZ> platform = new List<XYZ>();
 		for (int dx = 0; dx <= 2; dx++)
 		{
@@ -125,7 +125,7 @@ internal static class RouteLimitTests
 	private static IEnumerator GoalInTheAirEndsOnGround(TestContext t)
 	{
 		XYZ site = Scenario.Site(t, 5, 5, 6);
-		Labor builder = Scenario.Bricktron(t, Occupation.Type.Builder, new XYZ(site.x - 2, site.y, site.z));
+		Labor builder = Builder(t, new XYZ(site.x - 2, site.y, site.z));
 		yield return t.Frames(5);
 		XYZ air = new XYZ(site.x, site.y + 3, site.z);
 		PathProbe.Report report = PathProbe.Run(builder, Units.VoxelOf(builder), air, true);
@@ -137,7 +137,7 @@ internal static class RouteLimitTests
 	private static IEnumerator GoalInsideGroundEndsOnSurface(TestContext t)
 	{
 		XYZ site = Scenario.Site(t, 5, 5, 3);
-		Labor builder = Scenario.Bricktron(t, Occupation.Type.Builder, new XYZ(site.x - 2, site.y, site.z));
+		Labor builder = Builder(t, new XYZ(site.x - 2, site.y, site.z));
 		yield return t.Frames(5);
 		XYZ solid = new XYZ(site.x, site.y - 2, site.z);
 		t.True(Voxel.IsFull(solid), "The goal voxel " + solid + " is not solid ground");
@@ -150,7 +150,7 @@ internal static class RouteLimitTests
 	private static IEnumerator OrderIntoWalledSpotNeverArrives(TestContext t)
 	{
 		XYZ site = Scenario.Site(t, 9, 9, TallWall + 2);
-		Labor builder = Scenario.Bricktron(t, Occupation.Type.Builder, new XYZ(site.x - 4, site.y, site.z));
+		Labor builder = Builder(t, new XYZ(site.x - 4, site.y, site.z));
 		yield return Reachable(t, builder, site);
 		TestWorld.PlaceBlocks(t, Ring(site, TallWall, false));
 		yield return TestWorld.WaitForGraph(t);
@@ -166,7 +166,7 @@ internal static class RouteLimitTests
 	private static IEnumerator BuilderWalksInThroughGap(TestContext t)
 	{
 		XYZ site = Scenario.Site(t, 9, 9, TallWall + 2);
-		Labor builder = Scenario.Bricktron(t, Occupation.Type.Builder, new XYZ(site.x - 4, site.y, site.z));
+		Labor builder = Builder(t, new XYZ(site.x - 4, site.y, site.z));
 		yield return Reachable(t, builder, site);
 		TestWorld.PlaceBlocks(t, Ring(site, TallWall, true));
 		yield return TestWorld.WaitForGraph(t);
@@ -175,6 +175,15 @@ internal static class RouteLimitTests
 	}
 
 	// ---- helpers
+
+	// The test's builder, waiting for orders: a free one is sent by the idle task to chill near the home crystal and
+	// walked off its start, even into the spot before the ring went up (then the route searched was 0 steps long).
+	private static Labor Builder(TestContext t, XYZ at)
+	{
+		Labor builder = Scenario.Bricktron(t, Occupation.Type.Builder, at);
+		builder.Autonomy = AutonomyStatus.WaitForOrders;
+		return builder;
+	}
 
 	// The game's route search for a route it must find, once the graph has taken in the change.
 	private static void Route(TestContext t, Labor builder, XYZ goal, System.Action<PathProbe.Report> found)

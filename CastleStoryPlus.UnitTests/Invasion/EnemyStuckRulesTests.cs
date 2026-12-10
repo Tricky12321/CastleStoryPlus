@@ -56,4 +56,13 @@ public class EnemyStuckRulesTests
 		Assert.That(clock.Update(48.4f, 20f, 15f), Is.False, "1.6 blocks closer in all did not start the time again");
 		Assert.That(clock.Update(48.4f, 29f, 15f), Is.True);
 	}
+
+	[Test]
+	public void BreakingWaitsLongerButNotForGood()
+	{
+		Assert.That(EnemyStuckRules.DigSeconds(15f, false), Is.EqualTo(15f));
+		Assert.That(EnemyStuckRules.DigSeconds(5f, true), Is.EqualTo(EnemyStuckRules.BusyDigSeconds));
+		Assert.That(EnemyStuckRules.DigSeconds(120f, true), Is.EqualTo(120f));
+		Assert.That(EnemyStuckRules.BusyDigSeconds, Is.LessThan(60f), "The dig must start before the game's own breaking out of a pit (a block up a minute) takes its next step");
+	}
 }

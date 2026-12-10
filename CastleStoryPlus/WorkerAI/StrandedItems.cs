@@ -25,7 +25,7 @@ namespace CastleStoryPlus.WorkerAI;
 // looks round every placed building every few seconds; a loose item that lies still on it (the building holds it up)
 // and that the workers cannot walk to (the route map, when it is there) is put on open ground beside the building, the
 // nearest place the workers can reach, else the nearest ground. Items stuck in a saved game are moved the same way
-// soon after it is loaded.
+// soon after it is loaded. The roofs of the mod's large buildings are RoofItems' while it is on.
 [Feature(Features.StrandedItems, Features.StrandedItemsInfo)]
 internal static class StrandedItems
 {
@@ -204,11 +204,29 @@ internal static class StrandedItems
 	// A finished, placed building (not a blueprint, not a unit), of the kinds an item can get stuck on.
 	private static bool IsBuilding(GameObject go, Factory.AssetKey key)
 	{
-		if (key == null || key.Factory != BuildingFactory || NotBuildings.Contains(key.Name))
+		if (key == null || key.Factory != BuildingFactory || NotBuildings.Contains(key.Name) || RoofCleaned(key))
 		{
 			return false;
 		}
 		return !go.IsNullOrReleased() && go.activeInHierarchy && go.GetComponent<Blueprint>() == null && go.GetComponent<Labor>() == null;
+	}
+
+	// The mod's large buildings whose roof RoofItems looks after (when it is on): their roof is all an item can rest on,
+	// and two features moving the same item raced each other.
+	private static bool RoofCleaned(Factory.AssetKey key)
+	{
+		if (!Plugin.IsEnabled(Features.RoofItems))
+		{
+			return false;
+		}
+		foreach (CustomBuilding building in CustomBuilding.All)
+		{
+			if (building.RoofCleanup && building.BuildingKey.Name == key.Name && building.BuildingKey.Factory == key.Factory)
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static void Scan(GameObject building)
@@ -424,10 +442,11 @@ internal static class StrandedItems
 		{
 			return false;
 		}
-		int minX = Mathf.FloorToInt(bounds.min.x + 0.01f);
-		int maxX = Mathf.FloorToInt(bounds.max.x - 0.01f);
-		int minZ = Mathf.FloorToInt(bounds.min.z + 0.01f);
-		int maxZ = Mathf.FloorToInt(bounds.max.z - 0.01f);
+		// Voxel columns are centred on whole numbers (XYZ.FromVector3 rounds): column x spans x - 0.5 to x + 0.5.
+		int minX = Mathf.FloorToInt(bounds.min.x + 0.51f);
+		int maxX = Mathf.FloorToInt(bounds.max.x + 0.49f);
+		int minZ = Mathf.FloorToInt(bounds.min.z + 0.51f);
+		int maxZ = Mathf.FloorToInt(bounds.max.z + 0.49f);
 		int baseY = Mathf.FloorToInt(bounds.min.y + 0.5f);
 		bool mapped = faction != null && ReachMap.Has(faction);
 		Vector3 from = item.transform.position;
@@ -448,7 +467,7 @@ internal static class StrandedItems
 					}
 					XYZ stand = new XYZ(x, Mathf.FloorToInt(surface) + 1, z);
 					bool reachable = !mapped || ReachMap.Near(faction, stand, 1, 2, 1);
-					float distance = (new Vector3(x + 0.5f, 0f, z + 0.5f) - new Vector3(from.x, 0f, from.z)).sqrMagnitude;
+					float distance = (new Vector3(x, 0f, z) - new Vector3(from.x, 0f, from.z)).sqrMagnitude;
 					// A reachable place beats any unreachable one; then the nearest to the item.
 					if (!found || (reachable && !foundReachable) || (reachable == foundReachable && distance < bestDistance))
 					{
@@ -470,7 +489,7 @@ internal static class StrandedItems
 		placed[bestColumn] = slot + 1;
 		float ox = ((slot & 1) == 0) ? -0.25f : 0.25f;
 		float oz = ((slot & 2) == 0) ? -0.25f : 0.25f;
-		Vector3 at = new Vector3(bestColumn.x + 0.5f + ox, bestSurface + 0.3f + (slot / 4) * 0.35f, bestColumn.z + 0.5f + oz);
+		Vector3 at = new Vector3(bestColumn.x + ox, bestSurface + 0.3f + (slot / 4) * 0.35f, bestColumn.z + oz);
 		item.transform.position = at;
 		item.transform.rotation = Quaternion.Euler(0f, Random.Range(0f, 360f), 0f);
 		item.Deposer();

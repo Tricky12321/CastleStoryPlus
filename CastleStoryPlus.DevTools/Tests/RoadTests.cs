@@ -205,6 +205,9 @@ internal static class RoadTests
 		XYZ plain = new XYZ(center.x + 2, center.y, center.z);
 		PlaceRoad(t, new List<XYZ> { onRoad });
 		Labor labor = Scenario.Bricktron(t, Occupation.Type.Builder, onRoad);
+		// Stays on the road until it is sent off it: a free one is walked off by the idle task (chilling near the home
+		// crystal).
+		labor.Autonomy = AutonomyStatus.WaitForOrders;
 		yield return t.Frames(5);
 		yield return TestWorld.WaitForGraph(t);
 		var run = typeof(Brix.Game.Locomotion.Running).GetProperty("SpeedMperS", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public);
