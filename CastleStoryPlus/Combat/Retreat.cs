@@ -88,7 +88,8 @@ internal class Retreat : MonoBehaviour
 			return;
 		}
 		Labor labor = receiver.Labor;
-		if (labor == null || Retreating.ContainsKey(labor) || !IsMeleeFighter(labor) || !labor.IsInDanger)
+		// An afraid worker (WorkerFear) is on its way to safety already.
+		if (labor == null || Retreating.ContainsKey(labor) || WorkerFear.IsAfraid(labor) || !IsMeleeFighter(labor) || !labor.IsInDanger)
 		{
 			return;
 		}

@@ -374,6 +374,16 @@ end
 			AddFloatStepper("Fight again at health", Retreat.ResumeThreshold, 0.05f, 0.1f, 1f, "0%");
 		}
 
+		if (WorkerFear.Distance != null)
+		{
+			AddSection("FEAR (UNARMED WORKERS)");
+			AddChoiceRow("Afraid when an enemy is", WorkerFear.Trigger);
+			AddIntStepper("Near means within (blocks)", WorkerFear.Distance, 1, 3, 40);
+			AddChoiceRow("Run to", WorkerFear.Shelter);
+			AddChoiceRow("With no way to safety", WorkerFear.Fallback);
+			AddFloatStepper("Back to work after calm (seconds)", WorkerFear.CalmSeconds, 1f, 1f, 120f, "0");
+		}
+
 		if (MarketPrices.Fee != null)
 		{
 			AddSection("MARKET");
