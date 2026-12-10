@@ -41,6 +41,27 @@ internal static class WaveRaiders
 		return true;
 	}
 
+	// Whether the unit fights (sword or bow) now.
+	internal static bool IsFighting(Labor labor)
+	{
+		Locomotion4.State state = State(labor);
+		return state >= Locomotion4.State.Combat && state <= Locomotion4.State.ShieldBlocking;
+	}
+
+	// Whether the unit fights or breaks something now (a block, terrain, a tree): it is working, not stuck, even when it
+	// stays where it is.
+	internal static bool IsBusy(Labor labor)
+	{
+		Locomotion4.State state = State(labor);
+		return (state >= Locomotion4.State.Combat && state <= Locomotion4.State.ShieldBlocking) || state == Locomotion4.State.HitBrick || state == Locomotion4.State.UsePick || state == Locomotion4.State.CutWood || state == Locomotion4.State.Work;
+	}
+
+	private static Locomotion4.State State(Labor labor)
+	{
+		Locomotion4 locomotion = (labor != null && labor.navigation != null) ? labor.navigation.Locomotion : null;
+		return (locomotion != null) ? locomotion.state : Locomotion4.State.InPlace;
+	}
+
 	// Whether the unit stands in its raid's target zone (where the raid only waits, patrols or fights).
 	internal static bool InZone(RaidProject2 raid, Vector3 at)
 	{

@@ -73,58 +73,124 @@ internal static class DigPlanner
 	// The plan from start to the first place where isGoal holds: the places walked (start not included) and, in blocks,
 	// the blocks to dig in order. Null when no place where isGoal holds is found within maxSearch places and maxReach
 	// blocks (each way) of start. solid: whether a cell is ground a unit can stand on; room: what a cell holds.
-	// The search heads for target (its distance is the A*'s estimate).
+	// The search heads for target (its distance is the A*'s estimate). All in one go; the game spreads a Search over
+	// frames instead (a plan can look at tens of thousands of places).
 	internal static List<Cell> Plan(Cell start, Cell target, Func<Cell, bool> isGoal, Func<Cell, bool> solid, Func<Cell, Room> room, int maxSearch, int maxReach, List<Cell> blocks)
 	{
+		Search search = new Search(start, target, isGoal, solid, room, maxSearch, maxReach);
+		search.Run(int.MaxValue);
 		blocks.Clear();
-		Dictionary<Cell, int> cost = new Dictionary<Cell, int>();
-		Dictionary<Cell, Cell> from = new Dictionary<Cell, Cell>();
-		HashSet<Cell> closed = new HashSet<Cell>();
-		Heap open = new Heap();
-		cost[start] = 0;
-		open.Push(Estimate(start, target), start);
-		int searched = 0;
-		while (open.Count > 0 && searched < maxSearch)
+		blocks.AddRange(search.Blocks);
+		return search.Path;
+	}
+
+	// One plan's A*, run a number of places at a time (Run) until it is Done: then Path holds the places walked (null
+	// when no way was found) and Blocks the blocks to dig, in order.
+	internal sealed class Search
+	{
+		private readonly Cell _start;
+
+		private readonly Cell _target;
+
+		private readonly Func<Cell, bool> _isGoal;
+
+		private readonly Func<Cell, bool> _solid;
+
+		private readonly Func<Cell, Room> _room;
+
+		private readonly int _maxSearch;
+
+		private readonly int _maxReach;
+
+		private readonly Dictionary<Cell, int> _cost = new Dictionary<Cell, int>();
+
+		private readonly Dictionary<Cell, Cell> _from = new Dictionary<Cell, Cell>();
+
+		private readonly HashSet<Cell> _closed = new HashSet<Cell>();
+
+		private readonly Heap _open = new Heap();
+
+		private int _searched;
+
+		public bool Done { get; private set; }
+
+		public List<Cell> Path { get; private set; }
+
+		public readonly List<Cell> Blocks = new List<Cell>();
+
+		public int Searched => _searched;
+
+		public Search(Cell start, Cell target, Func<Cell, bool> isGoal, Func<Cell, bool> solid, Func<Cell, Room> room, int maxSearch, int maxReach)
 		{
-			Cell cell = open.Pop();
-			if (!closed.Add(cell))
+			_start = start;
+			_target = target;
+			_isGoal = isGoal;
+			_solid = solid;
+			_room = room;
+			_maxSearch = maxSearch;
+			_maxReach = maxReach;
+			_cost[start] = 0;
+			_open.Push(Estimate(start, target), start);
+		}
+
+		// Looks at up to places more places; true when the search is done (found or given up).
+		public bool Run(int places)
+		{
+			int looked = 0;
+			while (!Done && looked < places)
 			{
-				continue;
+				if (_open.Count == 0 || _searched >= _maxSearch)
+				{
+					Done = true;
+					break;
+				}
+				Cell cell = _open.Pop();
+				if (!_closed.Add(cell))
+				{
+					continue;
+				}
+				_searched++;
+				looked++;
+				if (_isGoal(cell))
+				{
+					Path = PathTo(_start, cell, _from);
+					PlanBlocks(_start, Path, _room, Blocks);
+					Done = true;
+					break;
+				}
+				Expand(cell);
 			}
-			searched++;
-			if (isGoal(cell))
-			{
-				List<Cell> path = Path(start, cell, from);
-				Blocks(start, path, room, blocks);
-				return path;
-			}
-			int here = cost[cell];
+			return Done;
+		}
+
+		private void Expand(Cell cell)
+		{
+			int here = _cost[cell];
 			for (int side = 0; side < 4; side++)
 			{
 				for (int dy = -1; dy <= 1; dy++)
 				{
 					Cell next = new Cell(cell.X + SideX[side], cell.Y + dy, cell.Z + SideZ[side]);
-					if (closed.Contains(next) || Math.Abs(next.X - start.X) > maxReach || Math.Abs(next.Y - start.Y) > maxReach || Math.Abs(next.Z - start.Z) > maxReach)
+					if (_closed.Contains(next) || Math.Abs(next.X - _start.X) > _maxReach || Math.Abs(next.Y - _start.Y) > _maxReach || Math.Abs(next.Z - _start.Z) > _maxReach)
 					{
 						continue;
 					}
-					int step = Step(cell, next, dy, solid, room);
+					int step = Step(cell, next, dy, _solid, _room);
 					if (step < 0)
 					{
 						continue;
 					}
 					int total = here + step;
-					if (cost.TryGetValue(next, out int known) && known <= total)
+					if (_cost.TryGetValue(next, out int known) && known <= total)
 					{
 						continue;
 					}
-					cost[next] = total;
-					from[next] = cell;
-					open.Push(total + Estimate(next, target), next);
+					_cost[next] = total;
+					_from[next] = cell;
+					_open.Push(total + Estimate(next, _target), next);
 				}
 			}
 		}
-		return null;
 	}
 
 	// The cost of the step from cell to next (dy up or down), or -1 when it cannot be made: there is no ground under
@@ -175,7 +241,7 @@ internal static class DigPlanner
 		return Math.Max(across, Math.Abs(cell.Y - target.Y)) * StepCost;
 	}
 
-	private static List<Cell> Path(Cell start, Cell end, Dictionary<Cell, Cell> from)
+	private static List<Cell> PathTo(Cell start, Cell end, Dictionary<Cell, Cell> from)
 	{
 		List<Cell> path = new List<Cell>();
 		Cell at = end;
@@ -188,7 +254,7 @@ internal static class DigPlanner
 		return path;
 	}
 
-	private static void Blocks(Cell start, List<Cell> path, Func<Cell, Room> room, List<Cell> blocks)
+	private static void PlanBlocks(Cell start, List<Cell> path, Func<Cell, Room> room, List<Cell> blocks)
 	{
 		Cell previous = start;
 		foreach (Cell cell in path)

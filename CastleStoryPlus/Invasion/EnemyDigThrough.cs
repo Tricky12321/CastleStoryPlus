@@ -46,6 +46,15 @@ internal sealed class EnemyDigThrough : MonoBehaviour
 
 	private const int MaxReach = 64;
 
+	// A plan's search is spread over frames: it may take this long a frame, in places looked at between checks of the
+	// clock (30 000 places in one frame were a spike of tens of milliseconds on the main thread).
+	private const double SearchMillisecondsPerFrame = 0.5;
+
+	private const int SearchPlacesPerCheck = 200;
+
+	// A finished plan is dropped when its unit has since moved this far (blocks, each way) from where it was planned.
+	private const int SearchMovedBlocks = 2;
+
 	// Units of one raid digging at once, and in all.
 	private const int MaxDiggersPerRaid = 2;
 
@@ -124,7 +133,27 @@ internal sealed class EnemyDigThrough : MonoBehaviour
 
 	private static readonly List<Faction> GoalFactions = new List<Faction>();
 
-	private static readonly List<DigPlanner.Cell> PlannedBlocks = new List<DigPlanner.Cell>();
+	// The one plan being searched (over frames), and for whom.
+	private sealed class Pending
+	{
+		public Labor Labor;
+
+		public RaidProject2 Raid;
+
+		public Watch Watch;
+
+		public XYZ Start;
+
+		public XYZ Beacon;
+
+		public float Seconds;
+
+		public DigPlanner.Search Search;
+	}
+
+	private static Pending _pending;
+
+	private static readonly System.Diagnostics.Stopwatch SearchClock = new System.Diagnostics.Stopwatch();
 
 	private float _nextCheck;
 
@@ -150,6 +179,7 @@ internal sealed class EnemyDigThrough : MonoBehaviour
 		}
 		Digs.Clear();
 		Watched.Clear();
+		_pending = null;
 	}
 
 	// Whether the unit digs its way to its raid's target now (EnemyStuckReset leaves it alone, DevTools).
@@ -162,7 +192,7 @@ internal sealed class EnemyDigThrough : MonoBehaviour
 	{
 		if (!NetworkServer.active)
 		{
-			if (Digs.Count > 0 || Watched.Count > 0)
+			if (Digs.Count > 0 || Watched.Count > 0 || _pending != null)
 			{
 				Clear();
 			}
@@ -174,12 +204,24 @@ internal sealed class EnemyDigThrough : MonoBehaviour
 			_nextAdvance = now + AdvanceSeconds;
 			Advance(now);
 		}
+		if (_pending != null)
+		{
+			try
+			{
+				RunPending(now);
+			}
+			catch (System.Exception ex)
+			{
+				Plugin.Log.LogWarning("EnemyDigThrough: " + ex.Message);
+				_pending = null;
+			}
+		}
 		if (now < _nextCheck)
 		{
 			return;
 		}
 		_nextCheck = now + CheckSeconds;
-		bool planned = false;
+		bool planned = _pending != null;
 		foreach (Labor labor in Live<Labor>.Active())
 		{
 			if (Digs.ContainsKey(labor) || !WaveRaiders.Is(labor, true, out RaidProject2 raid))
@@ -188,7 +230,7 @@ internal sealed class EnemyDigThrough : MonoBehaviour
 			}
 			try
 			{
-				// One plan per check at most: a plan can look at many places.
+				// One plan at a time: a plan can look at many places (spread over frames).
 				if (Check(labor, raid, now, !planned))
 				{
 					planned = true;
@@ -224,7 +266,8 @@ internal sealed class EnemyDigThrough : MonoBehaviour
 		Vector3 at = labor.transform.position;
 		XYZ beacon = raid.BalisePosition;
 		float distance = Vector3.Distance(at, beacon.ToVector3());
-		if (WaveRaiders.InZone(raid, at))
+		// In its target zone, or fighting or breaking something: it is where it should be, or working its way there.
+		if (WaveRaiders.InZone(raid, at) || WaveRaiders.IsBusy(labor))
 		{
 			watch.Clock.Restart(distance, now);
 			return false;
@@ -254,25 +297,82 @@ internal sealed class EnemyDigThrough : MonoBehaviour
 				return false;
 			}
 		}
-		Plans++;
-		List<DigPlanner.Cell> path = DigPlanner.Plan(Cell(start), Cell(beacon), c => IsGoal(c, beacon), Solid, RoomAt, MaxSearch, MaxReach, PlannedBlocks);
-		if (path == null || PlannedBlocks.Count == 0)
+		// With no players' route map round the target (UnreachableTasks off) the plan can only end next to the target,
+		// which no search reaches from farther than MaxReach.
+		if (GoalFactions.Count == 0 && !Near(start, beacon, MaxReach - TargetNear))
 		{
 			watch.FailedAt = start;
 			watch.FailedUntil = now + FailSeconds;
 			watch.Clock.Restart(distance, now);
-			Plugin.Log.LogInfo("EnemyDigThrough: " + labor.name + " at " + start + " has come no closer to its raid's target " + beacon + " for " + Mathf.RoundToInt(seconds) + " s, " + ((path == null) ? "and no way to dig there was found" : "but its way there needs no digging"));
-			return true;
+			return false;
+		}
+		Plans++;
+		// The search's own copy of the factions: GoalFactions is filled again for other units while it runs.
+		List<Faction> factions = new List<Faction>(GoalFactions);
+		_pending = new Pending
+		{
+			Labor = labor,
+			Raid = raid,
+			Watch = watch,
+			Start = start,
+			Beacon = beacon,
+			Seconds = seconds,
+			Search = new DigPlanner.Search(Cell(start), Cell(beacon), c => IsGoal(c, beacon, factions), Solid, RoomAt, MaxSearch, MaxReach)
+		};
+		return true;
+	}
+
+	// Runs the pending plan's search for this frame's share of time; once it is done, starts the dig or notes the
+	// failure.
+	private static void RunPending(float now)
+	{
+		Pending pending = _pending;
+		SearchClock.Restart();
+		while (!pending.Search.Run(SearchPlacesPerCheck))
+		{
+			if (SearchClock.Elapsed.TotalMilliseconds >= SearchMillisecondsPerFrame)
+			{
+				return;
+			}
+		}
+		_pending = null;
+		Labor labor = pending.Labor;
+		RaidProject2 raid = pending.Raid;
+		if (labor.IsNullOrReleased() || !labor.gameObject.activeInHierarchy || raid.IsNullOrReleased() || labor.Project != raid || Digs.ContainsKey(labor))
+		{
+			return;
+		}
+		XYZ at = (labor.presence != null) ? labor.presence.CurrentVoxel : XYZ.zero;
+		if (!Near(at, pending.Start, SearchMovedBlocks))
+		{
+			// It has moved on while the search ran: planned again if it gets stuck again.
+			pending.Watch.Clock.Restart(Vector3.Distance(labor.transform.position, pending.Beacon.ToVector3()), now);
+			return;
+		}
+		XYZ start = pending.Start;
+		XYZ beacon = pending.Beacon;
+		List<DigPlanner.Cell> path = pending.Search.Path;
+		List<DigPlanner.Cell> blocks = pending.Search.Blocks;
+		if (path == null || blocks.Count == 0)
+		{
+			pending.Watch.FailedAt = start;
+			pending.Watch.FailedUntil = now + FailSeconds;
+			pending.Watch.Clock.Restart(Vector3.Distance(labor.transform.position, beacon.ToVector3()), now);
+			Plugin.Log.LogInfo("EnemyDigThrough: " + labor.name + " at " + start + " has come no closer to its raid's target " + beacon + " for " + Mathf.RoundToInt(pending.Seconds) + " s, " + ((path == null) ? "and no way to dig there was found (" + pending.Search.Searched + " places looked at)" : "but its way there needs no digging"));
+			return;
+		}
+		if (Digs.Count >= MaxDiggers || DiggersOf(raid) >= MaxDiggersPerRaid)
+		{
+			return;
 		}
 		Dig dig = new Dig { Labor = labor, Raid = raid, Start = start, Until = now + DigSeconds };
-		foreach (DigPlanner.Cell cell in PlannedBlocks)
+		foreach (DigPlanner.Cell cell in blocks)
 		{
 			dig.Blocks.Add(new XYZ(cell.X, cell.Y, cell.Z));
 		}
 		Digs[labor] = dig;
 		DigPlanner.Cell end = path[path.Count - 1];
-		Plugin.Log.LogInfo("EnemyDigThrough: " + labor.name + " at " + start + " has come no closer to its raid's target " + beacon + " for " + Mathf.RoundToInt(seconds) + " s and has no route there: digging " + dig.Blocks.Count + " blocks to " + end);
-		return true;
+		Plugin.Log.LogInfo("EnemyDigThrough: " + labor.name + " at " + start + " has come no closer to its raid's target " + beacon + " for " + Mathf.RoundToInt(pending.Seconds) + " s and has no route there: digging " + dig.Blocks.Count + " blocks to " + end);
 	}
 
 	private static int DiggersOf(RaidProject2 raid)
@@ -306,14 +406,14 @@ internal sealed class EnemyDigThrough : MonoBehaviour
 		}
 	}
 
-	private static bool IsGoal(DigPlanner.Cell cell, XYZ beacon)
+	private static bool IsGoal(DigPlanner.Cell cell, XYZ beacon, List<Faction> factions)
 	{
 		if (Mathf.Abs(cell.X - beacon.x) <= TargetNear && Mathf.Abs(cell.Z - beacon.z) <= TargetNear && Mathf.Abs(cell.Y - beacon.y) <= TargetNearHeight)
 		{
 			return true;
 		}
 		XYZ place = new XYZ(cell.X, cell.Y, cell.Z);
-		foreach (Faction faction in GoalFactions)
+		foreach (Faction faction in factions)
 		{
 			if (ReachMap.Contains(faction, place))
 			{
@@ -417,8 +517,9 @@ internal sealed class EnemyDigThrough : MonoBehaviour
 		if (dig.Goal != null && !dig.Goal.IsNullOrReleased() && !Voxel.IsEmpty(dig.Goal.voxel.position))
 		{
 			// Still digging it; a unit taken off it (a fight, the raid's next run) is sent to it again.
+			// One in a fight is left to it (not pulled out every few seconds); the dig's time limit still holds.
 			Task task = labor.CurrentTask;
-			if ((task == null || task.Target != dig.Goal.gameObject) && now - dig.LastSend >= ResendSeconds)
+			if ((task == null || task.Target != dig.Goal.gameObject) && now - dig.LastSend >= ResendSeconds && !WaveRaiders.IsFighting(labor))
 			{
 				if (dig.Sends >= MaxSends)
 				{

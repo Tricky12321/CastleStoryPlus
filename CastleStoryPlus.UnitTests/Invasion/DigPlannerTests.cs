@@ -101,6 +101,45 @@ public class DigPlannerTests
 		}
 	}
 
+	// A search run a few places at a time (as the game spreads it over frames) finds the same plan as one run in one go.
+	[Test]
+	public void ASearchRunInSlicesFindsTheSamePlan()
+	{
+		World world = new World();
+		for (int x = 3; x <= 20; x++)
+		{
+			for (int z = -5; z <= 5; z++)
+			{
+				world.Column(x, z, 16);
+			}
+		}
+		Cell start = new Cell(0, 11, 0);
+		Cell target = new Cell(12, 17, 0);
+		List<Cell> blocks = new List<Cell>();
+		List<Cell> path = Plan(world, start, target, blocks);
+		DigPlanner.Search search = new DigPlanner.Search(start, target, c => c.X == target.X && c.Z == target.Z && System.Math.Abs(c.Y - target.Y) <= 1, world.Solid, world.Room, 20000, 40);
+		int slices = 0;
+		while (!search.Run(7))
+		{
+			slices++;
+		}
+		Assert.That(slices, Is.GreaterThan(1));
+		Assert.That(search.Path, Is.EqualTo(path));
+		Assert.That(search.Blocks, Is.EqualTo(blocks));
+	}
+
+	// A search that runs out of places is done, with no plan.
+	[Test]
+	public void ASearchOutOfPlacesEndsWithNoPlan()
+	{
+		World world = new World();
+		DigPlanner.Search search = new DigPlanner.Search(new Cell(0, 11, 0), new Cell(30, 11, 0), c => false, world.Solid, world.Room, 50, 40);
+		Assert.That(search.Run(int.MaxValue), Is.True);
+		Assert.That(search.Done, Is.True);
+		Assert.That(search.Path, Is.Null);
+		Assert.That(search.Searched, Is.EqualTo(50));
+	}
+
 	// The blocks of one step are dug top down: the head room first, the feet last.
 	[Test]
 	public void AStepUpDigsTheHeadRoomFirst()

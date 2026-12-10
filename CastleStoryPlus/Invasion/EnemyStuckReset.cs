@@ -4,6 +4,7 @@ using Brix.Engine;
 using Brix.Game;
 using Brix.Game.AI;
 using Brix.Game.Components;
+using Brix.Game.Network;
 using Brix.Lua;
 using Brix.Pathfinding;
 using Brix.Pathfinding.Test;
@@ -17,9 +18,10 @@ namespace CastleStoryPlus.Invasion;
 // from where it was for [EnemyStuckReset] Minutes (20) is stuck somewhere (a pit, a ledge, a place no dig gets it out
 // of) and holds the wave up, as the next wave waits for the enemies left. It is put back at a random enemy spawn point
 // of the map ("Corruptron Spawn Point" markers, the nearest left out when there are others) and its raid sends it on
-// from there. Not a unit in its raid's target zone (it waits or fights there), one digging its way (EnemyDigThrough), a
-// defending raid's, a treasure guard or a beast. Moved as the game moves a unit out of an obstacle (Locomotion4's
-// forced SetPosition, PopOuterOfObstacle), so the move reaches every player like any of the host's unit moves. Host
+// from there. Not a unit in its raid's target zone (it waits or fights there), one digging its way (EnemyDigThrough),
+// one that fought or broke something in the last minute (a wall it sieges stops it, but it is working), a defending
+// raid's, a treasure guard or a beast. Moved as the game moves a unit out of an obstacle (Locomotion4's forced
+// SetPosition, PopOuterOfObstacle), its synced position set at once, so the move reaches every player. Host
 // only: the enemies' AI runs there, and the host's settings apply in multiplayer.
 [Feature(Features.EnemyStuckReset, Features.EnemyStuckResetInfo)]
 internal sealed class EnemyStuckReset : MonoBehaviour
@@ -33,6 +35,10 @@ internal sealed class EnemyStuckReset : MonoBehaviour
 
 	private const int GroundBelow = 16;
 
+	// A unit seen fighting or breaking something (a wall it sieges, a defender it fights) this recently is working,
+	// not stuck, however long it stays where it is: it is not put back.
+	private const float BusySeconds = 60f;
+
 	private const string SpawnGroup = "Corruptron Spawn Point";
 
 	internal static ConfigEntry<int> Blocks;
@@ -44,6 +50,8 @@ internal sealed class EnemyStuckReset : MonoBehaviour
 
 	private static readonly Dictionary<Labor, EnemyStuckRules.MoveClock> Clocks = new Dictionary<Labor, EnemyStuckRules.MoveClock>();
 
+	private static readonly Dictionary<Labor, float> LastBusy = new Dictionary<Labor, float>();
+
 	private static readonly List<Labor> Gone = new List<Labor>();
 
 	private static readonly List<Vector3> Spawns = new List<Vector3>();
@@ -54,13 +62,19 @@ internal sealed class EnemyStuckReset : MonoBehaviour
 	{
 		Blocks = Plugin.Cfg.Bind("EnemyStuckReset", "Blocks", EnemyStuckRules.DefaultResetBlocks, new ConfigDescription("Blocks an enemy wave unit must move away from where it was within [EnemyStuckReset] Minutes; one that does not is put back at a random enemy spawn point.", new AcceptableValueRange<int>(1, 200)));
 		Minutes = Plugin.Cfg.Bind("EnemyStuckReset", "Minutes", EnemyStuckRules.DefaultResetMinutes, new ConfigDescription("Minutes of game time an enemy wave unit may stay within [EnemyStuckReset] Blocks of one place (outside its raid's target zone) before it is put back at a random enemy spawn point; 0: never.", new AcceptableValueRange<float>(0f, 240f)));
-		GameSession.OnLeave(Clocks.Clear);
+		GameSession.OnLeave(Clear);
 		Plugin.Root.AddComponent<EnemyStuckReset>();
 	}
 
 	private static void Disable()
 	{
+		Clear();
+	}
+
+	private static void Clear()
+	{
 		Clocks.Clear();
+		LastBusy.Clear();
 	}
 
 	private void Update()
@@ -69,7 +83,7 @@ internal sealed class EnemyStuckReset : MonoBehaviour
 		{
 			if (Clocks.Count > 0)
 			{
-				Clocks.Clear();
+				Clear();
 			}
 			return;
 		}
@@ -106,6 +120,7 @@ internal sealed class EnemyStuckReset : MonoBehaviour
 		foreach (Labor labor in Gone)
 		{
 			Clocks.Remove(labor);
+			LastBusy.Remove(labor);
 		}
 		Gone.Clear();
 	}
@@ -129,8 +144,17 @@ internal sealed class EnemyStuckReset : MonoBehaviour
 			clock.Restart(at.x, at.y, at.z, now);
 			return;
 		}
+		if (WaveRaiders.IsBusy(labor))
+		{
+			LastBusy[labor] = now;
+		}
 		if (!clock.Update(at.x, at.y, at.z, now, blocks, seconds))
 		{
+			return;
+		}
+		if (LastBusy.TryGetValue(labor, out float busy) && now - busy < BusySeconds)
+		{
+			// Fighting or breaking its way: looked at again at the next check.
 			return;
 		}
 		if (ResetToSpawn(labor))
@@ -184,8 +208,21 @@ internal sealed class EnemyStuckReset : MonoBehaviour
 			{
 				continue;
 			}
+			Vector3 to = ground.ToVector3();
+			if (locomotion.GetFloorHeight(to, out float floor))
+			{
+				to.y = floor;
+			}
 			locomotion.ClearPath();
-			locomotion.SetPosition(ground.ToVector3(), true);
+			locomotion.SetPosition(to, true);
+			// The clients' copy follows at once: a client snaps a unit to its last synced place only when it is more
+			// than 10 away from it, and the host sends it a few times a second (UNetTransform), as RoofItems does.
+			UNetTransform synced = labor.GetComponent<UNetTransform>();
+			if (synced != null)
+			{
+				synced.NetworkLastServerPosition = labor.transform.position;
+				synced.NetworkLastServerRotation = labor.transform.rotation;
+			}
 			labor.AbortWorkSignal.Invoke(TaskResult.ReceivedNewInstruction);
 			Resets++;
 			Plugin.Log.LogInfo("EnemyStuckReset: " + labor.name + " had not moved " + ((Blocks != null) ? Blocks.Value : EnemyStuckRules.DefaultResetBlocks) + " blocks in " + ((Minutes != null) ? Minutes.Value : EnemyStuckRules.DefaultResetMinutes) + " minutes at " + XYZ.FromVector3(from) + ": put back at the spawn point " + ground);
