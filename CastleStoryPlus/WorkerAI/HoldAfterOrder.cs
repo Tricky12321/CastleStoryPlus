@@ -43,10 +43,16 @@ internal static class HoldAfterOrder
 	private static void Enable()
 	{
 		_moveSeconds = Plugin.Cfg.Bind("WorkerAI", "MoveHoldSeconds", HoldRules.MoveSeconds, new ConfigDescription("Seconds a bricktron the player moved somewhere stays there before it looks for work again, unless the player gives it another task first (0: until the player's next order).", new AcceptableValueRange<float>(0f, 600f)));
-		// 60 was the default before #256: a config still holding it is moved to the new default.
-		if (_moveSeconds.Value == HoldRules.OldMoveSeconds)
+		// 60 was the default before #256: a config still holding it is moved to the new default, once (a player who sets
+		// 60 again afterwards keeps it).
+		ConfigEntry<bool> moved = Plugin.Cfg.Bind("WorkerAI", "MoveHoldMovedTo15", false, "Set when MoveHoldSeconds was moved from the old default 60 to 15.");
+		if (!moved.Value)
 		{
-			_moveSeconds.Value = HoldRules.MoveSeconds;
+			if (_moveSeconds.Value == HoldRules.OldMoveSeconds)
+			{
+				_moveSeconds.Value = HoldRules.MoveSeconds;
+			}
+			moved.Value = true;
 		}
 		GameSession.OnLeave(() =>
 		{

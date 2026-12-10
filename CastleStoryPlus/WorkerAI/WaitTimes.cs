@@ -16,25 +16,20 @@ namespace CastleStoryPlus.WorkerAI;
 //   away, before putting something down) then stood a fixed 20 ticks: now [WorkerAI] TurnWaitTicks (4). The work that
 //   follows still waits until the worker stands still (the game's own check), so no hit starts mid-turn. An archer
 //   turning to aim (a fight) and the enemies keep the game's wait.
-// - A worker whose way another bricktron blocked halted 200 or 300 ticks (4 or 6 s; the longer one for the worker whose
-//   name sorts after the other's, so the two do not move off together) before it searched another way: now
-//   [WorkerAI] BlockedWaitTicks (50, 1 s), the longer one half as much again (75). One route search a second for a
-//   blocked worker instead of one in 4-6 s.
 // - A tree that is falling (or a stump already cleared) was still offered as a tree to fell: the worker took it,
 //   walked and turned to it and found nothing left to do, again and again until the tree was gone. A goal whose work
 //   is done is no longer a match.
+// Not changed: Navigation.GetTransferDelay (200 / 300 ticks for a worker another bricktron blocks) is never reached in
+// the game: only a walk step returning MoveIntention.Transfer requests a transfer, and the walk never returns it.
 // Only the waits change; the order of what the workers do stays the game's. Host only (the AI runs on the host).
 [Feature(Features.WorkerAI, Features.WorkerAIInfo)]
 internal static class WaitTimes
 {
 	private static ConfigEntry<int> _turnTicks;
 
-	private static ConfigEntry<int> _blockedTicks;
-
 	private static void Enable()
 	{
 		_turnTicks = Plugin.Cfg.Bind("WorkerAI", "TurnWaitTicks", WaitRules.TurnTicks, new ConfigDescription("AI ticks (50 a second) a worker stands after it turned to face its work before it starts (the game: 20).", new AcceptableValueRange<int>(0, WaitRules.GameTurnTicks)));
-		_blockedTicks = Plugin.Cfg.Bind("WorkerAI", "BlockedWaitTicks", WaitRules.BlockedTicks, new ConfigDescription("AI ticks (50 a second) a worker whose way another bricktron blocks waits before it looks for another way; one of the two waits half as much again (the game: 200 and 300).", new AcceptableValueRange<int>(0, WaitRules.GameBlockedTicks)));
 	}
 
 	private static bool IsPlayers(Labor labor)
@@ -48,13 +43,6 @@ internal static class WaitTimes
 		Labor labor = (navigation != null) ? navigation.Labor : null;
 		int setting = (_turnTicks != null) ? _turnTicks.Value : WaitRules.TurnTicks;
 		return WaitRules.TurnWait(gameTicks, setting, IsPlayers(labor), labor != null && labor.Activity == Activity.Fighting);
-	}
-
-	internal static int BlockedTicks(Navigation navigation, int gameTicks)
-	{
-		Labor labor = (navigation != null) ? navigation.Labor : null;
-		int setting = (_blockedTicks != null) ? _blockedTicks.Value : WaitRules.BlockedTicks;
-		return WaitRules.BlockedWait(gameTicks, setting, IsPlayers(labor));
 	}
 }
 
@@ -95,17 +83,6 @@ internal static class WaitTimesTurnPatch
 		}
 		Plugin.Log.LogWarning("WaitTimes: no 20-tick wait found in Navigation.TurnTo; the wait after a turn stays the game's");
 		return code;
-	}
-}
-
-// The wait of a worker another bricktron blocked.
-[Feature(Features.WorkerAI, Features.WorkerAIInfo)]
-[HarmonyPatch(typeof(Navigation), nameof(Navigation.GetTransferDelay))]
-internal static class WaitTimesBlockedPatch
-{
-	private static void Postfix(Navigation __instance, ref int __result)
-	{
-		__result = WaitTimes.BlockedTicks(__instance, __result);
 	}
 }
 
