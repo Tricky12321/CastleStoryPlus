@@ -22,6 +22,7 @@
 # (0.8.0 and before) finds them and moves over to the port.
 #
 #   tools/package-port.sh [linux|windows]...   (both when none is given)
+#   REUSE_PLAYER=1 tools/package-port.sh       keeps the players in Build/Release/<platform> from an earlier release
 #
 # The mod is built against the game code an install patched into the development player
 # (CastleStoryPlus.Player/Build/<Linux|Windows>), so that must have been installed into first. The Unity editor must be
@@ -47,11 +48,21 @@ pack() {
 
 	# The player, from an empty folder (with LiteNetLib for its network transport).
 	"$ROOT/tools/player-litenetlib.sh"
-	"$UNITY" -batchmode -quit -projectPath "$PROJECT" -executeMethod "CastleStoryPlus.Player.Editor.PlayerBuild.Release$platform" \
-		-logFile "$ROOT/dist/player-$os.log" >/dev/null 2>&1 || true
-	if ! grep -q "\[PlayerBuild\] Succeeded" "$ROOT/dist/player-$os.log"; then
-		echo "error: the $platform player did not build, see dist/player-$os.log" >&2
-		exit 1
+	if [ "${REUSE_PLAYER:-0}" = 1 ]; then
+		# REUSE_PLAYER=1: keep the player an earlier release built (when the Unity editor has no licence). Changes to
+		# CastleStoryPlus.Player since then are not in it.
+		if [ ! -f "$build/UnityPlayer.so" ] && [ ! -f "$build/UnityPlayer.dll" ]; then
+			echo "error: REUSE_PLAYER=1 but there is no player in $build" >&2
+			exit 1
+		fi
+		echo "reusing the $platform player in $build"
+	else
+		"$UNITY" -batchmode -quit -projectPath "$PROJECT" -executeMethod "CastleStoryPlus.Player.Editor.PlayerBuild.Release$platform" \
+			-logFile "$ROOT/dist/player-$os.log" >/dev/null 2>&1 || true
+		if ! grep -q "\[PlayerBuild\] Succeeded" "$ROOT/dist/player-$os.log"; then
+			echo "error: the $platform player did not build, see dist/player-$os.log" >&2
+			exit 1
+		fi
 	fi
 	"$ROOT/tools/player-installer.sh" "$build"
 
