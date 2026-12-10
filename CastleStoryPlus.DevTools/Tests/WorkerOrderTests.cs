@@ -207,10 +207,12 @@ internal static class WorkerOrderTests
 	private static IEnumerator MovedWorkerStaysUntilAssigned(TestContext t)
 	{
 		float hold = CastleStoryPlus.WorkerAI.HoldAfterOrder.MoveSeconds;
-		if (hold > 0f && hold < 20f)
+		if (hold > 0f && hold < 8f)
 		{
 			t.Skip("[WorkerAI] MoveHoldSeconds is " + hold + ", too short to watch the wait");
 		}
+		// Watched for most of the wait (the default is 15 s since #256), with room for the arrival's last ticks.
+		float watch = (hold > 0f) ? Mathf.Min(15f, hold - 4f) : 15f;
 		XYZ site = Scenario.Site(t, 14, 8);
 		Scenario.LeavesMess(t);
 		BuildProject build = Scenario.BuildProject(t, site);
@@ -229,13 +231,13 @@ internal static class WorkerOrderTests
 		t.Log("Arrived: " + Describe(worker));
 		Vector3 arrived = worker.transform.position;
 		// The quarry still has work, and the worker took up work within a few seconds before (#211): it stays put.
-		float waitUntil = Time.time + 15f;
+		float waitUntil = Time.time + watch;
 		yield return t.UntilGame(() =>
 		{
 			t.True(worker.CurrentTask == null && worker.PendingTask == null, worker.name + " took up something after the move order: " + Describe(worker));
 			t.True((worker.transform.position - arrived).sqrMagnitude <= 4f, worker.name + " walked off after the move order: " + Describe(worker));
 			return Time.time >= waitUntil;
-		}, 20f, "15 game seconds");
+		}, watch + 5f, watch + " game seconds");
 		t.True(CastleStoryPlus.WorkerAI.HoldAfterOrder.IsHeldAfterMove(worker), worker.name + " no longer waits after the move order");
 		t.True(QuarryGround(site) > 0, "The quarry has no ground left to dig: the wait proved nothing");
 		// The player puts it on the quarry: the wait is over and it goes to work.

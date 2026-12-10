@@ -91,6 +91,10 @@ internal sealed class AssignNow : MonoBehaviour
 		}
 		Task store = switching ? StoreBagFirst(labor, project) : null;
 		Watches[labor] = new Watch { Project = project, Since = Time.time, Store = store };
+		// Its next ask for work goes out at once: no slowed idle search and no remembered "nothing to do" from before the
+		// order (a bricktron put on the task it was already on keeps its crew, so nothing else ends those) (#256).
+		IdleSearchBackoff.Forget(labor);
+		JobBoard.WorkerChanged(labor);
 	}
 
 	// What the old task left in the bag (stone from a quarry, ore from a tunnel) goes to the nearest storage that takes
