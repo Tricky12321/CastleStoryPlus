@@ -171,7 +171,12 @@ internal sealed class BricktronRecovery : MonoBehaviour
 		{
 			return "Not connected to a host.";
 		}
-		client.Send(ResetMessage, new ResetNetMessage());
+		// UNet drops the message when the client is not connected (its error goes to Unity's log only, not BepInEx's).
+		if (!client.Send(ResetMessage, new ResetNetMessage()))
+		{
+			Plugin.Log.LogWarning("BricktronRecovery: the reset of the bricktrons of " + team.name + " could not be sent to the host (connected " + client.isConnected + ")");
+			return "Could not reach the host: your bricktrons were not reset.";
+		}
 		Plugin.Log.LogInfo("BricktronRecovery: asked the host to reset the bricktrons of " + team.name);
 		return "Asked the host to reset your bricktrons (the host needs the StuckReset feature on).";
 	}
