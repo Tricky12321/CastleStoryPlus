@@ -42,6 +42,7 @@ public class HarmonyPatchAuditTests
 		{ "Labor.HasToFight|PlayerOrdersFirstFightPatch", HasToFightOr },
 		{ "Labor.HasToFight|RetreatInstinctPatch", HasToFightOr },
 		{ "Labor.HasToFight|UnarmedWorkersPatch", HasToFightOr },
+		{ "Labor.HasToFight|WorkerFearInstinctPatch", HasToFightOr },
 		{ "Labor.SendOrder|PlayerOrdersFirstSendPatch", ExclusiveSource },
 		{ "LuaMenuComponent.Load|CsGameMenuLoadPatch", ExclusiveMenu },
 		{ "LuaMenuComponent.Load|CsWorldEditorLoadPatch", ExclusiveMenu },
@@ -65,7 +66,7 @@ public class HarmonyPatchAuditTests
 	// returns false) behind a condition of its own, and a later prefix on the same target does not ask __runOriginal.
 	// Whether the conditions can both be true, and what then wins, has not been reviewed: review one, give it its own
 	// reason here (or fix it with __runOriginal) and the list shrinks. New pairs are not on this list and fail.
-	// Each of the four HasToFight prefixes only ever sets the result to false (a reason not to fight): the answers combine
+	// Each of the five HasToFight prefixes only ever sets the result to false (a reason not to fight): the answers combine
 	// as OR, so the order does not matter and a later prefix that runs on is harmless.
 	private const string HasToFightOr = "only sets false: the prefixes combine as OR";
 
