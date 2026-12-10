@@ -12,7 +12,7 @@ internal static class NoGoEndpoints
 {
 	internal static void Add(List<Route> routes)
 	{
-		routes.Add(new Route("GET", "/api/nogo", "The no-go zones: every faction's rectangles (minX, minZ, maxX, maxZ), whether the faction is the local player's, the strength routes use and how many route searches paid for zones", Get));
+		routes.Add(new Route("GET", "/api/nogo", "The no-go zones: every faction's rectangles this player has (a client only its own faction's) (minX, minZ, maxX, maxZ), whether the faction is the local player's, the strength routes use and how many route searches paid for zones", Get));
 		routes.Add(new Route("POST", "/api/nogo", "Draws, erases or clears a no-go zone of the local player's faction, as the tool does (on a client it is sent to the host)", Set)
 		{
 			Parameters = "op (add, erase or clear; default add), x0, z0, x1, z1 (the rectangle's corners; not for clear)"

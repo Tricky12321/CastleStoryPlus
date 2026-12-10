@@ -365,7 +365,7 @@ internal static class Features
 
 	public const string NoGoZones = "NoGoZones";
 
-	public const string NoGoZonesInfo = "No-go zones for routes (#200): drag rectangles on the ground (the \"No-go zones\" button on the right-hand bar, or Ctrl+N; Shift+drag erases, right-click or Esc ends) that your team's units route round without any wall being built. A zone only makes a route dear, it never closes it: a unit walks right beside it, and one whose goal or start is inside, or that has no other way, still goes in ([NoGoZones] Strength: about how many blocks longer a route may get to keep out). Per team, saved with the world and synced in multiplayer (the host decides). Unity 6 port: the game's route search and the navigation mesh both weigh it.";
+	public const string NoGoZonesInfo = "No-go zones for routes (#200): drag rectangles on the ground (the \"No-go zones\" button on the right-hand bar, or Ctrl+N; Shift+drag erases, right-click or Esc ends) that your own bricktrons route round (a detour; no wall is built). A zone only makes a route dear, it never closes it: a unit walks right beside it, and one whose goal or start is inside, or that has no other way, still goes in ([NoGoZones] Strength: about how many blocks longer a route may get to keep out). Each zone belongs to the faction of the player who drew it: only that faction sees it and only its units heed it (other players, allies and enemies do not). Shown on the terrain or blocks under it, saved with the world and synced in multiplayer (the host decides). Unity 6 port: the game's route search and the navigation mesh both weigh it.";
 
 	public const string Sprint = "Sprint";
 

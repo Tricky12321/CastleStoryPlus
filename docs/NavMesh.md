@@ -42,7 +42,7 @@ Code: `CastleStoryPlus/Pathfinding/NavMeshExperiment.cs`, `CastleStoryPlus/Pathf
   - No-go zones (`NoGoZones`) are not in the chunk meshes: each zone rectangle is a modifier box over its columns (every
     height) with its faction's zone area, added to the sources of every build and update, and a zone drawn or erased
     marks the chunks under it, so only their tiles are built again. Every filter lets every unit walk the zone areas;
-    a unit of the zone's team (its faction or an ally) pays `NoGoRules.MeshCost` per metre there (1 + Strength / 5
+    a unit of the zone's faction (not an ally, #221) pays `NoGoRules.MeshCost` per metre there (1 + Strength / 5
     times the ground, 13 by default), as Detour has no price for entering an area. A modifier box takes the area of
     whatever lies under it (a road, a door, a pallet, forest); what the unit may not cross is still refused at the
     voxels by its branch evaluator, and mended or left to the A\*.

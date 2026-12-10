@@ -8,6 +8,7 @@ using Brix.Game;
 using Brix.Game.Network;
 using Brix.Network;
 using CastleStoryPlus.Core;
+using CastleStoryPlus.Multiplayer;
 using HarmonyLib;
 using Newtonsoft.Json.Linq;
 using UnityEngine;
@@ -16,17 +17,23 @@ using UnityEngine.Networking;
 namespace CastleStoryPlus.Pathfinding;
 
 // No-go zones for routes (#200, point 2): rectangles of voxel columns a player draws on the map (NoGoZonesTool) that
-// the units of his team route round, without any wall. A zone changes the route's price, not where a unit can go: a
+// the units of his faction route round, without any wall. A zone changes the route's price, not where a unit can go: a
 // unit walks right beside it, and one whose goal or start is inside, or that has no other way, still goes in.
-//   Zones: per faction, as rectangles that do not overlap (NoGoRules.Add, Erase), every height of the columns. A unit
-//   heeds the zones of its own faction and of the factions allied to it (its team); enemies and the AI ignore them.
+//   Zones: per faction, as rectangles that do not overlap (NoGoRules.Add, Erase), every height of the columns. A zone
+//   belongs to the faction of the player who drew it, and only that faction's units heed it and only its players see
+//   it (players who share a faction, a co-op team, share its zones as they share its units). Other factions, allied or
+//   not, enemies and the AI ignore it (#221: the game's default relation between players is allied in co-op modes,
+//   which made every player's zones every player's).
 //   Routes (Unity 6 port): the game's route search (SearchPathRequest's coarse-to-fine A*) pays NoGoRules.StepPenalty
 //   for every step into and inside a zone (NoGoZonesSearchPatch); the navigation mesh has the zones as areas of their
-//   own that cost a unit of the zone's team NoGoRules.MeshCost per metre (NavMeshExperiment, NavMeshRoutes); a
+//   own that cost a unit of the zone's faction NoGoRules.MeshCost per metre (NavMeshExperiment, NavMeshRoutes); a
 //   straight line pulled across open ground does not cut into a zone the route kept out of (StraightPaths).
-//   Saved beside the world's save (castlestoryplus_nogo.json) by the host. Multiplayer: the host decides; a client's
-//   drawing goes to the host as a command (its own faction's zones only), and the host sends every faction's zones to
-//   the other players when they change and every few seconds (players who join get them then).
+//   Saved beside the world's save (castlestoryplus_nogo.json, by faction name) by the host; zones of a saved faction
+//   that is not in the loaded game go to the host's faction instead of being lost. Multiplayer: the host decides and
+//   computes the routes; a client's drawing goes to the host as a command (its own faction's zones only), and the host
+//   sends each player his own faction's zones (no one else's) when they change and every few seconds (players who
+//   join get them then). A client that never heard from the host (the host without the feature) keeps no zone and is
+//   told so, instead of showing a zone no route heeds.
 [Feature(Features.NoGoZones, Features.NoGoZonesInfo)]
 internal sealed class NoGoZones : MonoBehaviour
 {
@@ -39,7 +46,7 @@ internal sealed class NoGoZones : MonoBehaviour
 
 	private const float BroadcastSeconds = 5f;
 
-	// A team's merged zones are made again this often (alliances can change without a zone changing).
+	// A faction's zones as a map are made again this often (a safety net; a change of the zones makes them again at once).
 	private const float MapSeconds = 5f;
 
 	internal const byte OpAdd = 1;
@@ -59,7 +66,7 @@ internal sealed class NoGoZones : MonoBehaviour
 	// Factions in the order their first zone came (their navigation mesh area, NavMeshArea).
 	private static readonly List<Faction> Owners = new List<Faction>();
 
-	// The merged zones of each team (by the faction asking), and when each was made.
+	// The zones of each faction as a map, and when each was made.
 	private static readonly Dictionary<Faction, NoGoMap> Maps = new Dictionary<Faction, NoGoMap>();
 
 	private static readonly Dictionary<Faction, int> MapVersions = new Dictionary<Faction, int>();
@@ -73,6 +80,12 @@ internal sealed class NoGoZones : MonoBehaviour
 	private static float _nextBroadcast;
 
 	private static NetworkClient _client;
+
+	// A client: whether the host has sent its zones since the game began (it does every few seconds when it has the
+	// feature), and when the game began.
+	private static bool _heardHost;
+
+	private static float _readyAt;
 
 	// Something to say when a drawing was refused (too many rectangles), for the tool.
 	internal static string LastRefusal;
@@ -175,6 +188,8 @@ internal sealed class NoGoZones : MonoBehaviour
 		_hostStrength = null;
 		_changed = false;
 		_client = null;
+		_heardHost = false;
+		_readyAt = Time.unscaledTime;
 		LastRefusal = null;
 		_version++;
 	}
@@ -195,16 +210,40 @@ internal sealed class NoGoZones : MonoBehaviour
 		try
 		{
 			Dictionary<string, List<NoGoRect>> saved = NoGoRules.FromJson(JObject.Parse(File.ReadAllText(file)));
-			int count = 0;
+			Faction host = (User.LocalUser != null) ? User.LocalUser.faction : null;
+			Dictionary<Faction, List<NoGoRect>> owned = new Dictionary<Faction, List<NoGoRect>>();
 			foreach (KeyValuePair<string, List<NoGoRect>> entry in saved)
 			{
+				// A faction the loaded game does not have (renamed, or a save made in another mode): its zones are the
+				// host's, so they are not lost and still belong to one faction only.
 				Faction faction = Faction.FindByName(entry.Key);
-				if (faction == null)
+				if (faction == null || faction.isAI || faction.IsSpectator)
 				{
-					Plugin.Log.LogWarning("NoGoZones: the save's faction " + entry.Key + " is not in this game; its zones are left out");
-					continue;
+					if (host == null)
+					{
+						Plugin.Log.LogWarning("NoGoZones: the save's faction " + entry.Key + " is not in this game; its zones are left out");
+						continue;
+					}
+					Plugin.Log.LogInfo("NoGoZones: the save's faction " + entry.Key + " is not in this game; its zones go to " + host.name);
+					faction = host;
 				}
-				Set(faction, entry.Value);
+				if (!owned.TryGetValue(faction, out List<NoGoRect> list))
+				{
+					list = new List<NoGoRect>();
+					owned[faction] = list;
+				}
+				foreach (NoGoRect rect in entry.Value)
+				{
+					if (list.Count < NoGoRules.MaxRects)
+					{
+						NoGoRules.Add(list, rect);
+					}
+				}
+			}
+			int count = 0;
+			foreach (KeyValuePair<Faction, List<NoGoRect>> entry in owned)
+			{
+				Set(entry.Key, entry.Value);
 				count += entry.Value.Count;
 			}
 			Plugin.Log.LogInfo("NoGoZones: " + count + " zone rectangles from the save");
@@ -264,7 +303,7 @@ internal sealed class NoGoZones : MonoBehaviour
 		return (index < 0 || slots <= 0) ? 0 : index % slots;
 	}
 
-	// The faction owning a slot's zones that a unit of this faction heeds (its own or an ally's): true when any does.
+	// Whether a unit of this faction heeds the zones in the slot (its own faction's are there).
 	internal static bool HeedsSlot(Faction unit, int slot, int slots)
 	{
 		if (unit == null || unit.isAI)
@@ -281,17 +320,19 @@ internal sealed class NoGoZones : MonoBehaviour
 		return false;
 	}
 
-	// Whether a unit of the faction heeds the owner's zones: its own and its allies'.
+	// Whether a unit of the faction heeds the owner's zones, and a player of it sees them: its own faction's only. Not an
+	// ally's: in co-op modes the game counts every player as allied (GeneralRules.PlayerRelations), which gave every
+	// player's zones to all (#221).
 	internal static bool Heeds(Faction unit, Faction owner)
 	{
 		if (unit == null || owner == null || unit.isAI)
 		{
 			return false;
 		}
-		return unit == owner || Affiliation.IsAllied(unit, owner);
+		return unit == owner;
 	}
 
-	// The zones a unit of the faction routes round (its team's), or null when there are none.
+	// The zones a unit of the faction routes round (its own faction's), or null when there are none.
 	internal static NoGoMap MapFor(Faction faction)
 	{
 		if (Zones.Count == 0 || faction == null || faction.isAI || !Active)
@@ -438,6 +479,14 @@ internal sealed class NoGoZones : MonoBehaviour
 			Apply(faction, op, rect);
 			return;
 		}
+		// The host computes the routes: without its zones (it never sent any, so it does not have the feature on) a
+		// zone shown here would be heeded by nobody.
+		if (!_heardHost && Time.unscaledTime - _readyAt > 2f * BroadcastSeconds)
+		{
+			LastRefusal = "The host does not use no-go zones (the feature is off there), so they cannot be drawn in this game";
+			return;
+		}
+		LastRefusal = null;
 		// Shown at once; the host's answer replaces it.
 		ApplyLocally(faction, op, rect);
 		NetworkWriter writer = new NetworkWriter();
@@ -532,19 +581,28 @@ internal sealed class NoGoZones : MonoBehaviour
 		}
 		_changed = false;
 		_nextBroadcast = Time.unscaledTime + BroadcastSeconds;
-		ZonesNetMessage message = new ZonesNetMessage { Strength = CurrentStrength };
-		foreach (KeyValuePair<Faction, List<NoGoRect>> entry in Zones)
+		// Each player gets his own faction's zones only: no one else sees them (#221). A player without a faction
+		// yet gets none, which still tells him the host has the feature.
+		int strength = CurrentStrength;
+		foreach (NetworkConnection connection in NetworkServer.connections)
 		{
-			if (entry.Key != null)
+			if (connection == null || !connection.isReady)
 			{
-				message.Names.Add(entry.Key.name);
-				message.Rects.Add(entry.Value);
+				continue;
 			}
+			ZonesNetMessage message = new ZonesNetMessage { Strength = strength };
+			Faction faction = ConnectionTeams.TeamOf(connection);
+			List<NoGoRect> rects = Of(faction);
+			if (rects != null)
+			{
+				message.Names.Add(faction.name);
+				message.Rects.Add(rects);
+			}
+			connection.Send(ZonesMessage, message);
 		}
-		NetworkServer.SendToAll(ZonesMessage, message);
 	}
 
-	// A client: the host's zones replace its own.
+	// A client: the host's zones (its own faction's) replace what it had.
 	private static void Received(NetworkMessage netMsg)
 	{
 		if (NetworkServer.active)
@@ -552,6 +610,7 @@ internal sealed class NoGoZones : MonoBehaviour
 			return;
 		}
 		ZonesNetMessage message = netMsg.ReadMessage<ZonesNetMessage>();
+		_heardHost = true;
 		int strength = NoGoRules.ClampStrength(message.Strength);
 		if (_hostStrength != strength)
 		{
