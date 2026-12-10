@@ -209,6 +209,7 @@ New blocks, new buildings and faster ways to build.
 | Resource list (icon, name, count) in the top-right corner. A resource stays listed from the first time it is stocked (in red at 0, also after loading), plus storage used and free (with free as a percentage). A **Resources** button on the right-hand bar shows and hides it (`[ResourceList] Shown`). | `ResourceList` |
 | The minimap shows the island (terrain colours, height, slopes, walls and buildings) under the units. | `MinimapTerrain` |
 | Minimap zoom: the mouse wheel over the minimap zooms in and out (1x to 6x, `[Minimap] Zoom`); zoomed in, it follows the camera, and clicks still move the camera to the place clicked. | `MinimapZoom` |
+| The editor camera is saved with the game: a save made with it on loads with it on (`castlestoryplus_camera.json` beside the save; single player and the host). | `EditorCameraSave` |
 | **Ctrl+F** searches the world: matching bricktrons (name, job), enemies, buildings, blueprints and resources get a yellow ring (several searches with commas). | `WorldSearch` |
 | Invasion: a big warning before the next wave at 1 minute, 30 and 15 seconds, and a countdown from 5. | `WaveWarning` |
 | Invasion: an arrow on the screen points where the next wave will come from, 30 seconds before it. | `WaveDirection` |

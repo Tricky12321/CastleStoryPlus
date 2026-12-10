@@ -235,6 +235,10 @@ internal static class Features
 
 	public const string CameraZoomOutInfo = "The camera zooms further out than the game allows ([Camera] MaxZoomOut, 250 blocks by default).";
 
+	public const string EditorCameraSave = "EditorCameraSave";
+
+	public const string EditorCameraSaveInfo = "The editor camera is saved with the game: a save made with it on loads with it on (single player and the host).";
+
 	public const string WardRangeFade = "WardRangeFade";
 
 	public const string WardRangeFadeInfo = "The ward range spheres (shown while a ward is hovered or placed) are drawn fainter, so the ground under them can be seen ([WardRange] Strength).";
