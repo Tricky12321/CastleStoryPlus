@@ -1,0 +1,59 @@
+using CastleStoryPlus.Invasion;
+using NUnit.Framework;
+
+namespace CastleStoryPlus.UnitTests.Invasion;
+
+[TestFixture]
+public class EnemyStuckRulesTests
+{
+	private const float Minutes20 = 20f * 60f;
+
+	[Test]
+	public void AUnitThatStaysWithinTheBlocksForTheTimeIsStuck()
+	{
+		EnemyStuckRules.MoveClock clock = new EnemyStuckRules.MoveClock();
+		Assert.That(clock.Update(0f, 10f, 0f, 0f, 15f, Minutes20), Is.False);
+		Assert.That(clock.Update(10f, 10f, 0f, 600f, 15f, Minutes20), Is.False);
+		Assert.That(clock.Update(-10f, 12f, 5f, Minutes20 - 1f, 15f, Minutes20), Is.False);
+		Assert.That(clock.Update(0f, 10f, 14f, Minutes20, 15f, Minutes20), Is.True);
+	}
+
+	[Test]
+	public void AMoveFartherThanTheBlocksStartsTheTimeAgain()
+	{
+		EnemyStuckRules.MoveClock clock = new EnemyStuckRules.MoveClock();
+		clock.Update(0f, 10f, 0f, 0f, 15f, Minutes20);
+		Assert.That(clock.Update(16f, 10f, 0f, 1000f, 15f, Minutes20), Is.False);
+		Assert.That(clock.Update(16f, 10f, 0f, Minutes20 + 10f, 15f, Minutes20), Is.False, "The time ran from the first place, not from where the unit moved to");
+		Assert.That(clock.Update(16f, 10f, 0f, 1000f + Minutes20, 15f, Minutes20), Is.True);
+	}
+
+	[Test]
+	public void NoTimeMeansNeverStuck()
+	{
+		EnemyStuckRules.MoveClock clock = new EnemyStuckRules.MoveClock();
+		clock.Update(0f, 0f, 0f, 0f, 15f, 0f);
+		Assert.That(clock.Update(0f, 0f, 0f, 100000f, 15f, 0f), Is.False);
+	}
+
+	[Test]
+	public void AUnitThatComesNoCloserIsStuck()
+	{
+		EnemyStuckRules.ProgressClock clock = new EnemyStuckRules.ProgressClock();
+		Assert.That(clock.Update(50f, 0f, 15f), Is.False);
+		Assert.That(clock.Update(49f, 10f, 15f), Is.False);
+		Assert.That(clock.Update(52f, 14.9f, 15f), Is.False);
+		Assert.That(clock.Update(49.5f, 15f, 15f), Is.True);
+	}
+
+	[Test]
+	public void ComingCloserBitByBitStartsTheTimeAgain()
+	{
+		EnemyStuckRules.ProgressClock clock = new EnemyStuckRules.ProgressClock();
+		clock.Update(50f, 0f, 15f);
+		Assert.That(clock.Update(49.2f, 10f, 15f), Is.False);
+		Assert.That(clock.Update(48.4f, 14f, 15f), Is.False);
+		Assert.That(clock.Update(48.4f, 20f, 15f), Is.False, "1.6 blocks closer in all did not start the time again");
+		Assert.That(clock.Update(48.4f, 29f, 15f), Is.True);
+	}
+}
