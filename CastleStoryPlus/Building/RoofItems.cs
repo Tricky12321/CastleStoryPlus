@@ -10,8 +10,8 @@ using Brix.Game.Semantique;
 using Brix.Lifecycle.Pooling;
 using Brix.Utils;
 using CastleStoryPlus.Core;
-using CastleStoryPlus.WorkerAI;
 using CastleStoryPlus.Pathfinding;
+using CastleStoryPlus.WorkerAI;
 using UnityEngine;
 using UnityEngine.Networking;
 

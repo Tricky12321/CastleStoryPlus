@@ -79,10 +79,20 @@ internal static class StrandedItems
 
 	private static readonly List<GameObject> Found = new List<GameObject>();
 
-	// Each building's box with the place it was worked out at (worked out again when the building has moved).
-	private static readonly Dictionary<GameObject, KeyValuePair<Vector3, Bounds>> Boxes = new Dictionary<GameObject, KeyValuePair<Vector3, Bounds>>();
+	// Each building's box with the building's place and turn it was worked out at (worked out again when the building
+	// has moved or turned, as a catapult does when it aims).
+	private static readonly Dictionary<GameObject, KeyValuePair<Matrix4x4, Bounds>> Boxes = new Dictionary<GameObject, KeyValuePair<Matrix4x4, Bounds>>();
 
 	private static readonly List<GameObject> Stale = new List<GameObject>();
+
+	// The buildings of the pass under way, gone through a few per frame so that a big base costs no single long frame.
+	private static readonly List<GameObject> Pass = new List<GameObject>();
+
+	private const int BuildingsPerFrame = 24;
+
+	private static int _passIndex;
+
+	private static bool _passing;
 
 	private static float _nextScan;
 
@@ -101,32 +111,64 @@ internal static class StrandedItems
 			Found.Clear();
 			Boxes.Clear();
 			Stale.Clear();
+			Pass.Clear();
+			_passIndex = 0;
+			_passing = false;
 			Moved = 0;
 		});
 	}
 
 	internal static void Update()
 	{
-		if (!NetworkServer.active || Time.time < _nextScan)
+		if (!NetworkServer.active)
 		{
 			return;
 		}
-		_nextScan = Time.time + ScanSeconds;
+		if (!_passing)
+		{
+			if (Time.time < _nextScan)
+			{
+				return;
+			}
+			_nextScan = Time.time + ScanSeconds;
+			StartPass();
+		}
+		int end = Mathf.Min(_passIndex + BuildingsPerFrame, Pass.Count);
+		for (; _passIndex < end; _passIndex++)
+		{
+			GameObject building = Pass[_passIndex];
+			if (!building.IsNullOrReleased() && building.activeInHierarchy)
+			{
+				Scan(building);
+			}
+		}
+		if (_passIndex >= Pass.Count)
+		{
+			FinishPass();
+		}
+	}
+
+	private static void StartPass()
+	{
 		Buildings.Clear();
+		Pass.Clear();
 		foreach (IVolume volume in VolumeRegistry._data.RegisteredVolumesData.Keys)
 		{
 			GameObject go = (volume != null) ? volume.GameObject : null;
-			if (go != null && IsBuilding(go, volume.AssetKey))
+			if (go != null && IsBuilding(go, volume.AssetKey) && Buildings.Add(go))
 			{
-				Buildings.Add(go);
+				Pass.Add(go);
 			}
 		}
 		Seen.Clear();
 		Placed.Clear();
-		foreach (GameObject building in Buildings)
-		{
-			Scan(building);
-		}
+		_passIndex = 0;
+		_passing = true;
+	}
+
+	private static void FinishPass()
+	{
+		_passing = false;
 		// Boxes of buildings that are gone.
 		Stale.Clear();
 		foreach (GameObject building in Boxes.Keys)
@@ -140,28 +182,23 @@ internal static class StrandedItems
 		{
 			Boxes.Remove(building);
 		}
-		Stale.Clear();
-		Buildings.Clear();
 		// Items no longer on a building (moved, picked up, rolled off) are forgotten.
-		List<GameObject> gone = null;
+		Stale.Clear();
 		foreach (KeyValuePair<GameObject, float> pair in Resting)
 		{
 			if (pair.Key == null || !Seen.Contains(pair.Key))
 			{
-				if (gone == null)
-				{
-					gone = new List<GameObject>();
-				}
-				gone.Add(pair.Key);
+				Stale.Add(pair.Key);
 			}
 		}
-		if (gone != null)
+		foreach (GameObject item in Stale)
 		{
-			foreach (GameObject item in gone)
-			{
-				Resting.Remove(item);
-			}
+			Resting.Remove(item);
 		}
+		Stale.Clear();
+		Buildings.Clear();
+		Pass.Clear();
+		_passIndex = 0;
 	}
 
 	// A finished, placed building (not a blueprint, not a unit), of the kinds an item can get stuck on.
@@ -176,9 +213,9 @@ internal static class StrandedItems
 
 	private static void Scan(GameObject building)
 	{
-		Vector3 position = building.transform.position;
+		Matrix4x4 pose = building.transform.localToWorldMatrix;
 		Bounds bounds;
-		if (Boxes.TryGetValue(building, out KeyValuePair<Vector3, Bounds> box) && box.Key == position)
+		if (Boxes.TryGetValue(building, out KeyValuePair<Matrix4x4, Bounds> box) && box.Key == pose)
 		{
 			bounds = box.Value;
 		}
@@ -188,7 +225,7 @@ internal static class StrandedItems
 			{
 				return;
 			}
-			Boxes[building] = new KeyValuePair<Vector3, Bounds>(position, bounds);
+			Boxes[building] = new KeyValuePair<Matrix4x4, Bounds>(pose, bounds);
 		}
 		foreach (GameObject item in ItemsOn(building, bounds))
 		{
@@ -234,6 +271,11 @@ internal static class StrandedItems
 		{
 			GameObject item = SignificantParent.Of(Hits[i].gameObject);
 			if (item == null || item == building || Found.Contains(item) || !IsLooseItem(item))
+			{
+				continue;
+			}
+			// Fireflies float by themselves and nothing holds them up (the game's cleanup leaves them too).
+			if (Apparence.Is<Fireflies>(item))
 			{
 				continue;
 			}
