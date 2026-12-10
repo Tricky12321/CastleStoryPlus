@@ -55,8 +55,12 @@ internal static class TaskPrediction
 	// The task each worker was last given by a prediction (RouteView colours its route).
 	private static readonly Dictionary<Labor, Task> Predicted = new Dictionary<Labor, Task>();
 
-	// A predicted task that has not started by then never will (see PredictionWatch).
-	private const float StartSeconds = 2f;
+	// A predicted task that has not started by then never will (see PredictionWatch). A task that starts does so within a
+	// few ticks; 2 s (checked every 0.5 s) left such a worker standing up to 2.5 s, now at most 1.25 s (#256).
+	private const float StartSeconds = 1f;
+
+	// How often PredictionWatch looks.
+	private const float WatchSeconds = 0.25f;
 
 	// When each predicted task was given.
 	private static readonly Dictionary<Task, float> Given = new Dictionary<Task, float>();
@@ -91,7 +95,7 @@ internal static class TaskPrediction
 			{
 				return;
 			}
-			_next = Time.time + 0.5f;
+			_next = Time.time + WatchSeconds;
 			_done.Clear();
 			foreach (KeyValuePair<Task, float> entry in Given)
 			{

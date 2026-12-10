@@ -22,7 +22,7 @@ namespace CastleStoryPlus.WorkerAI;
 // are empty or the player gives it another order. A bricktron told to dig a voxel waits 10 s (DigSeconds) after the dig,
 // carrying something or not, so the player can point it at the next voxel before it goes back to a task (issue #73).
 // A bricktron the player moved somewhere (a move order to a spot or onto a building) stays there [WorkerAI]
-// MoveHoldSeconds (60; 0: until the player's next order) instead of taking a job a moment after it arrived (#211).
+// MoveHoldSeconds (15, was 60 before #256; 0: until the player's next order) instead of taking a job a moment after it arrived (#211).
 // The wait ends early when the player gives the bricktron something else: puts it on a task (also one it is already
 // on), on a concrete task (DirectTask), sets its stance (free agent, instinct only, hold position), or resets all
 // bricktrons; a new order holds it again when that order ends. An order broken off by a task or a reset does not hold,
@@ -43,6 +43,11 @@ internal static class HoldAfterOrder
 	private static void Enable()
 	{
 		_moveSeconds = Plugin.Cfg.Bind("WorkerAI", "MoveHoldSeconds", HoldRules.MoveSeconds, new ConfigDescription("Seconds a bricktron the player moved somewhere stays there before it looks for work again, unless the player gives it another task first (0: until the player's next order).", new AcceptableValueRange<float>(0f, 600f)));
+		// 60 was the default before #256: a config still holding it is moved to the new default.
+		if (_moveSeconds.Value == HoldRules.OldMoveSeconds)
+		{
+			_moveSeconds.Value = HoldRules.MoveSeconds;
+		}
 		GameSession.OnLeave(() =>
 		{
 			Until.Clear();
