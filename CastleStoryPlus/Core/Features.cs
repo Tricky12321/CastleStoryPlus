@@ -235,6 +235,10 @@ internal static class Features
 
 	public const string CameraZoomOutInfo = "The camera zooms further out than the game allows ([Camera] MaxZoomOut, 250 blocks by default).";
 
+	public const string EditorCameraSave = "EditorCameraSave";
+
+	public const string EditorCameraSaveInfo = "The editor camera is saved with the game: a save made with it on loads with it on (single player and the host).";
+
 	public const string WardRangeFade = "WardRangeFade";
 
 	public const string WardRangeFadeInfo = "The ward range spheres (shown while a ward is hovered or placed) are drawn fainter, so the ground under them can be seen ([WardRange] Strength).";
@@ -294,6 +298,10 @@ internal static class Features
 	public const string SoldierPosts = "SoldierPosts";
 
 	public const string SoldierPostsInfo = "A post of its own for each unit: \"Set post\" in the action wheel keeps the place each selected unit stands on, \"Back to post\" sends them there, and a call to arms sends units with a post there instead of to their class's rally point.";
+
+	public const string DropKit = "DropKit";
+
+	public const string DropKitInfo = "\"Drop kit\" in the action wheel of the player's soldiers: they drop their kit on the ground where they stand and become builders who go back to work, so builders can be had even when every weapon stand is destroyed. The kit stays an item (one bundle with KitBundles) that the workers store on a stand later.";
 
 	public const string MixedRacks = "MixedRacks";
 
