@@ -28,7 +28,7 @@
     <Compile Remove="Economy/CraftLoopLimit.cs;Economy/DarkCrystalStockpileWheel.cs;Economy/DarkCrystals.cs;Economy/EnergyPatch.cs;Economy/QuarryDepth.cs;Economy/QuarryLimit.cs;Economy/WorkshopFetchRange.cs;Economy/WorkshopFetchRangeBlueprints.cs;Economy/WorkshopPriority.cs;Economy/WorkshopSetup.cs" />
     <Compile Remove="Invasion/SpawnDistance.cs" />
     <Compile Remove="Menus/AutoContinue.cs;Menus/ContinueButtonPatch.cs;Menus/DialogButtonsPatch.cs;Menus/SpeedKeys.cs;Menus/WaveInterval.cs" />
-    <Compile Remove="Multiplayer/GameChat.cs;Multiplayer/MaxPlayers.cs" />
+    <Compile Remove="Multiplayer/GameChat.cs;Multiplayer/MaxPlayers.cs;Multiplayer/SharedPause.cs;Multiplayer/Logic/PauseRules.cs" />
     <Compile Remove="Nature/SaplingArea.cs;Nature/Saplings.cs;Nature/TreeFarm.cs;Nature/TreeStumps.cs;Nature/WildPlants.cs;Nature/WornPaths.cs;Nature/WiderVision.cs" />
     <Compile Remove="Pathfinding/Ladders.cs;Pathfinding/NoGoZones.cs;Pathfinding/NoGoZonesSearch.cs;Pathfinding/NoGoZonesTool.cs;Pathfinding/Roads.cs;Pathfinding/RoadsSync.cs" />
     <Compile Remove="Saving/AutoSave.cs" />

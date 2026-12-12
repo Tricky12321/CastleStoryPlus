@@ -1,0 +1,76 @@
+using System;
+using System.Collections.Generic;
+using Brix.Engine;
+using Brix.Game;
+using Brix.Game.Rules;
+using Brix.Network;
+using CastleStoryPlus.Core;
+using HarmonyLib;
+using UnityEngine.Networking;
+
+namespace CastleStoryPlus.Multiplayer;
+
+// The slash commands of the chat in a game (/pause). The game carries a chat message to the host as a command
+// (User.CmdSendChatMessage), which runs on the host: this reads the message there. A message that is a command one of the features
+// below handles is not sent on to the other players (the game's own body is skipped); one that no feature handles (its
+// switch is off, or it is not a command) goes on as an ordinary message. Features register their handler in Enable().
+internal static class ChatCommands
+{
+	// A game command: true when handled. senderIsHost: the sender is the host's own player.
+	internal delegate bool GameHandler(ChatCommand command, User sender, bool senderIsHost);
+
+	private static readonly List<GameHandler> GameHandlers = new List<GameHandler>();
+
+	internal static void OnGame(GameHandler handler)
+	{
+		if (!GameHandlers.Contains(handler))
+		{
+			GameHandlers.Add(handler);
+		}
+	}
+
+	// A line only this player's own chat shows (the host's reply to itself).
+	internal static void Local(string text)
+	{
+		GameSignals.Invoke(UNetManager.LobbyNewChatMessage, "Castle Story Plus: " + text);
+	}
+
+	internal static bool RunGame(User sender, string message)
+	{
+		ChatCommand command = ChatCommandRules.Parse(message);
+		if (command.Kind == ChatCommandKind.None || !NetworkServer.active || sender == null)
+		{
+			return false;
+		}
+		bool host = sender == User.LocalUser;
+		foreach (GameHandler handler in GameHandlers)
+		{
+			try
+			{
+				if (handler(command, sender, host))
+				{
+					return true;
+				}
+			}
+			catch (Exception ex)
+			{
+				Plugin.Log.LogWarning("Chat command " + command.Kind + ": " + ex.Message);
+				return true;
+			}
+		}
+		return false;
+	}
+
+}
+
+[Feature]
+[HarmonyPatch(typeof(User), nameof(User.CmdSendChatMessage))]
+internal static class GameChatCommandPatch
+{
+	// False: the message was a command that was handled, so the game does not send it on.
+	private static bool Prefix(User __instance, string message)
+	{
+		return !ChatCommands.RunGame(__instance, message);
+	}
+}
+

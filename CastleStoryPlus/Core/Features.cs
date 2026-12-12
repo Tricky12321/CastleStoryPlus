@@ -659,6 +659,10 @@ internal static class Features
 
 	public const string SavedTeamsInfo = "Multiplayer: a save remembers which players were on the same team; in the lobby of a loaded save every player is put in the team their faction had, so allies no longer start as enemies whose turrets and bricktrons fight (the game saves no teams and put each player in a new one). Host only.";
 
+	public const string SharedPause = "SharedPause";
+
+	public const string SharedPauseInfo = "A pause every player shares in multiplayer, which the game does not allow. The key [SharedPause] Key (Pause) or /pause in the chat toggles it; the host decides (its own request always counts, a client's only if the host sets [Multiplayer] ClientsCanPause) and tells everyone, and the chat says who paused. All players need the same release.";
+
 	public const string MaxPlayers = "MaxPlayers";
 
 	public const string MaxPlayersInfo = "Unity 6 port, multiplayer: up to 8 players in a hosted game (the game: 4, and at 4 its lobby left the online list); [Multiplayer] MaxPlayers, the host's setting applies. The map still decides how many factions there are; extra players share them.";

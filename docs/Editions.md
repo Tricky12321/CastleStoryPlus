@@ -165,6 +165,7 @@ switched off on the host no edition is sent either.
 | `FocusInputGuard` | In | Bug fix: alt+tab no longer opens the build menu |
 | `FrameSavers` | In | Performance: less CPU time per frame |
 | `GameChat` | Out | Changes the chat |
+| `SharedPause` | Out | New multiplayer feature |
 | `GameLeakFixes` | In | Bug fix: memory leaks in the game |
 | `GiantBricktron` | Out | A new unit |
 | `GlobalBuildJob` | In (borderline) | Bug fix: placing with the idle group or repair task selected no longer fails |
