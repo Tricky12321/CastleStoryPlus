@@ -3,6 +3,7 @@ using BepInEx.Configuration;
 using Brix.Engine;
 using Brix.Game;
 using Brix.Game.Rules;
+using Brix.Input;
 using Brix.Network;
 using CastleStoryPlus.Core;
 using UnityEngine;
@@ -151,9 +152,22 @@ internal sealed class SharedPause : MonoBehaviour
 		}
 	}
 
+	// Not while typing (the chat, a name field), in a menu or placing a blueprint.
+	private static bool MayAct()
+	{
+		if (Brix.Engine.Voxel.Engine == null || InputModeController._mode == InputMode.blueprint || InputModeController.IsInMenu())
+		{
+			return false;
+		}
+		UnityEngine.EventSystems.EventSystem system = UnityEngine.EventSystems.EventSystem.current;
+		GameObject focused = (system != null) ? system.currentSelectedGameObject : null;
+		UnityEngine.UI.InputField field = (focused != null) ? focused.GetComponent<UnityEngine.UI.InputField>() : null;
+		return field == null || !field.isFocused;
+	}
+
 	private static void Tick(float now)
 	{
-		bool pressed = _key != null && _key.Value != KeyCode.None && Input.GetKeyDown(_key.Value) && Hotkeys.HotkeyInput.MayAct();
+		bool pressed = _key != null && _key.Value != KeyCode.None && Input.GetKeyDown(_key.Value) && MayAct();
 		if (NetworkServer.active)
 		{
 			if (!_serverHandler)
@@ -186,7 +200,7 @@ internal sealed class SharedPause : MonoBehaviour
 			}
 			client.RegisterHandler(Message, ClientReceived);
 		}
-		if (pressed && EditionCheck.HostSameRelease)
+		if (pressed)
 		{
 			client.Send(Message, new PauseMessage { Kind = Request, Paused = !_paused });
 		}
