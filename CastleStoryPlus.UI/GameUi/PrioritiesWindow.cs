@@ -105,7 +105,8 @@ internal class CsPrioritiesWindow : MonoBehaviour
 		canvas.sortingOrder = 60;
 		gameObject.AddComponent<GraphicRaycaster>();
 		_background = gameObject.AddComponent<Image>();
-		UiTheme.Round(_background, UiTheme.BgPopup, UiTheme.PanelRadius);
+		// Opaque: it lies over the game's resource list.
+		UiTheme.Round(_background, new Color(UiTheme.BgPopup.r, UiTheme.BgPopup.g, UiTheme.BgPopup.b, 1f), UiTheme.PanelRadius);
 		VerticalLayoutGroup layout = gameObject.AddComponent<VerticalLayoutGroup>();
 		layout.padding = new RectOffset(12, 12, 10, 12);
 		layout.childControlWidth = true;
