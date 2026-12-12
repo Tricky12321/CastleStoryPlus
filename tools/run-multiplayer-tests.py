@@ -612,12 +612,38 @@ def check_saved_teams(host, client, in_game):
     return True, "teams %s before saving, %s after loading; allied groups %s" % (before, after, groups)
 
 
+def check_shared_pause(host, client):
+    # The host's /pause stops both clocks; a client's own /pause is refused unless the host allows it
+    # ([Multiplayer] ClientsCanPause, off by default); the host's second /pause resumes both.
+    def paused(player):
+        return bool(player.call("GET", "/api/status").get("paused"))
+    host.call("POST", "/api/net/chat", text="/pause")
+    try:
+        for player in (host, client):
+            player.wait_for("the shared pause", lambda p=player: paused(p), 15)
+    except RuntimeError:
+        return False, "not paused everywhere: host %s, client %s" % (paused(host), paused(client))
+    host.call("POST", "/api/net/chat", text="/pause")
+    try:
+        for player in (host, client):
+            player.wait_for("the game to resume", lambda p=player: not paused(p), 15)
+    except RuntimeError:
+        return False, "still paused: host %s, client %s" % (paused(host), paused(client))
+    client.call("POST", "/api/net/chat", text="/pause")
+    time.sleep(5)
+    if paused(host) or paused(client):
+        host.call("POST", "/api/net/chat", text="/pause")
+        return False, "a client paused the game without the host's leave"
+    return True, "the host's /pause paused and resumed both players; the client's was refused"
+
+
 CHECKS = [
     ("BricktronCap", check_bricktron_cap),
     ("ArmySelection", check_army_selection),
     ("BlueprintDeliveries", check_blueprint_deliveries),
     ("WaveRows", check_wave_rows),
     ("Weather", check_weather),
+    ("SharedPause", check_shared_pause),
     ("TaskCrew", check_task_crew),
     ("VanishedTask", check_vanished_task),
     ("Demolition", check_demolition),
