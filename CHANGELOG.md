@@ -5,6 +5,8 @@ All changes compared to the original Castle Story game. Every entry has one tag:
 
 ## Unreleased
 
+- [ADD] **Shared pause for multiplayer (`[Features] SharedPause`, message 219):** the game does not pause in multiplayer, so this has its own way: the key `[SharedPause] Key` (Pause) or the chat command `/pause` pauses and resumes the game for every player, and the chat says who did it. The host decides: its own request always counts, another player's only when the host turns on `[Multiplayer] ClientsCanPause` (off by default); a refused player is told so. The host repeats the state every two seconds, so a player who joins late or loses a message follows. The game's own pause stays closed outside this call, so its menus still do not pause a multiplayer game. Host and clients need the same release. Not in the Essentials edition. Idea after the voluntary pause of Better Than Castle (https://github.com/NNLEKKK/BetterThanCastle, GPL-3.0).
+
 ## 0.11.4 — 2026-12-10
 
 - [CHANGE] **Release packages without a new player build:** `REUSE_PLAYER=1 tools/package-port.sh` (and `tools/release.sh`) packs the release with the players of an earlier release when the Unity editor has no licence.
