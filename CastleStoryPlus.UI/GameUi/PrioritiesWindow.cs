@@ -99,6 +99,11 @@ internal class CsPrioritiesWindow : MonoBehaviour
 		_rect.pivot = new Vector2(0f, 0f);
 		_rect.sizeDelta = new Vector2(Width, 0f);
 		_drag = CsWindowDrag.Add(_rect, "CS priorities");
+		// Over the game's own right-hand panels (the resource list, on its persistent canvas, order 50) it is centred onto.
+		Canvas canvas = gameObject.AddComponent<Canvas>();
+		canvas.overrideSorting = true;
+		canvas.sortingOrder = 60;
+		gameObject.AddComponent<GraphicRaycaster>();
 		_background = gameObject.AddComponent<Image>();
 		UiTheme.Round(_background, UiTheme.BgPopup, UiTheme.PanelRadius);
 		VerticalLayoutGroup layout = gameObject.AddComponent<VerticalLayoutGroup>();
@@ -296,8 +301,6 @@ internal class CsPrioritiesWindow : MonoBehaviour
 			_readAt = 0f;
 			if (shown)
 			{
-				// Over the right-hand panels (the resource list) it is centred onto.
-				_rect.SetAsLastSibling();
 				Read();
 				// Laid out at once, so the window is placed by its size this frame.
 				LayoutRebuilder.ForceRebuildLayoutImmediate(_rect);
