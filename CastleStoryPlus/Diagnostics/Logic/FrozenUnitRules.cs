@@ -16,6 +16,10 @@ internal static class FrozenUnitRules
 	// only with [Debug] FrozenUnitStallLog on: a worker in a task with nothing to do stands so too).
 	public const float StallSeconds = 20f;
 
+	// Seconds a bricktron waits for a player's order that is gone (#274) before it is reported: an order is picked up
+	// within a tick or two of being given.
+	public const float LostOrderSeconds = 4f;
+
 	// Metres a bricktron must move between two looks to count as moving.
 	public const float MoveMetres = 0.3f;
 
@@ -43,7 +47,15 @@ internal static class FrozenUnitRules
 
 		// Host, [Debug] FrozenUnitStallLog: no task, no order, no movement, not in the idle group and not held, for
 		// StallSeconds.
-		Stalled
+		Stalled,
+
+		// Host: its behaviour (the game's behaviour tree) no longer runs: switched off by an error or ended on a failure
+		// that nothing caught (#274). It takes no order, no task and no reset.
+		Stopped,
+
+		// Host: it waits for a player's order (the hourglass over a builder's name) that it no longer has: no task, no
+		// next task and nothing queued, so the wait never ends and it takes no task (#274).
+		LostOrder
 	}
 
 	// What a look at one bricktron found.
@@ -90,6 +102,12 @@ internal static class FrozenUnitRules
 		public bool Chilling;
 
 		public bool Moved;
+
+		// Host: its behaviour tree no longer runs (StoppedBehaviour).
+		public bool BehaviourStopped;
+
+		// Host: it waits for a player's order with no task, no next task and nothing queued.
+		public bool WaitsForLostOrder;
 	}
 
 	// Whether a peer watches a bricktron: the host watches every player's, a client only its own player's (#255). A
@@ -126,6 +144,14 @@ internal static class FrozenUnitRules
 		{
 			return Kind.WrongHolder;
 		}
+		if (facts.BehaviourStopped)
+		{
+			return Kind.Stopped;
+		}
+		if (facts.WaitsForLostOrder)
+		{
+			return Kind.LostOrder;
+		}
 		if (!facts.WatchStall)
 		{
 			return Kind.None;
@@ -146,6 +172,8 @@ internal static class FrozenUnitRules
 				return float.MaxValue;
 			case Kind.Stalled:
 				return StallSeconds;
+			case Kind.LostOrder:
+				return LostOrderSeconds;
 			default:
 				return HierarchySeconds;
 		}

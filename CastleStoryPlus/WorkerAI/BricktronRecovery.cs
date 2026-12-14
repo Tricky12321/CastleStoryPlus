@@ -9,6 +9,7 @@ using Brix.Lifecycle.Pooling;
 using Brix.Network;
 using Brix.UI.Icons;
 using CastleStoryPlus.Army;
+using CastleStoryPlus.Combat;
 using CastleStoryPlus.Core;
 using CastleStoryPlus.Upgrades;
 using HarmonyLib;
@@ -29,7 +30,10 @@ namespace CastleStoryPlus.WorkerAI;
 //   cannot move are put back on their feet (LocomotionRecovery, #156). Soldiers are reset too (#255): an order or
 //   fight they hang in is let go of and their legs put back on their feet, their stance stays. The host's handler of
 //   the command is kept registered whichever of the level and the network server starts first, and the command is
-//   written to the log on both sides.
+//   written to the log on both sides. A bricktron whose behaviour has stopped for good (switched off by an error, or
+//   ended on a failure nothing caught) is started again first (StoppedBehaviour, #274: the reset let go of the task of
+//   such a builder and set it free, but nothing ran its next step, so it stood frozen through every reset), and one that
+//   waits for a player's order it no longer has stops waiting.
 // - A player's "shoot at" order (an archer told to aim at a place or a thing) that has not ended after
 //   RecoveryRules.ShootOrderSeconds is ended (#255): the order waits for its arrow, and an aim that ended without a
 //   shot and without a failure (the bow lowered, the turn on the spot not matched) left it waiting for good; while it
@@ -300,6 +304,7 @@ internal sealed class BricktronRecovery : MonoBehaviour
 		{
 			return false;
 		}
+		StoppedBehaviour.Revive(labor, "reset");
 		LetGo(labor);
 		Free(labor);
 		if (labor.Activity == Activity.Fighting)
@@ -320,8 +325,10 @@ internal sealed class BricktronRecovery : MonoBehaviour
 		{
 			return false;
 		}
+		StoppedBehaviour.Revive(labor, "reset");
 		labor.PendingTask = null;
 		HoldAfterOrder.Release(labor);
+		PlayerOrdersFirst.Forget(labor);
 		if (labor.CurrentTask != null && labor.Operable == null)
 		{
 			labor.AbortWorkSignal.Invoke(TaskResult.ProjectCancelledTask);
@@ -370,6 +377,19 @@ internal sealed class BricktronRecovery : MonoBehaviour
 			}
 			labor.PendingTask = null;
 		}
+		ReleaseHolds(labor);
+		if (labor.CurrentTask != null && labor.Operable == null)
+		{
+			labor.AbortWorkSignal.Invoke(TaskResult.ProjectCancelledTask);
+		}
+		labor.DelayBeforeAvailable = 0f;
+	}
+
+	// What the worker holds on to besides its tasks: its reservations (tasks, resources, chores, kits), the wait after a
+	// player's order and a player's order kept through a break-off. Shared with StoppedBehaviour's start of a stopped
+	// bricktron.
+	internal static void ReleaseHolds(Labor labor)
+	{
 		TaskReservation.Release(labor);
 		ResourceReservation.Release(labor);
 #if !ESSENTIALS
@@ -379,11 +399,7 @@ internal sealed class BricktronRecovery : MonoBehaviour
 #endif
 		KitReservation.Release(labor);
 		HoldAfterOrder.Release(labor);
-		if (labor.CurrentTask != null && labor.Operable == null)
-		{
-			labor.AbortWorkSignal.Invoke(TaskResult.ProjectCancelledTask);
-		}
-		labor.DelayBeforeAvailable = 0f;
+		PlayerOrdersFirst.Forget(labor);
 	}
 
 	// ---- a loop of failed tasks
@@ -498,6 +514,7 @@ internal sealed class BricktronRecovery : MonoBehaviour
 			{
 				CheckShootOrder(labor);
 				CheckTarget(labor);
+				StoppedBehaviour.Check(labor, Time.time);
 			}
 			catch (System.Exception ex)
 			{
@@ -505,6 +522,7 @@ internal sealed class BricktronRecovery : MonoBehaviour
 			}
 		}
 		Prune();
+		StoppedBehaviour.Prune();
 		CheckVoidItems();
 	}
 

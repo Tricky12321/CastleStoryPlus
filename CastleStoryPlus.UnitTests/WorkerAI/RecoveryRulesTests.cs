@@ -148,4 +148,30 @@ public class RecoveryRulesTests
 		Assert.That(RecoveryRules.ShootOrderHung(100f, 100f + RecoveryRules.ShootOrderSeconds + 0.5f), Is.True);
 		Assert.That(RecoveryRules.ShootOrderHung(0f, 1000f), Is.False);
 	}
+
+	// Issue #274: a stopped bricktron is started again, and a lost order's wait ended, after their time; the watchdog
+	// reports them first.
+	[Test]
+	public void AStoppedBricktronAndALostWaitArePutRightAfterTheirTime()
+	{
+		Assert.That(RecoveryRules.PutRightNow(true, 100f, 100f + RecoveryRules.StoppedSeconds - 0.5f), Is.False);
+		Assert.That(RecoveryRules.PutRightNow(true, 100f, 100f + RecoveryRules.StoppedSeconds), Is.True);
+		Assert.That(RecoveryRules.PutRightNow(false, 100f, 100f + RecoveryRules.LostOrderSeconds - 0.5f), Is.False);
+		Assert.That(RecoveryRules.PutRightNow(false, 100f, 100f + RecoveryRules.LostOrderSeconds), Is.True);
+		Assert.That(RecoveryRules.StoppedSeconds, Is.GreaterThan(CastleStoryPlus.Diagnostics.FrozenUnitRules.HierarchySeconds + CastleStoryPlus.Diagnostics.FrozenUnitRules.CheckSeconds));
+		Assert.That(RecoveryRules.LostOrderSeconds, Is.GreaterThan(CastleStoryPlus.Diagnostics.FrozenUnitRules.LostOrderSeconds));
+	}
+
+	[Test]
+	public void AStoppedBricktronThatStopsAgainWaitsLongerEachTime()
+	{
+		Assert.That(RecoveryRules.ReviveWait(0), Is.EqualTo(RecoveryRules.StoppedSeconds));
+		Assert.That(RecoveryRules.ReviveWait(1), Is.EqualTo(RecoveryRules.StoppedSeconds * 2f));
+		Assert.That(RecoveryRules.ReviveWait(3), Is.EqualTo(RecoveryRules.StoppedSeconds * 8f));
+		Assert.That(RecoveryRules.ReviveWait(50), Is.EqualTo(RecoveryRules.StoppedSeconds * (1 << RecoveryRules.MostReviveDoublings)));
+		Assert.That(RecoveryRules.PutRightNow(true, 100f, 100f + RecoveryRules.StoppedSeconds, 2), Is.False);
+		Assert.That(RecoveryRules.PutRightNow(true, 100f, 100f + RecoveryRules.StoppedSeconds * 4f, 2), Is.True);
+		Assert.That(RecoveryRules.StartsForgotten(10f, 10f + RecoveryRules.StartsForgetSeconds - 1f), Is.False);
+		Assert.That(RecoveryRules.StartsForgotten(10f, 10f + RecoveryRules.StartsForgetSeconds), Is.True);
+	}
 }

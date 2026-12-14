@@ -77,19 +77,33 @@ internal sealed class AssignNow : MonoBehaviour
 		{
 			return;
 		}
+		// A bricktron whose behaviour has stopped for good never starts on the task (#274): it is started again first.
+		StoppedBehaviour.Revive(labor, "put on " + project.name);
 		Task current = labor.CurrentTask;
+		Task pending = labor.PendingTask;
 		bool switching = !WorksOn(labor, project);
-		if (current != null && !From(current, project) && !TaskPrediction.LetGoUnstarted(labor, "moved to another task") && current.CanInterrupt)
-		{
-			labor.AbortWorkSignal.Invoke(TaskResult.ProjectCancelledTask);
-		}
-		else if (current == null && labor.PendingTask != null && !From(labor.PendingTask, project))
-		{
-			// A task of another group chosen a moment before (not started yet) would start next and take the bricktron
-			// into that group's crew again; the abort also drops the pending task.
-			labor.AbortWorkSignal.Invoke(TaskResult.ProjectCancelledTask);
-		}
+		bool abortCurrent = current != null && !From(current, project) && !TaskPrediction.LetGoUnstarted(labor, "moved to another task") && current.CanInterrupt;
+		// A task of another group chosen a moment before (not started yet) would start next and take the bricktron into
+		// that group's crew again.
+		bool dropPending = !abortCurrent && current == null && pending != null && !From(pending, project);
+		// The store goes first. The game's abort is carried out a frame later (its network signal), and then also drops
+		// the next task or ends the one just begun: sent after an abort, the store was dropped or broken off and the bag
+		// went along to the new task (#75 again, #274: "had a task it never started (GoStoreOrDropAt)"). With a store
+		// there is no abort: the store replaces the next task, and as the next task it breaks off the current one (that
+		// may be broken off) as any new task does.
 		Task store = switching ? StoreBagFirst(labor, project) : null;
+		if (store != null)
+		{
+			if (pending != null && pending != store && !From(pending, project))
+			{
+				ReleaseGoal(pending);
+			}
+		}
+		else if (abortCurrent || dropPending)
+		{
+			// The abort also drops the next task.
+			labor.AbortWorkSignal.Invoke(TaskResult.ProjectCancelledTask);
+		}
 		Watches[labor] = new Watch { Project = project, Since = Time.time, Store = store };
 		// Its next ask for work goes out at once: no slowed idle search and no remembered "nothing to do" from before the
 		// order (a bricktron put on the task it was already on keeps its crew, so nothing else ends those) (#256).
@@ -112,9 +126,30 @@ internal sealed class AssignNow : MonoBehaviour
 			Plugin.Log.LogInfo("AssignNow: " + labor.name + " keeps its bag (" + labor.recepteur.ContentString() + "), no storage takes it");
 			return null;
 		}
-		Plugin.Log.LogInfo("AssignNow: " + labor.name + " stores its bag (" + labor.recepteur.ContentString() + ") before " + project.name);
+		Task before = labor.PendingTask;
 		Order.Transfer.GoStore.Send(labor, Labor.DecisionSource.Project);
-		return labor.PendingTask;
+		Task store = labor.PendingTask;
+		if (store == null || store == before)
+		{
+			// Not taken (a player's order waits or runs: PlayerOrdersFirst).
+			return null;
+		}
+		Plugin.Log.LogInfo("AssignNow: " + labor.name + " stores its bag (" + labor.recepteur.ContentString() + ") before " + project.name);
+		return store;
+	}
+
+	// A next task of another group that the store replaces: its goal no longer counts the bricktron as its worker.
+	private static void ReleaseGoal(Task task)
+	{
+		if (task.Worker == null || task.Giver == null)
+		{
+			return;
+		}
+		Goal goal = task.Giver.GetComponent<Goal>();
+		if (goal != null)
+		{
+			goal.UnassignWorker(task);
+		}
 	}
 
 	// Whether the bricktron was put on a task a moment ago and has not started on it yet.
@@ -223,6 +258,11 @@ internal sealed class AssignNow : MonoBehaviour
 		if (best != null)
 		{
 			return best;
+		}
+		string stopped = StoppedBehaviour.Why(labor);
+		if (stopped != null)
+		{
+			return "its behaviour has stopped (" + stopped + "), see the log";
 		}
 		Task current = labor.CurrentTask;
 		if (current != null && !current.CanInterrupt)

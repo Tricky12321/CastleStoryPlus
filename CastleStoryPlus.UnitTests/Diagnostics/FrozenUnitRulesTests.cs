@@ -147,4 +147,43 @@ public class FrozenUnitRulesTests
 	{
 		Assert.That(FrozenUnitRules.Watches(host, ownTeam), Is.EqualTo(expected));
 	}
+
+	// Issue #274: a bricktron whose behaviour tree no longer runs, or that waits for a player's order it no longer has.
+	[Test]
+	public void AStoppedBehaviourAndALostOrderAreAnomalies()
+	{
+		FrozenUnitRules.Facts stopped = InPlace();
+		stopped.BehaviourStopped = true;
+		stopped.WaitsForLostOrder = true;
+		Assert.That(FrozenUnitRules.Classify(stopped), Is.EqualTo(FrozenUnitRules.Kind.Stopped));
+		FrozenUnitRules.Facts lost = InPlace();
+		lost.WaitsForLostOrder = true;
+		Assert.That(FrozenUnitRules.Classify(lost), Is.EqualTo(FrozenUnitRules.Kind.LostOrder));
+		Assert.That(FrozenUnitRules.IsAnomaly(FrozenUnitRules.Kind.Stopped), Is.True);
+		Assert.That(FrozenUnitRules.IsAnomaly(FrozenUnitRules.Kind.LostOrder), Is.True);
+	}
+
+	[Test]
+	public void AStoppedBehaviourIsReportedWithoutTheStallWatchAndAfterTheHierarchy()
+	{
+		FrozenUnitRules.Facts facts = InPlace();
+		facts.BehaviourStopped = true;
+		facts.WatchStall = false;
+		facts.HasWork = true;
+		Assert.That(FrozenUnitRules.Classify(facts), Is.EqualTo(FrozenUnitRules.Kind.Stopped));
+		facts.InOwnHolder = false;
+		Assert.That(FrozenUnitRules.Classify(facts), Is.EqualTo(FrozenUnitRules.Kind.WrongHolder));
+		facts.InOwnHolder = true;
+		facts.PhasedOut = true;
+		Assert.That(FrozenUnitRules.Classify(facts), Is.EqualTo(FrozenUnitRules.Kind.None));
+	}
+
+	[Test]
+	public void StoppedAndLostOrderAreReportedAfterTheirTime()
+	{
+		Assert.That(FrozenUnitRules.Report(FrozenUnitRules.Kind.Stopped, 100f, 100f + FrozenUnitRules.HierarchySeconds - 1f, false), Is.False);
+		Assert.That(FrozenUnitRules.Report(FrozenUnitRules.Kind.Stopped, 100f, 100f + FrozenUnitRules.HierarchySeconds, false), Is.True);
+		Assert.That(FrozenUnitRules.Report(FrozenUnitRules.Kind.LostOrder, 100f, 100f + FrozenUnitRules.LostOrderSeconds - 1f, false), Is.False);
+		Assert.That(FrozenUnitRules.Report(FrozenUnitRules.Kind.LostOrder, 100f, 100f + FrozenUnitRules.LostOrderSeconds, false), Is.True);
+	}
 }
