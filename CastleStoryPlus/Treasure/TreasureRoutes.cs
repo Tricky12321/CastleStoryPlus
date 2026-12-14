@@ -25,8 +25,9 @@ namespace CastleStoryPlus.Treasure;
 // a whole (TreasureRules.RuinCoverage): its voxels are unrolled later without these weights. StraightPaths does not pull a line across a ruin the route
 // kept out of. A player's order and a fight (TreasureKeepOut.RoutesRound) take the straight way, and so do all routes
 // once the guardians are dead. Wraps whatever weight function the other patches set (NoGoZonesSearch,
-// EnemyForestCost); host only, where the routes are searched. Routes over the navigation mesh (NavMeshRoutes, opt-in
-// and off by default) do not pay for the ruins.
+// EnemyForestCost); host only, where the routes are searched. Routes over the navigation mesh (NavMeshRoutes, on by
+// default) do not pay for the ruins: a mesh route of such a walk that leads through a guarded ruin is not taken, and the
+// search with these weights finds the route instead (CrossesRuin).
 [Feature(Features.Treasure, Features.TreasureInfo)]
 [HarmonyPatch]
 internal static class TreasureRoutes
@@ -103,6 +104,35 @@ internal static class TreasureRoutes
 	internal static bool RoutesRound(Navigation navigation, Location location)
 	{
 		return navigation != null && TreasureKeepOut.RoutesRound(navigation.Labor, location);
+	}
+
+	// Whether a route of the walker (the voxels' places, from its start to its end) leads through a guarded ruin it should
+	// go round (NavMeshRoutes asks: the navigation mesh's routes do not pay for the ruins, so such a route is left to
+	// the search that does). A route that starts or ends in a ruin may cross it, as the search's would.
+	internal static bool CrossesRuin(Navigation navigation, Location location, List<XYZ> route)
+	{
+		if (route == null || route.Count < 2 || !RoutesRound(navigation, location))
+		{
+			return false;
+		}
+		List<float> guarded = TreasureChests.GuardedPlaces;
+		if (InRuin(route[0], guarded) || InRuin(route[route.Count - 1], guarded))
+		{
+			return false;
+		}
+		for (int i = 1; i < route.Count - 1; i++)
+		{
+			if (InRuin(route[i], guarded))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static bool InRuin(XYZ cell, List<float> guarded)
+	{
+		return TreasureRules.RuinCoverage(cell.x, cell.z, 1, guarded) > 0f;
 	}
 
 	// Each search starts with no weight function of an earlier search of the pooled request: the patches below and the

@@ -161,7 +161,12 @@ internal static class StoppedBehaviourTests
 			yield return t.UntilGame(() => worker.CurrentTask == null, 10f, "the worker's task to end");
 			worker.Autonomy = AutonomyStatus.WaitForOrders;
 		}
+		// The player's order, dropped before it started as the game's abort drops the next task: only a bricktron that was
+		// given an order can have lost it (one merely told to wait, as other tests' bystanders are, is left waiting).
+		Scenario.ProjectCommands.CallCmdAddMoveToGoal(worker.gameObject, Scenario.Walkable(new XYZ(site.x + 6, site.y, site.z - 2)).ToVector3(), drop: false, queued: false);
 		worker.PendingTask = null;
+		worker.InstructionQueue.Clear();
+		t.True(worker.Autonomy.Id == AutonomyStatus.Ids.waitForOrder, "The player's order did not make the worker wait for it: " + Describe(worker));
 		yield return t.UntilGame(() => StoppedBehaviour.WaitsForLostOrder(worker) || worker.Autonomy.Id != AutonomyStatus.Ids.waitForOrder, 5f, "the worker to wait for the lost order");
 		if (StoppedBehaviour.WaitsForLostOrder(worker))
 		{
