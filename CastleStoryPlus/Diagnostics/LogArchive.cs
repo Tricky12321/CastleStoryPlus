@@ -19,7 +19,7 @@ namespace CastleStoryPlus.Diagnostics;
 // - Crashes: Unity's crash reports of that session, copied at the next launch;
 // - workertrace.log: the worker trace, when it was switched on.
 // The newest [Logs] KeepSessions folders are kept (0 keeps all).
-[Feature]
+[Feature(Features.SessionLogs, Features.SessionLogsInfo)]
 internal static class LogArchive
 {
 	private const string DomainKey = "CastleStoryPlus.LogArchive";
@@ -285,7 +285,7 @@ internal static class LogArchive
 // Logs where a signal that has too many connections (the game warns "Signal.Connect: connection overflow") is
 // connected from, at its first overflow and as it grows, so a leak names its source (a co-op game of two hours grew
 // one to over 5000 connections). At most a dozen stacks a session.
-[Feature]
+[Feature(Features.SignalLeakLog, Features.SignalLeakLogInfo)]
 [HarmonyLib.HarmonyPatch]
 internal static class SignalOverflowTrace
 {

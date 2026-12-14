@@ -295,5 +295,11 @@ switched off on the host no edition is sent either.
 | `WorldSearch` | Out | A new tool |
 | `WornPaths` | Out | New world behaviour |
 | `WorldSettings` | Out | Gameplay: the game settings are kept with the save |
+| `SmartDistribution` | Out | Worker AI: short resources are worked on first |
+| `RackSorting` | Out | Storage: one weapon stand per class of gear |
+| `NearConsumer` | Out | Storage: experimental stockpile choice near workshops |
+| `LeaveGameGuard` | In | Bug fix: the crash on leaving a long co-op game |
+| `SessionLogs` | In | Diagnostics: the logs of every session are kept |
+| `SignalLeakLog` | In | Diagnostics |
 
 In: 65 features. Out: 100 features.

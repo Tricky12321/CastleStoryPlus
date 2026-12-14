@@ -34,7 +34,7 @@ internal static class GameTeardown
 	}
 }
 
-[Feature]
+[Feature(Features.LeaveGameGuard, Features.LeaveGameGuardInfo)]
 [HarmonyPatch(typeof(Architecte), "LeaveGame")]
 internal static class GameTeardownLeavePatch
 {
@@ -50,7 +50,7 @@ internal static class GameTeardownLeavePatch
 	}
 }
 
-[Feature]
+[Feature(Features.LeaveGameGuard, Features.LeaveGameGuardInfo)]
 [HarmonyPatch(typeof(Architecte), "OnDestroy")]
 internal static class GameTeardownDestroyPatch
 {
@@ -67,7 +67,7 @@ internal static class GameTeardownDestroyPatch
 // OnDestroy of everything else in it) before any Awake of the new scene runs, so this Awake comes after all of it. If a
 // scene is ever loaded beside the old one, the old OnDestroy may come after this and begins the teardown again; then
 // LevelReady ends it as before.
-[Feature]
+[Feature(Features.LeaveGameGuard, Features.LeaveGameGuardInfo)]
 [HarmonyPatch(typeof(Architecte), "Awake")]
 internal static class GameTeardownNewGamePatch
 {
@@ -79,7 +79,7 @@ internal static class GameTeardownNewGamePatch
 
 // An icon (name tag, task beacon) shown or hidden after it was destroyed, or while the game is being left, threw from
 // the middle of an OnDestroy chain, so the rest of that object's clean-up never ran ("destroyed but not released").
-[Feature]
+[Feature(Features.LeaveGameGuard, Features.LeaveGameGuardInfo)]
 [HarmonyPatch(typeof(OverheadDisplay), "Show")]
 internal static class OverheadShowGuard
 {

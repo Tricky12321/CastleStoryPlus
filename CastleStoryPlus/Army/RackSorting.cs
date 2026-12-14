@@ -15,7 +15,7 @@ namespace CastleStoryPlus.Army;
 // class before the next one is started (RackSortRules). Added to the stand's own bonus (KitBundleBonusPatch), for
 // kit bundles and loose pieces; MixedRacks still lets every stand take every class, so a stand with no room for the
 // class is simply not asked for.
-[Feature]
+[Feature(Features.RackSorting, Features.RackSortingInfo)]
 internal static class RackSorting
 {
 	private static ConfigEntry<bool> _sameClass;

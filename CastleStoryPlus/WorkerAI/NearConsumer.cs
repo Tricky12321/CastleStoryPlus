@@ -22,7 +22,7 @@ namespace CastleStoryPlus.WorkerAI;
 // The workshops are looked at every few seconds and the bonus of a stockpile for a resource is kept until then, so
 // the search for a stockpile (asked for every load a worker brings) only does a dictionary look-up. Pallets only
 // (large ones too): warehouses take everything and stay where they are.
-[Feature]
+[Feature(Features.NearConsumer, Features.NearConsumerInfo)]
 internal static class NearConsumer
 {
 	private sealed class Workshop
@@ -193,7 +193,7 @@ internal static class NearConsumer
 }
 
 // The bonus is added to what the game's choice (or the mod's StockpileChoice) gives a stockpile.
-[Feature]
+[Feature(Features.NearConsumer, Features.NearConsumerInfo)]
 [HarmonyPatch(typeof(Recepteur), nameof(Recepteur.StoreDistanceBonusFor))]
 internal static class NearConsumerPatch
 {

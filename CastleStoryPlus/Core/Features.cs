@@ -758,4 +758,28 @@ internal static class Features
 	public const string OwnerTint = "OwnerTint";
 
 	public const string OwnerTintInfo = "Stockpiles, warehouses, weapon racks and workshops carry a small banner in their owner's colour, so with several players everyone sees whose is whose ([OwnerTint] Banner); tinting their wood is optional ([OwnerTint] TintWood, Strength).";
+
+	public const string SmartDistribution = "SmartDistribution";
+
+	public const string SmartDistributionInfo = "Smart work sharing: a resource the team has none of goes up 2 priority steps, one it has little of (under [Workers] ScarceBelow, 10) 1 step, on top of the player's priority (0 stays never), so the workers start a bit of everything that is short instead of sticking to one resource ([Workers] ScarcityBoost). A resource with a target goes by its target instead.";
+
+	public const string RackSorting = "RackSorting";
+
+	public const string RackSortingInfo = "Gear goes to the weapon stand that already holds the same class, so one stand is filled with one class before the next is started ([Storage] RackSameClassFirst).";
+
+	public const string NearConsumer = "NearConsumer";
+
+	public const string NearConsumerInfo = "Experimental, off unless [Storage] NearConsumer is set: a stockpile near a workshop that uses a resource is preferred for storing that resource (iron and fuel by the furnace, planks by the workbenches; [Storage] NearConsumerRadius).";
+
+	public const string LeaveGameGuard = "LeaveGameGuard";
+
+	public const string LeaveGameGuardInfo = "Leaving a game (back to the menu, or quitting) no longer crashes after a long co-op game: from the leaving until the next level is ready, game logic that would run on destroyed objects (unhover and unselect of icons, task beacons, crew resets, bricktron recovery and their network transactions) is skipped.";
+
+	public const string SessionLogs = "SessionLogs";
+
+	public const string SessionLogsInfo = "Every session keeps its logs in a folder of its own, BepInEx/logs/<start date and time>/ (LogOutput.log, the game's brix.log, Unity's Player.log and crash reports, the worker trace), so the logs of a crash are still there after the game is started again; the newest [Logs] KeepSessions (30) are kept.";
+
+	public const string SignalLeakLog = "SignalLeakLog";
+
+	public const string SignalLeakLogInfo = "Diagnostics: a game signal that gets too many connections (the game's \"Signal.Connect: connection overflow\") has the place it is connected from written to the log, at its first overflow and as it grows, so a leak names its source.";
 }
