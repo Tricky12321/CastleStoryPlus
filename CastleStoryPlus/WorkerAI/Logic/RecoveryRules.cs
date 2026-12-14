@@ -102,6 +102,22 @@ internal static class RecoveryRules
 		return timeScale > 0f;
 	}
 
+	// ---- a bricktron whose behaviour stopped, or that waits for an order it no longer has (#274)
+
+	// StoppedBehaviour: a player's bricktron whose behaviour tree no longer runs is started again after this many
+	// seconds (the frozen-unit watchdog reports it first, after FrozenUnitRules.HierarchySeconds).
+	public const float StoppedSeconds = 8f;
+
+	// A bricktron that waits for a player's order it no longer has (no task, no next task, nothing queued) stops waiting
+	// after this many seconds (reported after FrozenUnitRules.LostOrderSeconds).
+	public const float LostOrderSeconds = 6f;
+
+	// Whether a bricktron first seen stopped (or waiting for a lost order) at since is put right now.
+	public static bool PutRightNow(bool stopped, float since, float now)
+	{
+		return now - since >= (stopped ? StoppedSeconds : LostOrderSeconds);
+	}
+
 	// ---- a bricktron whose legs do not take orders (#156)
 
 	// LocomotionRecovery: every task starts by waiting for the bricktron's legs to be ready to move. A player's order

@@ -77,6 +77,8 @@ internal sealed class AssignNow : MonoBehaviour
 		{
 			return;
 		}
+		// A bricktron whose behaviour has stopped for good never starts on the task (#274): it is started again first.
+		StoppedBehaviour.Revive(labor, "put on " + project.name);
 		Task current = labor.CurrentTask;
 		bool switching = !WorksOn(labor, project);
 		if (current != null && !From(current, project) && !TaskPrediction.LetGoUnstarted(labor, "moved to another task") && current.CanInterrupt)
@@ -223,6 +225,11 @@ internal sealed class AssignNow : MonoBehaviour
 		if (best != null)
 		{
 			return best;
+		}
+		string stopped = StoppedBehaviour.Why(labor);
+		if (stopped != null)
+		{
+			return "its behaviour has stopped (" + stopped + "), see the log";
 		}
 		Task current = labor.CurrentTask;
 		if (current != null && !current.CanInterrupt)

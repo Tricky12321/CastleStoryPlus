@@ -78,6 +78,21 @@ internal static class PlayerOrdersFirstSendPatch
 		Task current = __instance.CurrentTask;
 		if (current != null && current != __instance.PendingTask && !current.CanInterrupt && current.Status == TaskProgression.Running && !PlayerOrdersFirst.IsPlayerTask(current))
 		{
+			// The game's abort also drops the next task (its own handler, connected first), and that is the order just
+			// given: it is put back once the abort has gone through (the signal may be carried out a frame later). Dropped,
+			// the order never ran, and the bricktron waited for its end (the hourglass) without anything to do (#274).
+			Labor labor = __instance;
+			Task order = __instance.PendingTask;
+			if (order != null)
+			{
+				__instance.AbortWorkSignal.ConnectOnce((TaskResult result) =>
+				{
+					if (labor.PendingTask == null && labor.CurrentTask != order && order.Status == TaskProgression.NotStarted)
+					{
+						labor.PendingTask = order;
+					}
+				});
+			}
 			__instance.AbortWorkSignal.Invoke(TaskResult.ReceivedNewInstruction);
 		}
 	}

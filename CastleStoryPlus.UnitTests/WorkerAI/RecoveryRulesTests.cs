@@ -148,4 +148,17 @@ public class RecoveryRulesTests
 		Assert.That(RecoveryRules.ShootOrderHung(100f, 100f + RecoveryRules.ShootOrderSeconds + 0.5f), Is.True);
 		Assert.That(RecoveryRules.ShootOrderHung(0f, 1000f), Is.False);
 	}
+
+	// Issue #274: a stopped bricktron is started again, and a lost order's wait ended, after their time; the watchdog
+	// reports them first.
+	[Test]
+	public void AStoppedBricktronAndALostWaitArePutRightAfterTheirTime()
+	{
+		Assert.That(RecoveryRules.PutRightNow(true, 100f, 100f + RecoveryRules.StoppedSeconds - 0.5f), Is.False);
+		Assert.That(RecoveryRules.PutRightNow(true, 100f, 100f + RecoveryRules.StoppedSeconds), Is.True);
+		Assert.That(RecoveryRules.PutRightNow(false, 100f, 100f + RecoveryRules.LostOrderSeconds - 0.5f), Is.False);
+		Assert.That(RecoveryRules.PutRightNow(false, 100f, 100f + RecoveryRules.LostOrderSeconds), Is.True);
+		Assert.That(RecoveryRules.StoppedSeconds, Is.GreaterThan(CastleStoryPlus.Diagnostics.FrozenUnitRules.HierarchySeconds + CastleStoryPlus.Diagnostics.FrozenUnitRules.CheckSeconds));
+		Assert.That(RecoveryRules.LostOrderSeconds, Is.GreaterThan(CastleStoryPlus.Diagnostics.FrozenUnitRules.LostOrderSeconds));
+	}
 }

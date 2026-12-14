@@ -31,7 +31,10 @@ namespace CastleStoryPlus.Diagnostics;
 // The line holds a compact state dump: name, net id, team, the active flags, the parent path, its task group (and
 // whether it is gone), autonomy, activity, current and pending task with where the order came from, position, the
 // legs, and what holds it. The host also logs a player's command that puts a bricktron on a task that is already
-// gone (the race of #199). [Debug] FrozenUnitLog switches it all off (default on).
+// gone (the race of #199). The host also reports a bricktron whose behaviour no longer runs (switched off by an error,
+// or ended on a failure nothing caught) and one that waits for a player's order it no longer has (#274: it took no
+// order, no task and no reset; StoppedBehaviour starts such a bricktron again). [Debug] FrozenUnitLog switches it all
+// off (default on).
 [Feature]
 internal sealed class FrozenUnitLog : MonoBehaviour
 {
@@ -201,6 +204,12 @@ internal sealed class FrozenUnitLog : MonoBehaviour
 		}
 	}
 
+	// What the watchdog makes of a bricktron right now, without the stall watch (DevTools tests).
+	internal static FrozenUnitRules.Kind KindOf(Labor labor)
+	{
+		return FrozenUnitRules.Classify(FactsOf(labor, NetworkServer.active, false, true));
+	}
+
 	private static FrozenUnitRules.Facts FactsOf(Labor labor, bool host, bool watchStall, bool moved)
 	{
 		Locomotion4 legs = LocomotionRecovery.LegsOf(labor);
@@ -239,7 +248,9 @@ internal sealed class FrozenUnitLog : MonoBehaviour
 			Held = stallFacts && (HoldAfterOrder.IsHeld(labor) || PlayerOrdersFirst.HasPlayerOrder(labor) || AssignNowWatching(labor)),
 			Fighting = labor.Activity == Activity.Fighting,
 			Chilling = labor.Activity == Activity.Chilling,
-			Moved = moved
+			Moved = moved,
+			BehaviourStopped = host && !released && StoppedBehaviour.Why(labor) != null,
+			WaitsForLostOrder = host && !released && StoppedBehaviour.WaitsForLostOrder(labor)
 		};
 	}
 
@@ -300,6 +311,11 @@ internal sealed class FrozenUnitLog : MonoBehaviour
 			.Append(" | operable ").Append((labor.Operable != null) ? labor.Operable.GetType().Name : "-")
 			.Append(" | at ").Append(Mathf.FloorToInt(at.x)).Append(',').Append(Mathf.FloorToInt(at.y)).Append(',').Append(Mathf.FloorToInt(at.z))
 			.Append(" | legs ").Append((legs != null) ? (legs.state + (legs.IsDead ? " dead" : string.Empty)) : "-");
+		if (host)
+		{
+			text.Append(" | behaviour ").Append(StoppedBehaviour.Why(labor) ?? "running")
+				.Append(" (enabled ").Append(labor.enabled).Append(')');
+		}
 		if (host)
 		{
 			text.Append(" | held after order ").Append(HoldAfterOrder.IsHeld(labor))
