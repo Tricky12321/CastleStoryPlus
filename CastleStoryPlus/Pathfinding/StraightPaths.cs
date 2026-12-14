@@ -152,6 +152,7 @@ internal static class StraightPaths
 		_walker = walker;
 #if !ESSENTIALS
 		_zones = NoGoZonesOf(walker);
+		_ruins = GuardedRuinsOf(walker);
 #endif
 		Pulled.Clear();
 		PulledLines.Clear();
@@ -286,6 +287,11 @@ internal static class StraightPaths
 			{
 				return Fail(cell, "in a no-go zone of the walker's team");
 			}
+			// Nor into the ruin of a guarded treasure chest the bricktron's own route went round (TreasureRoutes, #273).
+			if (_ruins != null && InRuin(cell) && !InRuin(from) && !InRuin(to))
+			{
+				return Fail(cell, "in the ruin of a guarded treasure chest");
+			}
 #endif
 			previous = node;
 		}
@@ -369,6 +375,20 @@ internal static class StraightPaths
 		Navigation navigation = walker.GetComponent<Navigation>();
 		return (navigation != null) ? NoGoZones.MapFor(navigation.faction) : null;
 	}
+
+	// The guarded treasure chests (x, y, z three by three) when the walker's route goes round their ruins, or null.
+	private static List<float> _ruins;
+
+	private static List<float> GuardedRuinsOf(GameObject walker)
+	{
+		Navigation navigation = (walker != null) ? walker.GetComponent<Navigation>() : null;
+		return Treasure.TreasureRoutes.RoutesRound(navigation, null) ? Treasure.TreasureChests.GuardedPlaces : null;
+	}
+
+	private static bool InRuin(XYZ cell)
+	{
+		return Treasure.TreasureRules.RuinCoverage(cell.x, cell.z, 1, _ruins) > 0f;
+	}
 #endif
 
 	private static readonly Func<IVolume, bool> BlocksLine = (IVolume volume) =>
@@ -403,6 +423,7 @@ internal static class StraightPaths
 		_walker = walker;
 #if !ESSENTIALS
 		_zones = NoGoZonesOf(walker);
+		_ruins = GuardedRuinsOf(walker);
 #endif
 		TestTerrainLod lod = (TestPathfinding.Instance != null) ? TestPathfinding.Instance.terrainLod : null;
 		if (lod == null)

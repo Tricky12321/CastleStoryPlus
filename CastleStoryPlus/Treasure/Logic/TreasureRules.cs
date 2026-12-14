@@ -171,6 +171,46 @@ internal static class TreasureRules
 		oz = cz + dz / length * reach;
 	}
 
+	// About how many blocks longer a route of a bricktron's own may get to go round the ruin of a guarded chest instead
+	// of through it (#273): the same price as a no-go zone of the default strength (NoGoRules.StepPenalty).
+	public const int RouteStrength = 60;
+
+	// How far beyond the keep-out (across) a route of a bricktron's own pays for a guarded ruin, so that the line it
+	// walks between two places of the route never cuts the keep-out's edge.
+	public const float RouteMargin = 1f;
+
+	// The share (0 or 1) of the square of size x size voxel columns from column (x, z) a route step into that place
+	// pays for (#273): all of it as soon as the middle of any of its columns lies in the keep-out of one of the guarded
+	// chests (x, y, z three by three), with RouteMargin, across only. A coarse place of the route graph that only
+	// touches the ruin counts whole: the voxels of a coarse route are unrolled later without the route's weights, so a
+	// place that paid only for its share let the walked route cut the ruin's edge. A column's middle is at its whole
+	// coordinates.
+	public static float RuinCoverage(int x, int z, int size, List<float> guarded)
+	{
+		if (guarded == null || guarded.Count < 3)
+		{
+			return 0f;
+		}
+		if (size < 1)
+		{
+			size = 1;
+		}
+		float r2 = (KeepOutRadius + RouteMargin) * (KeepOutRadius + RouteMargin);
+		for (int i = 0; i + 2 < guarded.Count; i += 3)
+		{
+			float cx = guarded[i];
+			float cz = guarded[i + 2];
+			// The middle of the square's column nearest the chest.
+			float dx = Math.Max(x, Math.Min(cx, x + size - 1)) - cx;
+			float dz = Math.Max(z, Math.Min(cz, z + size - 1)) - cz;
+			if (dx * dx + dz * dz <= r2)
+			{
+				return 1f;
+			}
+		}
+		return 0f;
+	}
+
 	// Whether a bricktron by a guarded chest is on its way to it: its walk ends within HintReach of the chest (across).
 	public static bool HeadsForChest(bool walking, float tx, float tz, float cx, float cz)
 	{
