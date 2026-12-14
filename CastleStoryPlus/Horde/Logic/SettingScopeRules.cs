@@ -47,22 +47,22 @@ internal static class SettingScopeRules
 		bool withEnemies = mode == "invasion" || mode == "conquest";
 		switch (setting)
 		{
-		case Setting.SharedStorage:
-		case Setting.SharedBuildings:
-			return PlayableMode(mode) && multiplayer && severalFactions;
-		case Setting.CrystalsTogether:
-			// Only where the mod changes the start script that puts each faction's crystal (Invasion, Conquest).
-			return withEnemies && multiplayer && severalFactions;
-		case Setting.SeparateColours:
-			// Only Invasion's presets force one colour; the other modes let every player pick.
-			return mode == "invasion" && multiplayer;
-		case Setting.EnemyStrength:
-			return withEnemies;
-		case Setting.PerPlayerStrength:
-			// With one player the factor is 1: no row.
-			return withEnemies && multiplayer;
-		default:
-			return false;
+			case Setting.SharedStorage:
+			case Setting.SharedBuildings:
+				return PlayableMode(mode) && multiplayer && severalFactions;
+			case Setting.CrystalsTogether:
+				// Only where the mod changes the start script that puts each faction's crystal (Invasion, Conquest).
+				return withEnemies && multiplayer && severalFactions;
+			case Setting.SeparateColours:
+				// Only Invasion's presets force one colour; the other modes let every player pick.
+				return mode == "invasion" && multiplayer;
+			case Setting.EnemyStrength:
+				return withEnemies;
+			case Setting.PerPlayerStrength:
+				// With one player the factor is 1: no row.
+				return withEnemies && multiplayer;
+			default:
+				return false;
 		}
 	}
 

@@ -65,19 +65,19 @@ internal static class LobbyRules
 		value = false;
 		switch ((text ?? string.Empty).Trim().ToLowerInvariant())
 		{
-		case "true":
-		case "1":
-		case "on":
-		case "yes":
-			value = true;
-			return true;
-		case "false":
-		case "0":
-		case "off":
-		case "no":
-			return true;
-		default:
-			return false;
+			case "true":
+			case "1":
+			case "on":
+			case "yes":
+				value = true;
+				return true;
+			case "false":
+			case "0":
+			case "off":
+			case "no":
+				return true;
+			default:
+				return false;
 		}
 	}
 

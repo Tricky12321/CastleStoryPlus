@@ -219,14 +219,14 @@ internal static class SharedStorage
 	{
 		switch (kind)
 		{
-		case Pickup:
-			return Knowledge._ClosestObjectToPickup_Test(gc, (Ressource)what);
-		case Store:
-			return Knowledge._ClosestStorageWithRoomFor_Test(gc, (IGameComponent)what);
-		case Tool:
-			return Knowledge._ClosestToolFrom_Test(gc, source);
-		default:
-			return Knowledge._CanStoreToolOnRack_Test(gc, source);
+			case Pickup:
+				return Knowledge._ClosestObjectToPickup_Test(gc, (Ressource)what);
+			case Store:
+				return Knowledge._ClosestStorageWithRoomFor_Test(gc, (IGameComponent)what);
+			case Tool:
+				return Knowledge._ClosestToolFrom_Test(gc, source);
+			default:
+				return Knowledge._CanStoreToolOnRack_Test(gc, source);
 		}
 	}
 
@@ -234,12 +234,12 @@ internal static class SharedStorage
 	{
 		switch (kind)
 		{
-		case Pickup:
-			return PickupDistance(source, gc);
-		case Store:
-			return StoreDistance(source, gc, (IGameComponent)what);
-		default:
-			return ToolDistance(source, gc);
+			case Pickup:
+				return PickupDistance(source, gc);
+			case Store:
+				return StoreDistance(source, gc, (IGameComponent)what);
+			default:
+				return ToolDistance(source, gc);
 		}
 	}
 }
