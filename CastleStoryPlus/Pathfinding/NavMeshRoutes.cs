@@ -348,7 +348,8 @@ internal static int RoadEases;
 
 	private static bool CrossesGuardedRuin(SearchPathRequest request, TerrainPathNode origin, int end)
 	{
-		if (!Treasure.TreasureChests.Active || Treasure.TreasureChests.GuardedPlaces.Count == 0)
+		// Player orders, soldiers and fights may cross: asked first, so their routes are not copied for nothing.
+		if (!Treasure.TreasureChests.Active || Treasure.TreasureChests.GuardedPlaces.Count == 0 || !Treasure.TreasureRoutes.RoutesRound(request.Navigation, request.Location))
 		{
 			return false;
 		}

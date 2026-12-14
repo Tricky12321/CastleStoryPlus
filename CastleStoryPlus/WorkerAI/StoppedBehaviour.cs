@@ -66,6 +66,8 @@ internal static class StoppedBehaviour
 	// The bricktrons the player gave an order to that may still wait for it (until the check sees them no longer wait).
 	private static readonly HashSet<Labor> Ordered = new HashSet<Labor>();
 
+	private static readonly List<Labor> Loaded = new List<Labor>();
+
 	// How many bricktrons were started again, and how many lost waits were ended (DevTools tests).
 	internal static int Revived;
 
@@ -81,6 +83,36 @@ internal static class StoppedBehaviour
 			Recent.Clear();
 			Ordered.Clear();
 		});
+		GameSession.OnLevelReady(LevelReady);
+	}
+
+	// Host: a loaded save keeps a bricktron's wait for a player's order but not the order itself, so a bricktron that
+	// waits with no task, no next task and nothing queued when the game is loaded counts as waiting for a lost order.
+	private static void LevelReady()
+	{
+		if (!NetworkServer.active)
+		{
+			return;
+		}
+		Live<Labor>.Active(Loaded);
+		foreach (Labor labor in Loaded)
+		{
+			if (Watched(labor) && WaitsWithoutOrder(labor))
+			{
+				Ordered.Add(labor);
+			}
+		}
+		Loaded.Clear();
+	}
+
+	// Host: the end of the order the bricktron waited for (the game's Labor.OnTaskEnded, which ends the wait when no next
+	// task follows): a later wait needs a new order.
+	internal static void TaskEnded(Labor labor)
+	{
+		if (Ordered.Count != 0 && labor != null && labor.PendingTask == null)
+		{
+			Ordered.Remove(labor);
+		}
 	}
 
 	// Why the bricktron's behaviour no longer runs; null while it runs (or the bricktron is not watched: off the host,
@@ -450,5 +482,16 @@ internal static class StoppedBehaviourOrderPatch
 		{
 			Plugin.Log.LogWarning("StoppedBehaviour: " + ex.Message);
 		}
+	}
+}
+
+// The end of a player's order ends the bricktron's wait for it: it no longer counts as ordered.
+[Feature(Features.StuckReset, Features.StuckResetInfo)]
+[HarmonyPatch(typeof(Labor), "OnTaskEnded")]
+internal static class StoppedBehaviourTaskEndedPatch
+{
+	private static void Postfix(Labor __instance)
+	{
+		StoppedBehaviour.TaskEnded(__instance);
 	}
 }
