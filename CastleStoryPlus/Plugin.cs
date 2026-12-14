@@ -20,7 +20,7 @@ public class Plugin : BaseUnityPlugin
 	public const string Name = "Castle Story Plus";
 #endif
 
-	public const string Version = "0.11.4";
+	public const string Version = "0.11.5";
 
 	internal static ManualLogSource Log;
 
