@@ -112,10 +112,32 @@ internal static class RecoveryRules
 	// after this many seconds (reported after FrozenUnitRules.LostOrderSeconds).
 	public const float LostOrderSeconds = 6f;
 
-	// Whether a bricktron first seen stopped (or waiting for a lost order) at since is put right now.
-	public static bool PutRightNow(bool stopped, float since, float now)
+	// A bricktron started again this often in a row waits at most this many times StoppedSeconds before the next start.
+	public const int MostReviveDoublings = 5;
+
+	// Starts further apart than this are no longer "in a row".
+	public const float StartsForgetSeconds = 300f;
+
+	// How long a stopped bricktron waits before it is started again, after so many starts in a row: StoppedSeconds,
+	// doubled for each start (a tree that stops again at once is not started every few seconds for ever), up to
+	// 2^MostReviveDoublings times (about 4 minutes).
+	public static float ReviveWait(int startsInARow)
 	{
-		return now - since >= (stopped ? StoppedSeconds : LostOrderSeconds);
+		int doublings = (startsInARow < 0) ? 0 : ((startsInARow > MostReviveDoublings) ? MostReviveDoublings : startsInARow);
+		return StoppedSeconds * (1 << doublings);
+	}
+
+	// Whether the last start (at last) is long enough ago that the next one counts afresh.
+	public static bool StartsForgotten(float last, float now)
+	{
+		return now - last >= StartsForgetSeconds;
+	}
+
+	// Whether a bricktron first seen stopped (or waiting for a lost order) at since is put right now; startsInARow: how
+	// often a stopped one was started again in a row before.
+	public static bool PutRightNow(bool stopped, float since, float now, int startsInARow = 0)
+	{
+		return now - since >= (stopped ? ReviveWait(startsInARow) : LostOrderSeconds);
 	}
 
 	// ---- a bricktron whose legs do not take orders (#156)

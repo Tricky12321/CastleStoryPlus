@@ -45,8 +45,11 @@ internal static class StoppedBehaviourTests
 		{
 			t.Skip("StuckReset is off");
 		}
+		// A stone brick blueprint is built of loose stone bricks (Adjectif.stoneBlock = Blocks.Stone_DoubleBrick): every
+		// one in the world (stored, carried, loose) is taken out.
 		int removed = Scenario.RemoveAll(FactoryBlocks.Stone_DoubleBrick);
 		t.Log("Stone bricks taken out of the world: " + removed);
+		t.Equal(0, Scenario.Count(FactoryBlocks.Stone_DoubleBrick), "Stone bricks left in the world");
 		BuildProject build = Scenario.BuildProject(t, site);
 		BlueprintPlacer.Result placed = BlueprintPlacer.Place(StoneBlueprint, new XYZ(site.x + 3, site.y, site.z), 0, build, force: false);
 		t.True(placed.Placed, "The blueprint: " + placed.Outcome + " " + placed.Detail);
@@ -62,6 +65,7 @@ internal static class StoppedBehaviourTests
 		yield return t.Frames(5);
 		Scenario.Hire(build, worker);
 		t.True(worker.Project == build, worker.name + " is not on the build task: " + Describe(worker));
+		t.Cleanup(() => t.Log("Stone bricks in the world at the end: " + Scenario.Count(FactoryBlocks.Stone_DoubleBrick)));
 		found(worker);
 	}
 
@@ -84,6 +88,8 @@ internal static class StoppedBehaviourTests
 		run.State = NodeState.Fail;
 	}
 
+	// The situation of #274 as the player had it. It does not reproduce what stopped that builder's behaviour (the
+	// game wrote that only to its brix.log); it checks that the situation alone leaves the builder working and ordered.
 	[GameTest("Tasks", "A builder put on a build task with nothing to build with keeps its behaviour and walks where the player sends it (#274)", TimeoutSeconds = 150f)]
 	private static IEnumerator BuilderWithoutMaterialTakesMoveOrder(TestContext t)
 	{
@@ -98,6 +104,7 @@ internal static class StoppedBehaviourTests
 			return Time.time >= until;
 		}, 12f, "8 game seconds on the build task");
 		t.Log("On the build task: " + Describe(worker));
+		t.Equal(0, Scenario.Count(FactoryBlocks.Stone_DoubleBrick), "Stone bricks in the world while the builder is on the task (it had material after all)");
 		t.Equal(FrozenUnitRules.Kind.None, FrozenUnitLog.KindOf(worker), "What the frozen-unit watchdog makes of the worker");
 		yield return MovesWhenOrdered(t, worker, new XYZ(site.x + 6, site.y, site.z + 2));
 		t.True(StoppedBehaviour.Why(worker) == null, worker.name + "'s behaviour stopped after the move: " + Describe(worker));
@@ -134,9 +141,11 @@ internal static class StoppedBehaviourTests
 		Labor worker = null;
 		yield return BuilderWithoutMaterial(t, site, (Labor w) => worker = w);
 		yield return t.UntilGame(() => !AssignNow.IsStarting(worker), 10f, "AssignNow to give up watching the worker start");
-		// As the game's clock does after an error in the tree (Behavior.OnFixedUpdateError, StopOnError).
+		// As the game's clock does after an error in the tree (Behavior.OnFixedUpdateError, StopOnError), and the error
+		// as the mod's patch of it hears of it.
 		worker.ErrorHappened = true;
 		worker.enabled = false;
+		StoppedBehaviour.ErrorStopped(worker, new System.InvalidOperationException("a test's error (#274)"));
 		t.Equal(FrozenUnitRules.Kind.Stopped, FrozenUnitLog.KindOf(worker), "What the frozen-unit watchdog makes of the switched-off worker");
 		int revived = StoppedBehaviour.Revived;
 		yield return t.UntilGame(() => StoppedBehaviour.Why(worker) == null, RecoveryRules.StoppedSeconds + 6f, "the worker's behaviour to be started again", 5f, () => t.Log(Describe(worker)));

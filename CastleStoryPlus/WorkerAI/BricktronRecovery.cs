@@ -9,6 +9,7 @@ using Brix.Lifecycle.Pooling;
 using Brix.Network;
 using Brix.UI.Icons;
 using CastleStoryPlus.Army;
+using CastleStoryPlus.Combat;
 using CastleStoryPlus.Core;
 using CastleStoryPlus.Upgrades;
 using HarmonyLib;
@@ -327,6 +328,7 @@ internal sealed class BricktronRecovery : MonoBehaviour
 		StoppedBehaviour.Revive(labor, "reset");
 		labor.PendingTask = null;
 		HoldAfterOrder.Release(labor);
+		PlayerOrdersFirst.Forget(labor);
 		if (labor.CurrentTask != null && labor.Operable == null)
 		{
 			labor.AbortWorkSignal.Invoke(TaskResult.ProjectCancelledTask);
@@ -375,6 +377,19 @@ internal sealed class BricktronRecovery : MonoBehaviour
 			}
 			labor.PendingTask = null;
 		}
+		ReleaseHolds(labor);
+		if (labor.CurrentTask != null && labor.Operable == null)
+		{
+			labor.AbortWorkSignal.Invoke(TaskResult.ProjectCancelledTask);
+		}
+		labor.DelayBeforeAvailable = 0f;
+	}
+
+	// What the worker holds on to besides its tasks: its reservations (tasks, resources, chores, kits), the wait after a
+	// player's order and a player's order kept through a break-off. Shared with StoppedBehaviour's start of a stopped
+	// bricktron.
+	internal static void ReleaseHolds(Labor labor)
+	{
 		TaskReservation.Release(labor);
 		ResourceReservation.Release(labor);
 #if !ESSENTIALS
@@ -384,11 +399,7 @@ internal sealed class BricktronRecovery : MonoBehaviour
 #endif
 		KitReservation.Release(labor);
 		HoldAfterOrder.Release(labor);
-		if (labor.CurrentTask != null && labor.Operable == null)
-		{
-			labor.AbortWorkSignal.Invoke(TaskResult.ProjectCancelledTask);
-		}
-		labor.DelayBeforeAvailable = 0f;
+		PlayerOrdersFirst.Forget(labor);
 	}
 
 	// ---- a loop of failed tasks

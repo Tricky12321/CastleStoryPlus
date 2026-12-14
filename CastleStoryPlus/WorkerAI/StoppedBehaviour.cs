@@ -46,6 +46,19 @@ internal static class StoppedBehaviour
 	// while).
 	private static readonly Dictionary<Labor, float> ErrorLines = new Dictionary<Labor, float>();
 
+	// Each bricktron's recent starts: how many in a row and when the last was (a tree that stops again at once is
+	// started again less and less often, RecoveryRules.ReviveWait).
+	private sealed class Starts
+	{
+		public int Count;
+
+		public float Last;
+
+		public float LastDump = float.MinValue;
+	}
+
+	private static readonly Dictionary<Labor, Starts> Recent = new Dictionary<Labor, Starts>();
+
 	private static readonly List<Labor> Gone = new List<Labor>();
 
 	// How many bricktrons were started again, and how many lost waits were ended (DevTools tests).
@@ -60,6 +73,7 @@ internal static class StoppedBehaviour
 			Errors.Clear();
 			Seen.Clear();
 			ErrorLines.Clear();
+			Recent.Clear();
 		});
 	}
 
@@ -78,8 +92,10 @@ internal static class StoppedBehaviour
 		}
 		if (!labor.enabled)
 		{
-			// The game switches a bricktron's behaviour off on purpose too (phased out, possessed); only an error marks it.
-			return labor.ErrorHappened ? "switched off by an error" : null;
+			// The game switches a bricktron's behaviour off on purpose too (phased out, possessed), and its error mark
+			// stays after it is switched on again: only an error this watch saw since then counts, and never a possessed
+			// bricktron.
+			return (labor.ErrorHappened && Errors.ContainsKey(labor) && !Possessed(labor)) ? "switched off by an error" : null;
 		}
 		NodeRun run = labor.TreeRun;
 		if (run == null)
@@ -95,6 +111,13 @@ internal static class StoppedBehaviour
 			return "ended";
 		}
 		return null;
+	}
+
+	// A bricktron the player steers by hand (the game's manual override switches its behaviour off).
+	private static bool Possessed(Labor labor)
+	{
+		CharacterControllerOverride manual = labor.GetComponent<CharacterControllerOverride>();
+		return manual != null && manual.isPossessed;
 	}
 
 	// Whether the bricktron waits for a player's order (the hourglass) it no longer has: no task, no next task, nothing
@@ -132,8 +155,23 @@ internal static class StoppedBehaviour
 		}
 		Task task = labor.CurrentTask;
 		Errors.TryGetValue(labor, out string error);
+		float now = Time.time;
+		if (!Recent.TryGetValue(labor, out Starts starts) || RecoveryRules.StartsForgotten(starts.Last, now))
+		{
+			starts = new Starts();
+			Recent[labor] = starts;
+		}
+		starts.Count++;
+		starts.Last = now;
+		// The full state once in a while; a bricktron that stops again and again gets a short line in between.
+		bool dump = FrozenUnitRules.Repeat(starts.LastDump, Time.unscaledTime);
+		if (dump)
+		{
+			starts.LastDump = Time.unscaledTime;
+		}
 		Plugin.Log.LogWarning("StoppedBehaviour: " + labor.name + "'s behaviour had stopped (" + why + ") in '" + ((task != null) ? task.Description : "no task") + "'"
-			+ ((error != null) ? (", error: " + error) : string.Empty) + ": started again (" + reason + ") | " + FrozenUnitLog.Dump(labor));
+			+ ((error != null) ? (", error: " + error) : string.Empty) + ": started again (" + reason + (starts.Count > 1 ? (", start " + starts.Count + " in a row") : string.Empty) + ")"
+			+ (dump ? (" | " + FrozenUnitLog.Dump(labor)) : string.Empty));
 		try
 		{
 			Restart(labor);
@@ -172,18 +210,20 @@ internal static class StoppedBehaviour
 		labor.PendingTask = null;
 		labor.InstructionQueue.Clear();
 		labor.IconQueue.Clear();
-		TaskReservation.Release(labor);
-		ResourceReservation.Release(labor);
+		// Also tells the overhead display that the queued orders' icons are gone.
+		labor.CurrentIconKey = null;
+		BricktronRecovery.ReleaseHolds(labor);
 		labor.DelayBeforeAvailable = 0f;
 		labor.Activity = Activity.Idle;
 		labor.TreeRun = labor.Tree.Spawn();
 		labor.ErrorHappened = false;
 		labor.enabled = true;
 		EndLostWait(labor);
+		LocomotionRecovery.ResetLegs(labor, "behaviour started again");
 	}
 
-	// A task the bricktron no longer works on: its goal no longer counts the bricktron as its worker. A task whose end
-	// already let go of its worker has none.
+	// A task the bricktron no longer works on: its goal no longer counts the bricktron as its worker. A task its goal has
+	// already let go of (Goal.UnassignWorker, also through the goal's EndWork when the task ended) has no worker left.
 	private static void LetGo(Task task)
 	{
 		if (task == null || task.Worker == null || task.Giver == null)
@@ -231,6 +271,11 @@ internal static class StoppedBehaviour
 		if (why == null && !lost)
 		{
 			Seen.Remove(labor);
+			if (labor.enabled && Errors.Count != 0)
+			{
+				// Switched on again by the game (it does not clear its error mark): that error is over.
+				Errors.Remove(labor);
+			}
 			return;
 		}
 		if (!Seen.TryGetValue(labor, out float since))
@@ -238,7 +283,8 @@ internal static class StoppedBehaviour
 			Seen[labor] = now;
 			return;
 		}
-		if (!RecoveryRules.PutRightNow(why != null, since, now))
+		int starts = (why != null && Recent.TryGetValue(labor, out Starts recent) && !RecoveryRules.StartsForgotten(recent.Last, now)) ? recent.Count : 0;
+		if (!RecoveryRules.PutRightNow(why != null, since, now, starts))
 		{
 			return;
 		}
@@ -292,13 +338,14 @@ internal static class StoppedBehaviour
 	// Entries of bricktrons that are gone (the pool reuses the objects).
 	internal static void Prune()
 	{
-		if (Errors.Count + Seen.Count + ErrorLines.Count == 0)
+		if (Errors.Count + Seen.Count + ErrorLines.Count + Recent.Count == 0)
 		{
 			return;
 		}
 		Drop(Errors);
 		Drop(Seen);
 		Drop(ErrorLines);
+		Drop(Recent);
 	}
 
 	private static void Drop<T>(Dictionary<Labor, T> map)
