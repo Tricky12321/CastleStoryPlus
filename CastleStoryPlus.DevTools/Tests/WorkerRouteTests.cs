@@ -526,9 +526,10 @@ internal static class WorkerRouteTests
 		}
 		// The chest in the middle of a flat open area, its guardians beside it, and along x on either side of it, just
 		// outside its ruin (15 blocks from the chest, the ruin reaches 12), the builder with a plank in its bag and the
-		// place its walk goes to: the straight way runs over the chest, the way round the ruin is about 10 blocks longer
-		// and stays on the area (16 blocks to either side of the chest).
-		XYZ site = Scenario.Site(t, 33, 33, 4, away: 30);
+		// place its walk goes to: the straight way runs over the chest, the way round the ruin is about 12 blocks longer
+		// and stays on the area (20 blocks to either side of the chest: the route's coarse places that reach into the
+		// ruin count whole, so the way round may keep a few blocks further out).
+		XYZ site = Scenario.Site(t, 41, 41, 4, away: 30);
 		int home = (Scenario.Home().x >= site.x) ? 1 : -1;
 		XYZ chestAt = site;
 		GameObject chest = Brix.Transactions.Transactor.SpawnUNet(ObjetsDynamiques.Chest, Faction.DefaultNeutral, chestAt.ToVector3(), Quaternion.identity);
@@ -568,7 +569,7 @@ internal static class WorkerRouteTests
 		t.False(builder.recepteur.IsEmpty(), "The builder's bag is empty");
 
 		// A walk the bricktron's work gives it (as a task's, a store's, the idle round's) to the far side of the ruin.
-		int searches = TreasureRoutes.Searches;
+		int searches = TreasureRoutes.SearchesFor(builder);
 		int turned = TreasureKeepOut.TurnedAway;
 		Order.Package.OfLocation(Order.Move.WalkToward, Location.Of(beyond), Labor.DecisionSource.Project).Send(builder);
 		float closest = float.MaxValue;
@@ -598,8 +599,8 @@ internal static class WorkerRouteTests
 			yield return t.Seconds(0.25f);
 		}
 		t.Record("closest", closest.ToString("F1"));
-		t.Log("Own walk past the ruin: closest " + closest.ToString("F1") + " from the chest, " + (TreasureRoutes.Searches - searches) + " route searches went round guarded ruins, " + (TreasureKeepOut.TurnedAway - turned) + " walks turned away, " + Doing(builder));
-		t.True(TreasureRoutes.Searches > searches, "The bricktron's own route search did not go round the guarded ruin");
+		t.Log("Own walk past the ruin: closest " + closest.ToString("F1") + " from the chest, " + (TreasureRoutes.SearchesFor(builder) - searches) + " of its route searches went round guarded ruins, " + (TreasureKeepOut.TurnedAway - turned) + " walks turned away, " + Doing(builder));
+		t.True(TreasureRoutes.SearchesFor(builder) > searches, "The bricktron's own route search did not go round the guarded ruin");
 		t.False(entered, "The bricktron's own walk to beyond the ruin led through the guarded ruin (to " + closest.ToString("F1") + " blocks from the chest): " + Doing(builder));
 		t.True(arrived, "The bricktron's own walk did not get round the guarded ruin to the place beyond it: " + Doing(builder));
 		t.True(chest.activeInHierarchy && !chest.IsNullOrReleased(), "The guarded chest was opened");

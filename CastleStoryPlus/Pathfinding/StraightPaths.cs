@@ -382,7 +382,7 @@ internal static class StraightPaths
 	private static List<float> GuardedRuinsOf(GameObject walker)
 	{
 		Navigation navigation = (walker != null) ? walker.GetComponent<Navigation>() : null;
-		return Treasure.TreasureRoutes.RoutesRound(navigation) ? Treasure.TreasureChests.GuardedPlaces : null;
+		return Treasure.TreasureRoutes.RoutesRound(navigation, null) ? Treasure.TreasureChests.GuardedPlaces : null;
 	}
 
 	private static bool InRuin(XYZ cell)

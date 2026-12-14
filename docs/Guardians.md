@@ -80,7 +80,8 @@ defines each kind, `BeastMesh` loads the model, `BeastBody` animates it and `Bea
   about work of its own is sent out (#245; not one passing through on its way elsewhere, and none in the first 5
   seconds). A walk of a bricktron's own to a place beyond or at the edge of the ruin is routed round it, not across
   it past the chest: its route search pays for every step into the ruin (and 1 block beyond it) as for a no-go zone
-  of the default strength, so it goes through only when it has no other way (`TreasureRoutes`, #273). A player's
+  of the default strength, so it goes through only when it has no other way (`TreasureRoutes`, #273; not routes over
+  the opt-in navigation mesh, `NavMeshRoutes`). A player's
   order still sends a bricktron there (an order that goes on to errands of its own, such as an area cleanup, only
   when the player picked a place or thing in the ruin), and soldiers (knights, archers, halberdiers, arbalists), the player's raids and walks after an enemy (a fight) are not held up.
   Only a bricktron whose walk went to the chest gets the "defeat the animals" hint.

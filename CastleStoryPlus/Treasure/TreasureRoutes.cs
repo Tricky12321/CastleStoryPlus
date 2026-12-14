@@ -21,10 +21,12 @@ namespace CastleStoryPlus.Treasure;
 // let add to every step, GetWeightFunc) pays for every step into and inside a guarded ruin as for a no-go zone of the
 // default strength (NoGoRules.StepPenalty with TreasureRules.RouteStrength; across only, as the keep-out round the
 // chest): a route goes round the ruin when that is at most about 60 blocks longer, and one that has no other way (or
-// starts in the ruin and leads out of it) still finds it. StraightPaths does not pull a line across a ruin the route
+// starts in the ruin and leads out of it) still finds it. A coarse place of the graph that reaches into a ruin pays as
+// a whole (TreasureRules.RuinCoverage): its voxels are unrolled later without these weights. StraightPaths does not pull a line across a ruin the route
 // kept out of. A player's order and a fight (TreasureKeepOut.RoutesRound) take the straight way, and so do all routes
 // once the guardians are dead. Wraps whatever weight function the other patches set (NoGoZonesSearch,
-// EnemyForestCost); host only, where the routes are searched.
+// EnemyForestCost); host only, where the routes are searched. Routes over the navigation mesh (NavMeshRoutes, opt-in
+// and off by default) do not pay for the ruins.
 [Feature(Features.Treasure, Features.TreasureInfo)]
 [HarmonyPatch]
 internal static class TreasureRoutes
@@ -67,8 +69,22 @@ internal static class TreasureRoutes
 
 	private static readonly ConditionalWeakTable<SearchPathRequest, Cost> Costs = new ConditionalWeakTable<SearchPathRequest, Cost>();
 
-	// For the DevTools' tests: route searches that paid for guarded ruins in this game.
+	// For the DevTools' tests: route searches that paid for guarded ruins in this game, and how many of them each
+	// bricktron's were.
 	internal static int Searches { get; private set; }
+
+	private static readonly Dictionary<Labor, int> SearchesOf = new Dictionary<Labor, int>();
+
+	internal static int SearchesFor(Labor labor)
+	{
+		return (labor != null && SearchesOf.TryGetValue(labor, out int count)) ? count : 0;
+	}
+
+	internal static void Clear()
+	{
+		Searches = 0;
+		SearchesOf.Clear();
+	}
 
 	// The share of the place's columns in a guarded ruin (a voxel: 0 or 1).
 	private static float Coverage(PathNode node, List<float> guarded)
@@ -83,10 +99,10 @@ internal static class TreasureRoutes
 		return TreasureRules.RuinCoverage(low.x << lod, low.z << lod, 1 << lod, guarded);
 	}
 
-	// Whether the walker's routes go round the guarded ruins (StraightPaths asks too).
-	internal static bool RoutesRound(Navigation navigation)
+	// Whether the walker's route to the place (null: not known) goes round the guarded ruins (StraightPaths asks too).
+	internal static bool RoutesRound(Navigation navigation, Location location)
 	{
-		return navigation != null && TreasureKeepOut.RoutesRound(navigation.Labor);
+		return navigation != null && TreasureKeepOut.RoutesRound(navigation.Labor, location);
 	}
 
 	// Each search starts with no weight function of an earlier search of the pooled request: the patches below and the
@@ -117,7 +133,8 @@ internal static class TreasureRoutes
 		{
 			return;
 		}
-		if (!RoutesRound(__instance.Navigation))
+		Navigation navigation = __instance.Navigation;
+		if (!RoutesRound(navigation, __instance.Location))
 		{
 			return;
 		}
@@ -132,6 +149,8 @@ internal static class TreasureRoutes
 			__instance.ImproveBuilder.GetWeightFunc = builder.GetWeightFunc;
 		}
 		Searches++;
+		Labor labor = navigation.Labor;
+		SearchesOf[labor] = SearchesFor(labor) + 1;
 	}
 
 	// The finer search's builder (made by LoopImprovePath) gets the same function.

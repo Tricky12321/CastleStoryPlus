@@ -127,6 +127,9 @@ internal static class TreasureKeepOut
 		HeadingAt.Clear();
 		SteeredAt.Clear();
 		Logged.Clear();
+#if UNITY6
+		TreasureRoutes.Clear();
+#endif
 		TurnedAway = 0;
 		SteeredOut = 0;
 	}
@@ -248,15 +251,16 @@ internal static class TreasureKeepOut
 		return TreasureRules.PlayerOrderCovers(justOrdered, ordersTask, chains, pickKeptOut);
 	}
 
-	// Whether a route of the bricktron goes round the guarded ruins (TreasureRoutes, #273): a player's bricktron's walk
-	// of its own while a chest is guarded. A player's order and a fight take the straight way, as they may go in.
-	internal static bool RoutesRound(Labor labor)
+	// Whether a route of the bricktron to the place (null: not known) goes round the guarded ruins (TreasureRoutes,
+	// #273): a player's bricktron's walk of its own while a chest is guarded. A player's order and a fight (as for
+	// TurnsAway: a soldier, a raid, a walk after an enemy or a guardian) take the straight way, as they may go in.
+	internal static bool RoutesRound(Labor labor, Location location)
 	{
 		if (labor == null || !TreasureChests.Active || TreasureChests.GuardedPlaces.Count == 0 || !PlayersBricktron(labor))
 		{
 			return false;
 		}
-		return !Fighting(labor, null) && !PlayersWalk(labor);
+		return !Fighting(labor, location) && !PlayersWalk(labor);
 	}
 
 	// Host, every second (TreasureChests.Check): a player's bricktron standing in a guarded ruin about work of its own is

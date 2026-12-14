@@ -256,7 +256,7 @@ public class TreasureRulesTests
 	}
 
 	[Test]
-	public void ARouteStepPaysForTheShareOfItsPlaceInAGuardedRuin()
+	public void ARouteStepPaysForAPlaceThatReachesIntoAGuardedRuin()
 	{
 		List<float> guarded = new List<float> { 100f, 10f, 100f };
 		// One column: in by its middle, also just beyond the keep-out's edge (RouteMargin), out further.
@@ -264,16 +264,16 @@ public class TreasureRulesTests
 		Assert.That(TreasureRules.RuinCoverage(112, 100, 1, guarded), Is.EqualTo(1f));
 		Assert.That(TreasureRules.RuinCoverage(113, 100, 1, guarded), Is.EqualTo(1f));
 		Assert.That(TreasureRules.RuinCoverage(114, 100, 1, guarded), Is.EqualTo(0f));
-		// A coarse place of 4 x 4 wholly in it, one wholly out, and one across its edge partly in.
+		// A coarse place of 4 x 4 wholly in it, one wholly out, and one across the ruin's edge counts whole: its route is
+		// unrolled to voxels without the route's weights.
 		Assert.That(TreasureRules.RuinCoverage(98, 98, 4, guarded), Is.EqualTo(1f));
 		Assert.That(TreasureRules.RuinCoverage(120, 120, 4, guarded), Is.EqualTo(0f));
-		float edge = TreasureRules.RuinCoverage(110, 98, 4, guarded);
-		Assert.That(edge, Is.GreaterThan(0f));
-		Assert.That(edge, Is.LessThan(1f));
-		// A place bigger than the ruin round it is partly in.
-		float big = TreasureRules.RuinCoverage(68, 68, 64, guarded);
-		Assert.That(big, Is.GreaterThan(0f));
-		Assert.That(big, Is.LessThan(0.5f));
+		Assert.That(TreasureRules.RuinCoverage(112, 98, 4, guarded), Is.EqualTo(1f));
+		Assert.That(TreasureRules.RuinCoverage(114, 98, 4, guarded), Is.EqualTo(0f));
+		// A place bigger than the ruin round it, and one whose corner only just reaches in.
+		Assert.That(TreasureRules.RuinCoverage(68, 68, 64, guarded), Is.EqualTo(1f));
+		Assert.That(TreasureRules.RuinCoverage(109, 109, 16, guarded), Is.EqualTo(1f));
+		Assert.That(TreasureRules.RuinCoverage(110, 110, 16, guarded), Is.EqualTo(0f));
 	}
 
 	[Test]
