@@ -171,6 +171,88 @@ internal static class TreasureRules
 		oz = cz + dz / length * reach;
 	}
 
+	// About how many blocks longer a route of a bricktron's own may get to go round the ruin of a guarded chest instead
+	// of through it (#273): the same price as a no-go zone of the default strength (NoGoRules.StepPenalty).
+	public const int RouteStrength = 60;
+
+	// How far beyond the keep-out (across) a route of a bricktron's own pays for a guarded ruin, so that the line it
+	// walks between two places of the route never cuts the keep-out's edge.
+	public const float RouteMargin = 1f;
+
+	// The most samples across one side of a coarse place of the route graph when its share in a ruin is measured.
+	private const int CoverageSamples = 8;
+
+	// The share (0 to 1) of the square of size x size voxel columns from column (x, z) that lies in the keep-out of any
+	// of the guarded chests (x, y, z three by three), with RouteMargin, across only: what a route step into that place
+	// pays for (#273).
+	// A column's middle is at its whole coordinates. Overlapping ruins count as the one that covers the square most.
+	public static float RuinCoverage(int x, int z, int size, List<float> guarded)
+	{
+		if (guarded == null || guarded.Count < 3)
+		{
+			return 0f;
+		}
+		if (size < 1)
+		{
+			size = 1;
+		}
+		float r2 = (KeepOutRadius + RouteMargin) * (KeepOutRadius + RouteMargin);
+		float minX = x - 0.5f;
+		float minZ = z - 0.5f;
+		float maxX = minX + size;
+		float maxZ = minZ + size;
+		float best = 0f;
+		for (int i = 0; i + 2 < guarded.Count; i += 3)
+		{
+			float cx = guarded[i];
+			float cz = guarded[i + 2];
+			// The square's point nearest the chest outside its keep-out: the square is clear of this ruin.
+			float nx = Math.Max(minX, Math.Min(cx, maxX)) - cx;
+			float nz = Math.Max(minZ, Math.Min(cz, maxZ)) - cz;
+			if (nx * nx + nz * nz > r2)
+			{
+				continue;
+			}
+			// One column: its middle decides.
+			if (size == 1)
+			{
+				if (Inside(x, z, cx, cz, r2) >= 1f)
+				{
+					return 1f;
+				}
+				continue;
+			}
+			// Its point furthest from the chest inside: all of it is in the ruin.
+			float fx = Math.Max(Math.Abs(minX - cx), Math.Abs(maxX - cx));
+			float fz = Math.Max(Math.Abs(minZ - cz), Math.Abs(maxZ - cz));
+			if (fx * fx + fz * fz <= r2)
+			{
+				return 1f;
+			}
+			int n = Math.Min(size, CoverageSamples);
+			float step = (float)size / n;
+			int count = 0;
+			for (int a = 0; a < n; a++)
+			{
+				float px = minX + (a + 0.5f) * step;
+				for (int b = 0; b < n; b++)
+				{
+					float pz = minZ + (b + 0.5f) * step;
+					count += (int)Inside(px, pz, cx, cz, r2);
+				}
+			}
+			best = Math.Max(best, (float)count / (n * n));
+		}
+		return best;
+	}
+
+	private static float Inside(float x, float z, float cx, float cz, float r2)
+	{
+		float dx = x - cx;
+		float dz = z - cz;
+		return (dx * dx + dz * dz <= r2) ? 1f : 0f;
+	}
+
 	// Whether a bricktron by a guarded chest is on its way to it: its walk ends within HintReach of the chest (across).
 	public static bool HeadsForChest(bool walking, float tx, float tz, float cx, float cz)
 	{

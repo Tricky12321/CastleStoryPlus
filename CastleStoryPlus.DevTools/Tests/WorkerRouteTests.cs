@@ -512,6 +512,101 @@ internal static class WorkerRouteTests
 #endif
 
 #if !ESSENTIALS
+	[GameTest("Tasks", "A loaded bricktron's own walk to a place beyond the ruin of a guarded chest goes round the ruin, not through it past the chest (#273)", TimeoutSeconds = 180f)]
+	private static IEnumerator GuardedRuinRoutesRound(TestContext t)
+	{
+		if (!Plugin.IsEnabled(Features.Treasure) || !TreasureChests.Active)
+		{
+			t.Skip("Treasure chests are off in this game");
+		}
+		Faction enemy = Scenario.EnemyFaction();
+		if (enemy == null)
+		{
+			t.Skip("No enemy faction in this game");
+		}
+		// The chest in the middle of a flat open area, its guardians beside it, and along x on either side of it, just
+		// outside its ruin (15 blocks from the chest, the ruin reaches 12), the builder with a plank in its bag and the
+		// place its walk goes to: the straight way runs over the chest, the way round the ruin is about 10 blocks longer
+		// and stays on the area (16 blocks to either side of the chest).
+		XYZ site = Scenario.Site(t, 33, 33, 4, away: 30);
+		int home = (Scenario.Home().x >= site.x) ? 1 : -1;
+		XYZ chestAt = site;
+		GameObject chest = Brix.Transactions.Transactor.SpawnUNet(ObjetsDynamiques.Chest, Faction.DefaultNeutral, chestAt.ToVector3(), Quaternion.identity);
+		t.NotNull(chest, "The chest");
+		Vector3 chestPos = chest.transform.position;
+		TreasureChests.Watch(chest, 2);
+		t.Cleanup(() =>
+		{
+			TreasureChests.Forget(chestPos);
+			Scenario.Release(chest);
+		});
+		List<Labor> guardians = new List<Labor>();
+		for (int i = 0; i < 2; i++)
+		{
+			XYZ at = Scenario.Walkable(new XYZ(chestAt.x, chestAt.y, chestAt.z + ((i == 0) ? -3 : 3)));
+			Labor beast = Beasts.Spawn(BeastKind.Boulderback, enemy, at.ToVector3(), 1);
+			t.NotNull(beast, "Guardian " + (i + 1));
+			Scenario.Adopt(t, beast);
+			beast.Autonomy = AutonomyStatus.HoldingPosition;
+			guardians.Add(beast);
+		}
+		XYZ start = Scenario.Walkable(new XYZ(chestAt.x + home * 15, chestAt.y, chestAt.z));
+		XYZ beyond = Scenario.Walkable(new XYZ(chestAt.x - home * 15, chestAt.y, chestAt.z));
+		Labor builder = Scenario.Bricktron(t, Occupation.Type.Builder, start);
+		builder.Autonomy = AutonomyStatus.HoldingPosition;
+		yield return t.Frames(5);
+		GameObject plank = Scenario.Items(t, Brix.External.Factories.Blocks.Wood_DoublePlank_AA, 1, builder.transform.position + Vector3.up * 3f)[0];
+		t.True(builder.recepteur.HasRoomFor(plank), "The bag has no room for a plank");
+		builder.recepteur.AddObject(plank);
+		yield return TestWorld.WaitForGraph(t);
+		// The chests are looked at every second.
+		yield return t.Seconds(2f);
+		t.Log("Chest at " + chestPos + ", builder at " + Units.VoxelOf(builder) + " carrying " + builder.recepteur.ContentString() + ", walking to " + beyond);
+		t.True(TreasureChests.InGuardedRuin(chestPos), "The chest's ruin is not kept out although its guardians stand by it");
+		t.False(TreasureChests.InGuardedRuin(builder.transform.position), "The builder 15 blocks from the chest is in its ruin");
+		t.False(TreasureChests.InGuardedRuin(beyond.ToVector3()), "The place beyond the ruin is in it");
+		t.False(builder.recepteur.IsEmpty(), "The builder's bag is empty");
+
+		// A walk the bricktron's work gives it (as a task's, a store's, the idle round's) to the far side of the ruin.
+		int searches = TreasureRoutes.Searches;
+		int turned = TreasureKeepOut.TurnedAway;
+		Order.Package.OfLocation(Order.Move.WalkToward, Location.Of(beyond), Labor.DecisionSource.Project).Send(builder);
+		float closest = float.MaxValue;
+		bool entered = false;
+		bool arrived = false;
+		float until = Time.time + 90f;
+		float noteAt = 0f;
+		while (Time.time < until)
+		{
+			float distance = Vector3.Distance(builder.transform.position, chestPos);
+			closest = Mathf.Min(closest, distance);
+			if (TreasureChests.InGuardedRuin(builder.transform.position))
+			{
+				entered = true;
+				break;
+			}
+			if (Vector3.Distance(builder.transform.position, beyond.ToVector3()) <= 2f)
+			{
+				arrived = true;
+				break;
+			}
+			if (Time.time >= noteAt)
+			{
+				t.Log(Time.time.ToString("F0") + " s: builder " + distance.ToString("F1") + " from the chest, " + Doing(builder));
+				noteAt = Time.time + 5f;
+			}
+			yield return t.Seconds(0.25f);
+		}
+		t.Record("closest", closest.ToString("F1"));
+		t.Log("Own walk past the ruin: closest " + closest.ToString("F1") + " from the chest, " + (TreasureRoutes.Searches - searches) + " route searches went round guarded ruins, " + (TreasureKeepOut.TurnedAway - turned) + " walks turned away, " + Doing(builder));
+		t.True(TreasureRoutes.Searches > searches, "The bricktron's own route search did not go round the guarded ruin");
+		t.False(entered, "The bricktron's own walk to beyond the ruin led through the guarded ruin (to " + closest.ToString("F1") + " blocks from the chest): " + Doing(builder));
+		t.True(arrived, "The bricktron's own walk did not get round the guarded ruin to the place beyond it: " + Doing(builder));
+		t.True(chest.activeInHierarchy && !chest.IsNullOrReleased(), "The guarded chest was opened");
+	}
+#endif
+
+#if !ESSENTIALS
 	// Why the idle cleanup would leave the item alone (null: it would pick it up; "not considered": out of its reach).
 	private static string CleanupReason(Labor labor, GameObject item)
 	{

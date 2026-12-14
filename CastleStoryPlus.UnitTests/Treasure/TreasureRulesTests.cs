@@ -254,4 +254,32 @@ public class TreasureRulesTests
 		Assert.That(TreasureRules.KeptOutBy(50f, 10f, 50f, guarded), Is.EqualTo(-1));
 		Assert.That(TreasureRules.KeptOutBy(0f, 0f, 0f, new List<float> { 0f, 0f }), Is.EqualTo(-1));
 	}
+
+	[Test]
+	public void ARouteStepPaysForTheShareOfItsPlaceInAGuardedRuin()
+	{
+		List<float> guarded = new List<float> { 100f, 10f, 100f };
+		// One column: in by its middle, also just beyond the keep-out's edge (RouteMargin), out further.
+		Assert.That(TreasureRules.RuinCoverage(100, 100, 1, guarded), Is.EqualTo(1f));
+		Assert.That(TreasureRules.RuinCoverage(112, 100, 1, guarded), Is.EqualTo(1f));
+		Assert.That(TreasureRules.RuinCoverage(113, 100, 1, guarded), Is.EqualTo(1f));
+		Assert.That(TreasureRules.RuinCoverage(114, 100, 1, guarded), Is.EqualTo(0f));
+		// A coarse place of 4 x 4 wholly in it, one wholly out, and one across its edge partly in.
+		Assert.That(TreasureRules.RuinCoverage(98, 98, 4, guarded), Is.EqualTo(1f));
+		Assert.That(TreasureRules.RuinCoverage(120, 120, 4, guarded), Is.EqualTo(0f));
+		float edge = TreasureRules.RuinCoverage(110, 98, 4, guarded);
+		Assert.That(edge, Is.GreaterThan(0f));
+		Assert.That(edge, Is.LessThan(1f));
+		// A place bigger than the ruin round it is partly in.
+		float big = TreasureRules.RuinCoverage(68, 68, 64, guarded);
+		Assert.That(big, Is.GreaterThan(0f));
+		Assert.That(big, Is.LessThan(0.5f));
+	}
+
+	[Test]
+	public void NoGuardedChestMeansNoRuinOnTheRoute()
+	{
+		Assert.That(TreasureRules.RuinCoverage(100, 100, 1, new List<float>()), Is.EqualTo(0f));
+		Assert.That(TreasureRules.RuinCoverage(100, 100, 8, null), Is.EqualTo(0f));
+	}
 }

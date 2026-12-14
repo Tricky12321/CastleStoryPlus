@@ -862,7 +862,11 @@ internal class TreasureChests : MonoBehaviour
 		return GuardedNow.Count > 0 && TreasureRules.InAnyKeepOut(at.x, at.y, at.z, GuardedNow);
 	}
 
-	// Whether the place lies in the ruin of a guarded chest, and where that chest stands.
+	// The guarded chests (x, y, z three by three) for the route searches (TreasureRoutes, #273), which only read it: it is
+	// renewed in place every second, so a search that takes several frames sees the chests as they are.
+	internal static List<float> GuardedPlaces => GuardedNow;
+
+	// Whether a place lies in the ruin of a guarded chest, and where that chest stands.
 	internal static bool GuardedChestAt(Vector3 at, out Vector3 chest)
 	{
 		chest = Vector3.zero;

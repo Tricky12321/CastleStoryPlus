@@ -26,6 +26,7 @@ namespace CastleStoryPlus.Treasure;
 //   member of the player's raid (sent to kill the guardians), a walk after an enemy: no errand to the ruin.
 // A bricktron that stands in a guarded ruin about work of its own is steered out of it (SteerOut, #245), and only a
 // bricktron whose walk went to the chest gets the "defeat the guardians" hint there (HeadsFor), not one passing by.
+// A walk of its own to a place beyond the ruin is routed round it (TreasureRoutes, #273), so it does not pass the chest.
 // The first time a bricktron is turned away for an errand, the errand (task, target, task group, autonomy) is written
 // to the BepInEx log and BepInEx/idle.log, so a report shows what sent it. Host only: the workers' walks are made
 // there; in multiplayer the host's Treasure switch decides.
@@ -245,6 +246,17 @@ internal static class TreasureKeepOut
 		bool chains = task != null && TreasureRules.ChainsErrands(task.Description);
 		bool pickKeptOut = chains && PlayerPicks.TryGetValue(labor, out Vector3 pick) && TreasureChests.InGuardedRuin(pick);
 		return TreasureRules.PlayerOrderCovers(justOrdered, ordersTask, chains, pickKeptOut);
+	}
+
+	// Whether a route of the bricktron goes round the guarded ruins (TreasureRoutes, #273): a player's bricktron's walk
+	// of its own while a chest is guarded. A player's order and a fight take the straight way, as they may go in.
+	internal static bool RoutesRound(Labor labor)
+	{
+		if (labor == null || !TreasureChests.Active || TreasureChests.GuardedPlaces.Count == 0 || !PlayersBricktron(labor))
+		{
+			return false;
+		}
+		return !Fighting(labor, null) && !PlayersWalk(labor);
 	}
 
 	// Host, every second (TreasureChests.Check): a player's bricktron standing in a guarded ruin about work of its own is
