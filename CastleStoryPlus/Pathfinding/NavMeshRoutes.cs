@@ -15,7 +15,7 @@ using UnityEngine.AI;
 namespace CastleStoryPlus.Pathfinding;
 
 // Routes of the player's own units over Unity's navigation mesh (Unity 6 port only, [Pathfinding] NavMeshRoutes,
-// off by default; needs the mesh of NavMeshExperiment). The game's A* searches the voxel graph on the main thread a
+// on by default; needs the mesh of NavMeshExperiment). The game's A* searches the voxel graph on the main thread a
 // slice per frame (9 ms per route on a big island); the mesh answers the same route in about 0.2 ms, in one go.
 //   Which searches: a route search of a unit of a faction that is not the AI's, that does not break its way through
 //   blocks and does not search away from something. Enemies and every route the mesh cannot give keep the A*.
@@ -323,6 +323,14 @@ internal static int RoadEases;
 				why = "target not reached";
 				continue;
 			}
+#if !ESSENTIALS
+			// The mesh does not know the guarded treasure ruins a bricktron's own walk goes round (#273): the search,
+			// which pays for them, routes such a walk.
+			if (CrossesGuardedRuin(request, origin, end))
+			{
+				return Fail("crosses a guarded ruin");
+			}
+#endif
 			PathBuilder builder = request.Builder;
 			PathLink link = new PathLink(origin);
 			for (int i = 1; i <= end; i++)
@@ -334,6 +342,27 @@ internal static int RoadEases;
 		}
 		return Fail(why);
 	}
+
+#if !ESSENTIALS
+	private static readonly List<XYZ> RouteCells = new List<XYZ>();
+
+	private static bool CrossesGuardedRuin(SearchPathRequest request, TerrainPathNode origin, int end)
+	{
+		if (!Treasure.TreasureChests.Active || Treasure.TreasureChests.GuardedPlaces.Count == 0)
+		{
+			return false;
+		}
+		RouteCells.Clear();
+		RouteCells.Add(origin.RepresentativePosition);
+		for (int i = 1; i <= end; i++)
+		{
+			RouteCells.Add(Route[i].Node.RepresentativePosition);
+		}
+		bool crosses = Treasure.TreasureRoutes.CrossesRuin(request.Navigation, request.Location, RouteCells);
+		RouteCells.Clear();
+		return crosses;
+	}
+#endif
 
 	private static bool Reached(Location location, GameObject source, TerrainPathNode node)
 	{

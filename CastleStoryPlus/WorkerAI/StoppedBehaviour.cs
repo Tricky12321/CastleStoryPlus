@@ -32,7 +32,9 @@ namespace CastleStoryPlus.WorkerAI;
 // (FrozenUnitLog.Dump) and why the tree had stopped.
 // Also: a bricktron that waits for a player's order it no longer has (the order was dropped before it started: the
 // game's abort of a task also drops the next one) waited for good, since only the end of that order ends the wait; it
-// stops waiting after RecoveryRules.LostOrderSeconds and on a reset.
+// stops waiting after RecoveryRules.LostOrderSeconds and when its behaviour is started again. Only a bricktron the
+// player gave an order since it last stopped waiting counts: one put in the wait by other means (a script, a test's
+// bricktron told to stand by) has no order to lose and is left waiting, as before.
 [Feature(Features.StuckReset, Features.StuckResetInfo)]
 internal static class StoppedBehaviour
 {
@@ -61,6 +63,9 @@ internal static class StoppedBehaviour
 
 	private static readonly List<Labor> Gone = new List<Labor>();
 
+	// The bricktrons the player gave an order to that may still wait for it (until the check sees them no longer wait).
+	private static readonly HashSet<Labor> Ordered = new HashSet<Labor>();
+
 	// How many bricktrons were started again, and how many lost waits were ended (DevTools tests).
 	internal static int Revived;
 
@@ -74,6 +79,7 @@ internal static class StoppedBehaviour
 			Seen.Clear();
 			ErrorLines.Clear();
 			Recent.Clear();
+			Ordered.Clear();
 		});
 	}
 
@@ -120,16 +126,37 @@ internal static class StoppedBehaviour
 		return manual != null && manual.isPossessed;
 	}
 
-	// Whether the bricktron waits for a player's order (the hourglass) it no longer has: no task, no next task, nothing
-	// queued. Only the end of that order ends the wait (Labor.OnTaskEnded), and the order is gone.
+	// Whether the bricktron waits for a player's order (the hourglass) it no longer has: the player gave it an order, and
+	// it has no task, no next task, nothing queued. Only the end of that order ends the wait (Labor.OnTaskEnded), and the
+	// order is gone.
 	internal static bool WaitsForLostOrder(Labor labor)
+	{
+		return labor != null && Ordered.Contains(labor) && WaitsWithoutOrder(labor);
+	}
+
+	// A player's order was given to the bricktron (host): the wait for it starts.
+	internal static void OrderGiven(Labor labor)
+	{
+		if (labor != null && NetworkServer.active)
+		{
+			Ordered.Add(labor);
+		}
+	}
+
+	// Whether the bricktron waits for a player's order (the hourglass) with no task, no next task and nothing queued.
+	private static bool Waits(Labor labor)
+	{
+		AutonomyStatus autonomy = (labor != null) ? labor.Autonomy : null;
+		return autonomy != null && (autonomy.Id == AutonomyStatus.Ids.waitForOrder || autonomy.Id == AutonomyStatus.Ids.waitForOrderDefensive);
+	}
+
+	private static bool WaitsWithoutOrder(Labor labor)
 	{
 		if (!NetworkServer.active || labor == null || labor.IsNullOrReleased() || labor.IsPhasedOut || !labor.gameObject.activeInHierarchy)
 		{
 			return false;
 		}
-		AutonomyStatus autonomy = labor.Autonomy;
-		if (autonomy == null || (autonomy.Id != AutonomyStatus.Ids.waitForOrder && autonomy.Id != AutonomyStatus.Ids.waitForOrderDefensive))
+		if (!Waits(labor))
 		{
 			return false;
 		}
@@ -218,7 +245,8 @@ internal static class StoppedBehaviour
 		labor.TreeRun = labor.Tree.Spawn();
 		labor.ErrorHappened = false;
 		labor.enabled = true;
-		EndLostWait(labor);
+		// Its queued orders and tasks were let go of just now: a wait for an order is a wait for one it no longer has.
+		EndWait(labor, WaitsWithoutOrder(labor));
 		LocomotionRecovery.ResetLegs(labor, "behaviour started again");
 	}
 
@@ -248,7 +276,13 @@ internal static class StoppedBehaviour
 	// have ended the wait. True when it waited so.
 	internal static bool EndLostWait(Labor labor)
 	{
-		if (!WaitsForLostOrder(labor))
+		return EndWait(labor, WaitsForLostOrder(labor));
+	}
+
+	private static bool EndWait(Labor labor, bool lost)
+	{
+		Ordered.Remove(labor);
+		if (!lost)
 		{
 			return false;
 		}
@@ -271,6 +305,11 @@ internal static class StoppedBehaviour
 		if (why == null && !lost)
 		{
 			Seen.Remove(labor);
+			if (Ordered.Count != 0 && !Waits(labor))
+			{
+				// No longer waits: the order ended (or was never waited for); a later wait needs a new order.
+				Ordered.Remove(labor);
+			}
 			if (labor.enabled && Errors.Count != 0)
 			{
 				// Switched on again by the game (it does not clear its error mark): that error is over.
@@ -338,10 +377,11 @@ internal static class StoppedBehaviour
 	// Entries of bricktrons that are gone (the pool reuses the objects).
 	internal static void Prune()
 	{
-		if (Errors.Count + Seen.Count + ErrorLines.Count + Recent.Count == 0)
+		if (Errors.Count + Seen.Count + ErrorLines.Count + Recent.Count + Ordered.Count == 0)
 		{
 			return;
 		}
+		Ordered.RemoveWhere((Labor labor) => labor == null || labor.IsNullOrReleased());
 		Drop(Errors);
 		Drop(Seen);
 		Drop(ErrorLines);
@@ -402,7 +442,9 @@ internal static class StoppedBehaviourOrderPatch
 		}
 		try
 		{
+			// Started again first: the start lets go of what it waited for, not of this order.
 			StoppedBehaviour.Revive(__instance, "the player gave it an order");
+			StoppedBehaviour.OrderGiven(__instance);
 		}
 		catch (System.Exception ex)
 		{
