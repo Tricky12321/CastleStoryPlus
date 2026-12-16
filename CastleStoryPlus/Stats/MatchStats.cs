@@ -174,7 +174,7 @@ internal static class MatchStats
 	internal static void Ask(bool print)
 	{
 		NetworkClient client = (UNetManager.instance != null) ? UNetManager.instance.LocalNetworkClient : null;
-		if (NetworkServer.active || client == null || !client.isConnected || !EditionCheck.HostSameRelease)
+		if (NetworkServer.active || client == null || !client.isConnected || !PeerMessages.HostKnows(Message))
 		{
 			return;
 		}
@@ -225,7 +225,7 @@ internal static class MatchStats
 			return;
 		}
 		Names();
-		netMsg.conn.Send(Message, new StatsMessage { Reply = true, Print = message.Print, Text = Tally.Serialize() });
+		PeerMessages.Send(netMsg.conn, Message, new StatsMessage { Reply = true, Print = message.Print, Text = Tally.Serialize() });
 	}
 
 	private static void ClientReceived(NetworkMessage netMsg)
@@ -273,7 +273,7 @@ internal static class MatchStats
 			Plugin.Log.LogInfo("MatchStats (" + (won ? "won" : "lost") + "): " + Tally.Serialize());
 			if (Neo.IsMultiplayer)
 			{
-				NetworkServer.SendToAll(Message, new StatsMessage { Reply = true, Print = true, Text = Tally.Serialize() });
+				PeerMessages.SendToAll(Message, new StatsMessage { Reply = true, Print = true, Text = Tally.Serialize() });
 			}
 			ChatCommands.Local(won ? "The game is won. The match:" : "The game is lost. The match:");
 			Print();
@@ -298,7 +298,7 @@ internal static class MatchStats
 		else if (sender.connectionToClient != null)
 		{
 			Names();
-			sender.connectionToClient.Send(Message, new StatsMessage { Reply = true, Print = true, Text = Tally.Serialize() });
+			PeerMessages.Send(sender.connectionToClient, Message, new StatsMessage { Reply = true, Print = true, Text = Tally.Serialize() });
 		}
 		return true;
 	}

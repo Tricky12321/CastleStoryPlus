@@ -31,6 +31,9 @@ internal static class EditionCheck
 	// message 221). A host without it has no handler for the request, so nothing is asked of it.
 	private const string SettingsMarker = "CSPSettings";
 
+	// After the version in message 207, with a number after it: the host's last mod message number (PeerMessages).
+	private const string LastMarker = "CSPLast";
+
 	private static NetworkClient _checked;
 
 	private static bool _toldOld;
@@ -73,6 +76,8 @@ internal static class EditionCheck
 		writer.Write(Marker);
 		writer.Write(Edition.Id);
 		writer.Write(Plugin.Version);
+		writer.Write(LastMarker);
+		writer.WritePackedUInt32((uint)ModMessageRange.Last);
 		// A host with HostSettings off sends no marker: its clients play by their own files.
 		if (Plugin.IsEnabled(Features.HostSettings))
 		{
@@ -95,13 +100,30 @@ internal static class EditionCheck
 		string hostEdition = null;
 		string hostVersion = null;
 		bool sendsSettings = false;
+		int hostLast = 0;
 		try
 		{
 			if (reader.Position < reader.Length && reader.ReadString() == Marker)
 			{
 				hostEdition = reader.ReadString();
 				hostVersion = reader.ReadString();
-				sendsSettings = reader.Position < reader.Length && reader.ReadString() == SettingsMarker;
+				// The markers a host adds after its version, in any order; anything else ends the reading.
+				while (reader.Position < reader.Length)
+				{
+					string marker = reader.ReadString();
+					if (marker == SettingsMarker)
+					{
+						sendsSettings = true;
+					}
+					else if (marker == LastMarker)
+					{
+						hostLast = (int)reader.ReadPackedUInt32();
+					}
+					else
+					{
+						break;
+					}
+				}
 			}
 		}
 		catch (Exception ex)
@@ -124,6 +146,7 @@ internal static class EditionCheck
 			_hostClient = client;
 			_hostSameRelease = VersionRules.SameRelease(hostVersion, Plugin.Version);
 			_settingsClient = sendsSettings ? client : null;
+			PeerMessages.HostSaid(client, hostLast);
 			if (!_hostSameRelease)
 			{
 				// Not a reason to leave: the editions are the same, so the game plays; the host's settings may not reach this player.

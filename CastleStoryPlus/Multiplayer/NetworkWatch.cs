@@ -106,7 +106,7 @@ internal sealed class NetworkWatch : MonoBehaviour
 			if (now >= _nextBeat)
 			{
 				_nextBeat = now + _beatSeconds.Value;
-				NetworkServer.SendToAll(Message, Beat);
+				PeerMessages.SendToAll(Message, Beat);
 			}
 			DropLeft();
 			foreach (KeyValuePair<int, PeerWatch> peer in Clients)
@@ -132,7 +132,7 @@ internal sealed class NetworkWatch : MonoBehaviour
 			}
 			client.RegisterHandler(Message, ClientReceived);
 		}
-		if (now >= _nextBeat && EditionCheck.HostSameRelease)
+		if (now >= _nextBeat && PeerMessages.HostKnows(Message))
 		{
 			_nextBeat = now + _beatSeconds.Value;
 			client.Send(Message, Beat);

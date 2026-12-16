@@ -200,7 +200,8 @@ internal sealed class SharedPause : MonoBehaviour
 			}
 			client.RegisterHandler(Message, ClientReceived);
 		}
-		if (pressed)
+		// Only to a host that has a handler for the message (an older host would lose the rest of the packet).
+		if (pressed && PeerMessages.HostKnows(Message))
 		{
 			client.Send(Message, new PauseMessage { Kind = Request, Paused = !_paused });
 		}
@@ -218,7 +219,7 @@ internal sealed class SharedPause : MonoBehaviour
 		{
 			if (from != null)
 			{
-				from.Send(Message, new PauseMessage { Kind = Denied });
+				PeerMessages.Send(from, Message, new PauseMessage { Kind = Denied });
 			}
 			return;
 		}
@@ -236,7 +237,7 @@ internal sealed class SharedPause : MonoBehaviour
 
 	private static void Tell(byte kind, bool paused, string name)
 	{
-		NetworkServer.SendToAll(Message, new PauseMessage { Kind = kind, Paused = paused, Name = name ?? string.Empty });
+		PeerMessages.SendToAll(Message, new PauseMessage { Kind = kind, Paused = paused, Name = name ?? string.Empty });
 	}
 
 	// Host: a client's request.

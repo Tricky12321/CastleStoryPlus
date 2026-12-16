@@ -1,45 +1,31 @@
 namespace CastleStoryPlus.Multiplayer;
 
-// Which mod messages a player of a given release can read, as a pure function. A message reaching a player with no
-// handler for its number makes the network layer throw the rest of the packet away, other messages with it, so the host
-// sends a message only to a player whose release knows it. Releases before 0.11 had handlers for 200 to 216
-// (ModMessages); 217 and 218 (the system log's bricktrons) came with 0.11; 219 to 223 (the shared pause, the match
-// table, the host's settings, "Share my storage" and the heartbeat) come with 0.12 (the host sends 221 only to a player
-// who asked for it, HostSettings). A player whose version is not known is taken for the oldest release that can join
-// (0.11). Unit tests: CastleStoryPlus.UnitTests/Multiplayer.
+// Which mod messages another player can read, as a pure function. A message reaching a player with no handler for its
+// number makes the network layer throw the rest of the packet away, other messages with it, so a message is sent only to
+// a player that has a handler for it. Every release registers handlers for 200 up to its own last message number
+// (ModMessages): 0.11.4 and 0.11.5 up to 218, this release up to ModMessageRange.Last. A player says its last number
+// (PeerMessages: message 224 from a client, a field of message 207 from the host); a player that said nothing is an
+// older one and is taken for KnownLast. Unit tests: CastleStoryPlus.UnitTests/Multiplayer.
 internal static class MessageVersionRules
 {
-	// The release a player is taken for when its version is not known.
-	internal const int UnknownMajor = 0;
+	// The last message number of the releases that do not say theirs (0.11.4, 0.11.5: the system log's 217 and 218).
+	internal const short KnownLast = 218;
 
-	internal const int UnknownMinor = 11;
-
-	// The first release that reads the message: (major, minor); false for a number that is not the mod's.
-	internal static bool Since(short message, out int major, out int minor)
+	// Whether the number is one of the mod's messages.
+	internal static bool IsMods(short message)
 	{
-		major = 0;
-		minor = 0;
-		if (message < ModMessageRange.First || message > ModMessageRange.Last)
-		{
-			return false;
-		}
-		minor = (message <= 216) ? 1 : (message <= 218) ? 11 : 12;
-		return true;
+		return message >= ModMessageRange.First && message <= ModMessageRange.Last;
 	}
 
-	// Whether a player with this version (null or unreadable: not known) can read the message.
-	internal static bool Knows(string peerVersion, short message)
+	// Whether a player whose last message number is peerLast (0 or less: not said) can read the message.
+	internal static bool Knows(int peerLast, short message)
 	{
-		if (!Since(message, out int major, out int minor))
+		if (!IsMods(message))
 		{
 			return false;
 		}
-		if (!VersionRules.TryRelease(peerVersion, out int peerMajor, out int peerMinor))
-		{
-			peerMajor = UnknownMajor;
-			peerMinor = UnknownMinor;
-		}
-		return peerMajor > major || (peerMajor == major && peerMinor >= minor);
+		int last = (peerLast >= ModMessageRange.First) ? peerLast : KnownLast;
+		return message <= last;
 	}
 }
 
@@ -48,5 +34,5 @@ internal static class ModMessageRange
 {
 	internal const short First = 200;
 
-	internal const short Last = 223;
+	internal const short Last = 224;
 }

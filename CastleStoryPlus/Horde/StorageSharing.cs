@@ -14,8 +14,8 @@ namespace CastleStoryPlus.Horde;
 // The host keeps the list (HordeSettings.OptedOutFactions, by faction id): its own player's choice is set at once, a
 // client's goes to the host as message 222 (the host judges by the sender's connection, so no one can speak for
 // another), and the host sends the list to everyone with its other settings (HordeSync), so every machine's stock
-// counters follow and a player who joins later gets it. A client sends only to a host of the same release (the message
-// has no handler on another one: EditionCheck.HostSameRelease). The choice is for the game being played, not saved with
+// counters follow and a player who joins later gets it. A client sends only to a host that has a handler for the
+// message (PeerMessages.HostKnows). The choice is for the game being played, not saved with
 // the world or the config: a new game starts with everyone sharing.
 // The toggle shows only with shared storage on and an allied player in the game.
 [Feature(Features.SharedStorage, Features.SharedStorageInfo)]
@@ -108,7 +108,7 @@ internal static class StorageSharing
 				return;
 			}
 			NetworkClient client = (UNetManager.instance != null) ? UNetManager.instance.LocalNetworkClient : null;
-			if (client == null || !EditionCheck.HostSameRelease)
+			if (client == null || !PeerMessages.HostKnows(ShareMessage))
 			{
 				if (!_warnedHost)
 				{
