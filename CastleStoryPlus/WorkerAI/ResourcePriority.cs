@@ -55,8 +55,10 @@ internal static class ResourcePriority
 	private const int SetHash = 1129595272;
 
 	// The cost of a distance at each priority: distance / weight. 0 is never.
-	// By the level the workers go by (TargetRules: 0 never, 1 to 7, 4 neutral).
-	private static readonly float[] Weights = { 0f, 0.3f, 0.5f, 0.75f, 1f, 1.5f, 2.5f, 4f };
+	// By the level the workers go by (TargetRules: 0 never, 1 to 7, 4 neutral). Levels 2 to 6 are the player's 1 to 5
+	// with the weights they had before the targets (0.4, 0.7, 1, 1.5, 2.5), so a team without targets weighs as
+	// before; 1 and 7 are reached through a target only.
+	private static readonly float[] Weights = { 0f, 0.25f, 0.4f, 0.7f, 1f, 1.5f, 2.5f, 4f };
 
 	internal sealed class Kind
 	{

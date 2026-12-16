@@ -72,15 +72,17 @@ internal static class ResourcePriorityTests
 		return go != null && ResourcePriority.KindOf(Apparence.PrincipaleOf(go)) == KindIndex(id);
 	}
 
+	// Cost takes the level the workers go by (TargetRules: 1 to 7, 4 neutral; the player's 1 to 5 are levels 2 to 6).
 	[GameTest("ResourcePriority", "A resource's cost is its distance over the weight of its priority: 5 beats 3 beyond 2.5 times the distance, 1 only when 2.5 times as near, 0 never", NeedsHostGame = false)]
 	private static IEnumerator CostFollowsPriority(TestContext t)
 	{
-		t.Equal(ResourcePriority.Cost(10f, 3), 10f, "Neutral priority costs the distance");
-		t.True(ResourcePriority.Cost(20f, 5) < ResourcePriority.Cost(10f, 3), "A resource at 5 twice as far did not beat one at 3");
-		t.True(ResourcePriority.Cost(30f, 5) > ResourcePriority.Cost(10f, 3), "A resource at 5 three times as far beat one at 3");
-		t.True(ResourcePriority.Cost(10f, 1) > ResourcePriority.Cost(20f, 3), "A resource at 1 beat one at 3 twice as far");
+		t.Equal(ResourcePriority.Cost(10f, TargetRules.Middle), 10f, "Neutral priority costs the distance");
+		t.True(ResourcePriority.Cost(20f, 6) < ResourcePriority.Cost(10f, 4), "A resource at 5 twice as far did not beat one at 3");
+		t.True(ResourcePriority.Cost(30f, 6) > ResourcePriority.Cost(10f, 4), "A resource at 5 three times as far beat one at 3");
+		t.True(ResourcePriority.Cost(10f, 2) > ResourcePriority.Cost(20f, 4), "A resource at 1 beat one at 3 twice as far");
+		t.True(Mathf.Abs(ResourcePriority.Cost(10f, 2) - 25f) < 0.01f, "A resource at 1 (level 2) does not cost 2.5 times its distance, as before the targets: " + ResourcePriority.Cost(10f, 2));
 		t.Equal(float.MaxValue, ResourcePriority.Cost(1f, 0), "A resource at 0 costs");
-		for (int p = 1; p < 5; p++)
+		for (int p = TargetRules.Lowest; p < TargetRules.Top; p++)
 		{
 			t.True(ResourcePriority.Cost(10f, p) > ResourcePriority.Cost(10f, p + 1), "Priority " + p + " is not dearer than " + (p + 1));
 		}
@@ -133,7 +135,9 @@ internal static class ResourcePriorityTests
 		yield return Scenario.Building(t, TaskTests.Pallet, new XYZ(site.x, site.y, site.z + 3), build, made => stockpile = made.GetComponent<Recepteur>());
 		t.NotNull(stockpile, "The stockpile's storage");
 		Labor builder = Scenario.Bricktron(t, Occupation.Type.Builder, new XYZ(site.x, site.y, site.z - 3));
-		builder.Autonomy = AutonomyStatus.WaitForOrders;
+		// Waits for orders from here on (set straight away, it was a free agent again a moment later and set out to tidy
+		// up one of the items itself, which then stood reserved for its task).
+		yield return Scenario.WaitForOrders(t, builder);
 		// Level with each other, the same distance from the builder, clear of the stockpile.
 		GameObject log = Scenario.Items(t, FactoryBlocks.Wood_DoubleLog_AA, 1, new XYZ(site.x + 3, site.y, site.z - 1).ToVector3())[0];
 		GameObject bricks = Scenario.Items(t, FactoryBlocks.Stone_DoubleBrick, 1, new XYZ(site.x - 3, site.y, site.z - 1).ToVector3())[0];

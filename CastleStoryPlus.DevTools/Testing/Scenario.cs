@@ -602,6 +602,16 @@ internal static class Scenario
 		return corruptron;
 	}
 
+	// A freshly spawned unit made to wait for orders where it stands. Set once the spawn's own first task (a halt) has
+	// ended: the end of a task turns a bricktron waiting for orders into a free agent again (FasterWorkers), and a free
+	// builder starts to wander (chill) a few game seconds later.
+	internal static IEnumerator WaitForOrders(TestContext t, Labor labor)
+	{
+		yield return t.Frames(2);
+		yield return t.UntilGame(() => labor.CurrentTask == null && labor.PendingTask == null, 5f, labor.name + "'s first task to end");
+		labor.Autonomy = AutonomyStatus.WaitForOrders;
+	}
+
 	internal static Labor Bricktron(TestContext t, Occupation.Type job, XYZ at)
 	{
 		return Spawn(t, Test.Bricktron, Player, job, at);

@@ -46,7 +46,9 @@ internal static class WorkerRouteTests
 		}
 		TestWorld.PlaceBlocks(t, wall);
 		Labor builder = Scenario.Bricktron(t, Occupation.Type.Builder, new XYZ(site.x, site.y, site.z - 2));
-		builder.Autonomy = AutonomyStatus.WaitForOrders;
+		// Stays where it was put (set straight away, a free builder wandered off round the wall before the walks were
+		// measured, and which stone was nearer by walk depended on where it had got to).
+		yield return Scenario.WaitForOrders(t, builder);
 		yield return TestWorld.WaitForGraph(t);
 		yield return t.Seconds(1f);
 		// Behind the wall, 4 away in a straight line; on the builder's side, 6 away.
