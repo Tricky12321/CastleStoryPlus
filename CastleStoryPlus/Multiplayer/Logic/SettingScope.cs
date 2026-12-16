@@ -61,7 +61,7 @@ internal static class SettingScope
 		Features.RespawnStatus, Features.ResourceList, Features.EnergyHint, Features.MinimapTerrain, Features.MinimapZoom,
 		Features.WardRangeFade, Features.WardAnimations, Features.WaveWarning, Features.ItemHint, Features.BuildShortage, Features.BuildNeeds,
 		Features.BuildBlocked, Features.WorldSearch, Features.StockpileTooltip, Features.RouteOverlay, Features.GuardianSounds, Features.GameChat,
-		Features.OwnerTint, Features.TeamBodies, Features.BlueprintsVisible, Features.DeconstructColour, Features.StorageFullWarning,
+		Features.OwnerTint, Features.TeamBodies, Features.BlueprintsVisible, Features.DeconstructColour,
 		// Debug windows and logs.
 		Features.SystemLog, Features.DebugMenu, Features.Performance, Features.IdleLog, Features.SessionLogs, Features.SignalLeakLog,
 		// This machine leaving a game.

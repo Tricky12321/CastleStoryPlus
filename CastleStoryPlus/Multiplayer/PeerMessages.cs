@@ -62,14 +62,24 @@ internal static class PeerMessages
 	{
 		_hostClient = client;
 		_hostLast = last;
-		if (client == null || last < Message || client == _told || !client.isConnected)
+		TellHost();
+	}
+
+	// A client: says its version and last number to a host that reads it, once per connection (again on the next update
+	// when the send failed).
+	private static void TellHost()
+	{
+		NetworkClient client = _hostClient;
+		if (client == null || _hostLast < Message || client == _told || !client.isConnected)
 		{
 			return;
 		}
-		_told = client;
 		try
 		{
-			client.Send(Message, new LastNetMessage { Version = Plugin.Version, Last = ModMessageRange.Last });
+			if (client.Send(Message, new LastNetMessage { Version = Plugin.Version, Last = ModMessageRange.Last }))
+			{
+				_told = client;
+			}
 		}
 		catch (Exception ex)
 		{
@@ -134,6 +144,7 @@ internal static class PeerMessages
 				_server = false;
 				Lasts.Clear();
 			}
+			TellHost();
 			return;
 		}
 		if (!_server)

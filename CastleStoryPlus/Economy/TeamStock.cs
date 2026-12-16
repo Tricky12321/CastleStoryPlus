@@ -60,6 +60,8 @@ internal static class TeamStock
 		if (list != null)
 		{
 			Seen.Clear();
+			// Looked up once a count, not for every ally's storage.
+			FireflyNest home = HomeCrystal.Of(faction);
 			// Knowledge.storageObjects: every stockpile kind the workers store in (the mod adds warehouses and large
 			// stockpiles to the game's pallets and racks); a count of pallets alone missed a warehouse full of iron.
 			foreach (Factory.AssetKey storage in StorageKinds())
@@ -71,7 +73,7 @@ internal static class TeamStock
 				}
 				foreach (GameObject go in instances)
 				{
-					if (go == null || !go.activeInHierarchy || !Seen.Add(go) || !Owns(faction, go))
+					if (go == null || !go.activeInHierarchy || !Seen.Add(go) || !Owns(faction, go, home))
 					{
 						continue;
 					}
@@ -101,6 +103,11 @@ internal static class TeamStock
 	// reach its workers go for one ([Horde] SharedStorageRange, from the team's home crystal).
 	internal static bool Owns(Faction faction, GameObject go)
 	{
+		return Owns(faction, go, null, true);
+	}
+
+	private static bool Owns(Faction faction, GameObject go, FireflyNest home, bool findHome = false)
+	{
 		Faction owner = Faction.GetFaction(go);
 #if !ESSENTIALS
 		if (owner == faction)
@@ -111,7 +118,10 @@ internal static class TeamStock
 		{
 			return false;
 		}
-		FireflyNest home = HomeCrystal.Of(faction);
+		if (findHome)
+		{
+			home = HomeCrystal.Of(faction);
+		}
 		return home == null || Horde.SharedStorageRules.InReach(Vector3.Distance(home.transform.position, go.transform.position), Horde.HordeSettings.SharedStorageRange);
 #else
 		return owner == faction;

@@ -76,7 +76,7 @@ internal static class ChatCommands
 		writer.StartMessage(2);
 		writer.WritePackedUInt32((uint)LobbyPlayer.kRpcRpcServerNewChatMessage);
 		writer.Write(identity.netId);
-		writer.Write(Colour(text));
+		writer.Write(Colour("Castle Story Plus: " + text));
 		writer.FinishMessage();
 		to.connectionToClient.SendWriter(writer, 0);
 	}

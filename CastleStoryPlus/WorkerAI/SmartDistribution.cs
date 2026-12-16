@@ -32,6 +32,13 @@ internal static class SmartDistribution
 	{
 		_scarcity = Plugin.Cfg.Bind("Workers", "ScarcityBoost", false, "Off by default (as the game). On: a resource the team has none of in its stockpiles goes up 2 priority steps, one it has little of (under ScarceBelow) 1 step, so the workers get a bit of everything that is short going instead of sticking to one resource. 0 (never) stays never. Needs the ResourcePriority feature.");
 		_scarceBelow = Plugin.Cfg.Bind("Workers", "ScarceBelow", DistributionRules.DefaultScarceBelow, new ConfigDescription("Under this many in stock a resource counts as short.", new AcceptableValueRange<int>(1, 500)));
+		// The first default was on: a config still holding it is moved to off, once.
+		ConfigEntry<bool> moved = Plugin.Cfg.Bind("Workers", "ScarcityBoostMovedToOff", false, "Set when ScarcityBoost was moved from its first default (on) to off.");
+		if (!moved.Value)
+		{
+			_scarcity.Value = false;
+			moved.Value = true;
+		}
 		GameSession.OnLeave(() => Short.Clear());
 	}
 

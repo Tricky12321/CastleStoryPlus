@@ -16,7 +16,7 @@ namespace CastleStoryPlus.WorkerAI;
 // NoCorrespondingStorage, from harvest, quarry and clean-up goals), the player is told once in the game's chat, naming
 // the resource, and not again for [Storage] FullWarningCooldown seconds. The game only showed a thought over each
 // worker and the crew tried again and again. The AI runs on the host, which counts per team (StorageFullWatch) and
-// tells the team's own player: in its own chat, or a client's chat alone.
+// tells every player of the team: the host's own player in its own chat, each client in that client's chat alone.
 [Feature(Features.StorageFullWarning, Features.StorageFullWarningInfo)]
 internal static class StorageFullWarning
 {
@@ -69,33 +69,33 @@ internal static class StorageFullWarning
 		Tell(faction, text);
 	}
 
-	// The team's own player: the host's in its own chat, a client's in that client's chat alone.
+	// Every player of the team: the host's own player in its own chat, each client of the team in that client's chat
+	// alone (a co-op preset's team has several).
 	private static void Tell(Faction faction, string text)
 	{
-		if (faction.IsOwnedByMe)
-		{
-			Multiplayer.ChatCommands.Local(text);
-			return;
-		}
-		UnityEngine.Networking.NetworkConnection connection = null;
 		foreach (User user in UnityEngine.Object.FindObjectsOfType<User>())
 		{
-			if (user != null && user.faction == faction && user.connectionToClient != null)
+			if (user == null || user.faction != faction)
 			{
-				connection = user.connectionToClient;
-				break;
+				continue;
 			}
-		}
-		if (connection == null || UNetManager.instance == null)
-		{
-			return;
-		}
-		foreach (Brix.Network.LobbyPlayer player in UNetManager.instance.LobbyPlayerList)
-		{
-			if (player != null && player.connectionToClient == connection)
+			if (user == User.LocalUser)
 			{
-				Multiplayer.ChatCommands.Reply(player, text);
-				return;
+				Multiplayer.ChatCommands.Local(text);
+				continue;
+			}
+			UnityEngine.Networking.NetworkConnection connection = user.connectionToClient;
+			if (connection == null || UNetManager.instance == null)
+			{
+				continue;
+			}
+			foreach (Brix.Network.LobbyPlayer player in UNetManager.instance.LobbyPlayerList)
+			{
+				if (player != null && player.connectionToClient == connection)
+				{
+					Multiplayer.ChatCommands.Reply(player, text);
+					break;
+				}
 			}
 		}
 	}

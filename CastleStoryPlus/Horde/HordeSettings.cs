@@ -1,3 +1,4 @@
+using System;
 using BepInEx.Configuration;
 
 namespace CastleStoryPlus.Horde;
@@ -52,6 +53,21 @@ internal static class HordeSettings
 		StrengthMultiplier = config.Bind("Horde", "StrengthMultiplier", 1f, new ConfigDescription("Corruptron health, damage and wave size relative to the game's own.", new AcceptableValueRange<float>(0.5f, 3f)));
 		PerPlayerStrength = config.Bind("Horde", "PerPlayerStrength", HordeRules.DefaultPerPlayer, new ConfigDescription("Enemies get this much stronger for every player beyond the first: strength x (1 + this x (players - 1)); 0.5 = +50 % per extra player, 0 = off. Applies to the enemy settings only (Invasion waves, Conquest raids).", new AcceptableValueRange<float>(HordeRules.LeastPerPlayer, HordeRules.MostPerPlayer)));
 		_sharedStorageRange = config.Bind("Horde", "SharedStorageRange", 300f, new ConfigDescription("Shared storage: the farthest (straight line, in blocks) a worker goes for an ally's stockpile or weapon rack; 0 = any distance.", new AcceptableValueRange<float>(0f, 500f)));
+		// The first defaults of these were 0.5 and on; a config still holding them gets the game's own, once (a player who
+		// sets them again afterwards keeps them).
+		ConfigEntry<bool> moved = config.Bind("Horde", "DefaultsMovedToGame", false, "Set when PerPlayerStrength and SeparateColours were moved from their first defaults (0.5, on) to the game's own (0, off).");
+		if (!moved.Value)
+		{
+			if (Math.Abs(PerPlayerStrength.Value - 0.5f) < 0.0001f)
+			{
+				PerPlayerStrength.Value = HordeRules.DefaultPerPlayer;
+			}
+			if (SeparateColours.Value)
+			{
+				SeparateColours.Value = false;
+			}
+			moved.Value = true;
+		}
 		ResetToLocal();
 	}
 
