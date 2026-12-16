@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Reflection;
 using Brix.Components;
 using Brix.Game;
 using Brix.Game.AI;
@@ -13,6 +14,7 @@ using CastleStoryPlus.Combat;
 using CastleStoryPlus.Core;
 using CastleStoryPlus.Upgrades;
 using HarmonyLib;
+using Motus.Behavior;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -48,6 +50,12 @@ namespace CastleStoryPlus.WorkerAI;
 //   target ends the task, so the worker does not walk to it for ever.
 // A player's order to a worker ends its run of failed tasks (and a loop found but not yet handled), so the loop's
 // handling never throws out the order (#143).
+// - A task that ignores being cancelled (ForceFree): the game ends a task by a signal that only some steps of the task
+//   listen for, so a task stuck in a step that does not (a worker that stood next to a weapon stand for 15 minutes) kept
+//   its worker through every cancel, a player's order and the reset. The worker's behaviour is restarted and the task
+//   dropped, with its reservations: by the reset and the failsafe of a destroyed target (when the task is still there
+//   RecoveryRules.ResetGraceSeconds after and the worker has not moved), by StuckReset (a cancelled task that stays) and by a player's order that
+//   waits behind a task that can be interrupted.
 // Host only; the player's workers (builders and the like), never soldiers or members of a raid.
 [Feature(Features.StuckReset, Features.StuckResetInfo)]
 internal sealed class BricktronRecovery : MonoBehaviour
@@ -89,6 +97,25 @@ internal sealed class BricktronRecovery : MonoBehaviour
 	// Teams whose reset was asked for while the game was paused (host): reset once it runs again.
 	private static readonly HashSet<Faction> PendingResets = new HashSet<Faction>();
 
+	// The task each worker was cancelled on (the reset, a destroyed target), where the worker stood and since when: still
+	// its task after RecoveryRules.ResetGraceSeconds without moving, it ignored the cancel. A worker that moves (a walk,
+	// a climb, a fall that ends) starts the wait afresh, so a step that is only slow to end is not cut off.
+	private sealed class CancelWatch
+	{
+		public Task Task;
+
+		public float Since;
+
+		public Vector3 Anchor;
+	}
+
+	private const float StillMeters = 0.5f;
+
+	private static readonly Dictionary<Labor, CancelWatch> Cancelled = new Dictionary<Labor, CancelWatch>();
+
+	// How many tasks were dropped by force (DevTools tests, the log).
+	internal static int Forced;
+
 	// What the last reset asked for from this game did (the settings sidebar button's tooltip).
 	internal static string LastResult;
 
@@ -106,6 +133,7 @@ internal sealed class BricktronRecovery : MonoBehaviour
 			Failures.Clear();
 			LastLoop.Clear();
 			GoneSeen.Clear();
+			Cancelled.Clear();
 			Loops.Clear();
 			LastReset.Clear();
 			PendingResets.Clear();
@@ -380,6 +408,7 @@ internal sealed class BricktronRecovery : MonoBehaviour
 		ReleaseHolds(labor);
 		if (labor.CurrentTask != null && labor.Operable == null)
 		{
+			Expect(labor);
 			labor.AbortWorkSignal.Invoke(TaskResult.ProjectCancelledTask);
 		}
 		labor.DelayBeforeAvailable = 0f;
@@ -402,11 +431,126 @@ internal sealed class BricktronRecovery : MonoBehaviour
 		PlayerOrdersFirst.Forget(labor);
 	}
 
+	// A cancel was sent to the worker's task: the task must be gone RecoveryRules.ResetGraceSeconds later.
+	internal static void Expect(Labor labor)
+	{
+		if (labor != null && labor.CurrentTask != null)
+		{
+			Cancelled[labor] = new CancelWatch { Task = labor.CurrentTask, Since = Time.time, Anchor = labor.transform.position };
+		}
+	}
+
+	private static readonly FieldInfo TreeField = AccessTools.Field(typeof(Brix.Game.Components.Behavior), "Tree");
+
+	private static readonly FieldInfo TreeRunField = AccessTools.Field(typeof(Brix.Game.Components.Behavior), "TreeRun");
+
+	// Host: drops the worker's current task whatever it is stuck in. The behaviour tree of a worker is halted and made
+	// again, as the game makes it when it starts (the unit's decisions begin afresh), the task's goal and the worker's
+	// reservations are let go, and what the worker carries stays in its hands. keepOrder: the worker's queued task (a
+	// player's order) is kept, and becomes its task at once. True when the task was dropped.
+	internal static bool ForceFree(Labor labor, string why, bool keepOrder)
+	{
+		Task task = (labor != null) ? labor.CurrentTask : null;
+		if (task == null || labor.IsNullOrReleased() || labor.IsPhasedOut || labor.Operable != null || TreeField == null || TreeRunField == null)
+		{
+			return false;
+		}
+		Task order = keepOrder ? labor.PendingTask : null;
+		Goal goal = (task.Giver != null) ? task.Giver.GetComponent<Goal>() : null;
+		Cancelled.Remove(labor);
+		ReleaseHolds(labor);
+		if (goal != null)
+		{
+			goal.UnassignWorker(task);
+		}
+		if (!RestartBehaviour(labor))
+		{
+			return false;
+		}
+		if (labor.CurrentTask == task)
+		{
+			labor.CurrentTask = null;
+		}
+		labor.signal.WorkEnded.Invoke();
+		labor.PendingTask = order;
+		if (labor.Activity != Activity.Fighting)
+		{
+			labor.Activity = Activity.Idle;
+		}
+		labor.DelayBeforeAvailable = 0f;
+		Forced++;
+		Plugin.Log.LogInfo("BricktronRecovery: " + labor.name + " ignored the cancel of '" + task.Description + "' (" + why + "): task dropped by force, behaviour restarted" + (order != null ? ", its order goes on" : string.Empty));
+		return true;
+	}
+
+	// The worker's behaviour tree is halted and made again, as the game makes it when the unit starts, and switched on.
+	private static bool RestartBehaviour(Labor labor)
+	{
+		Node tree = (TreeField != null) ? TreeField.GetValue(labor) as Node : null;
+		NodeRun run = (TreeRunField != null) ? TreeRunField.GetValue(labor) as NodeRun : null;
+		if (tree == null)
+		{
+			return false;
+		}
+		try
+		{
+			run?.Halt();
+		}
+		catch (System.Exception ex)
+		{
+			Plugin.Log.LogWarning("BricktronRecovery: " + labor.name + "'s behaviour did not halt cleanly: " + ex.Message);
+		}
+		TreeRunField.SetValue(labor, tree.Spawn());
+		labor.enabled = true;
+		return true;
+	}
+
+	// The tasks cancelled a moment ago that are still there.
+	private static void CheckCancelled()
+	{
+		if (Cancelled.Count == 0)
+		{
+			return;
+		}
+		List<Labor> due = null;
+		foreach (KeyValuePair<Labor, CancelWatch> entry in Cancelled)
+		{
+			Labor labor = entry.Key;
+			if (labor == null || !labor.gameObject.activeInHierarchy || labor.CurrentTask != entry.Value.Task)
+			{
+				(due ?? (due = new List<Labor>())).Add(labor);
+				continue;
+			}
+			Vector3 at = labor.transform.position;
+			if ((at - entry.Value.Anchor).sqrMagnitude > StillMeters * StillMeters)
+			{
+				entry.Value.Anchor = at;
+				entry.Value.Since = Time.time;
+			}
+			else if (RecoveryRules.CancelIgnored(Time.time - entry.Value.Since, RecoveryRules.ResetGraceSeconds))
+			{
+				(due ?? (due = new List<Labor>())).Add(labor);
+			}
+		}
+		if (due == null)
+		{
+			return;
+		}
+		foreach (Labor labor in due)
+		{
+			if (labor != null && Cancelled.TryGetValue(labor, out CancelWatch watch) && labor.CurrentTask == watch.Task)
+			{
+				ForceFree(labor, "still its task " + RecoveryRules.ResetGraceSeconds + " s after it was cancelled, standing still", false);
+			}
+			Cancelled.Remove(labor);
+		}
+	}
+
 	// ---- a loop of failed tasks
 
 	internal static void TaskEnded(Labor labor, Task task)
 	{
-		if (!NetworkServer.active || labor == null || task == null || !Eligible(labor))
+		if (!NetworkServer.active || GameTeardown.Active || labor == null || task == null || !Eligible(labor))
 		{
 			return;
 		}
@@ -480,7 +624,7 @@ internal sealed class BricktronRecovery : MonoBehaviour
 
 	private void Update()
 	{
-		if (!NetworkServer.active)
+		if (!NetworkServer.active || GameTeardown.Active)
 		{
 			return;
 		}
@@ -521,6 +665,7 @@ internal sealed class BricktronRecovery : MonoBehaviour
 				Plugin.Log.LogWarning("BricktronRecovery: " + ex.Message);
 			}
 		}
+		CheckCancelled();
 		Prune();
 		StoppedBehaviour.Prune();
 		CheckVoidItems();
@@ -576,6 +721,7 @@ internal sealed class BricktronRecovery : MonoBehaviour
 			// A loose item that fell off the map stays a valid goal for ever: it is taken out of the game.
 			Plugin.Log.LogInfo("BricktronRecovery: the target of " + labor.name + "'s '" + task.Description + "' is off the map: taken out, task ended");
 			ReleaseVoidItem(target);
+			Expect(labor);
 			labor.AbortWorkSignal.Invoke(TaskResult.GoalWasRemoved);
 			GoneSeen.Remove(labor);
 			return;
@@ -586,6 +732,7 @@ internal sealed class BricktronRecovery : MonoBehaviour
 			if (GoneSeen.TryGetValue(labor, out Task seen) && seen == task)
 			{
 				Plugin.Log.LogInfo("BricktronRecovery: " + labor.name + "'s target of '" + task.Description + "' is destroyed: task ended");
+				Expect(labor);
 				labor.AbortWorkSignal.Invoke(TaskResult.GoalWasRemoved);
 				GoneSeen.Remove(labor);
 			}
@@ -606,13 +753,14 @@ internal sealed class BricktronRecovery : MonoBehaviour
 	// Entries of workers that are gone (the pool reuses the objects).
 	private static void Prune()
 	{
-		if (Failures.Count + LastLoop.Count + GoneSeen.Count == 0)
+		if (Failures.Count + LastLoop.Count + GoneSeen.Count + Cancelled.Count == 0)
 		{
 			return;
 		}
 		Drop(Failures);
 		Drop(LastLoop);
 		Drop(GoneSeen);
+		Drop(Cancelled);
 	}
 
 	private static void Drop<T>(Dictionary<Labor, T> map)

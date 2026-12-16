@@ -57,7 +57,7 @@ internal static class CraftingTests
 #else
 		string limit = string.Empty;
 #endif
-		t.Log(doing + "; queue " + shop.Station.QueueCount + ", current " + ((current != null) ? current.Info.id + (current.Finished ? " finished" : string.Empty) : "none") + limit + station + ", operator " + ((shop.Station.Operator != null) ? shop.Station.Operator.name : "none") + ", logs stored " + Scenario.Stored(FactoryBlocks.Wood_DoubleLog_AA) + ", planks " + Planks);
+		t.Log(doing + "; queue " + shop.Station.QueueCount + ", current " + ((current != null) ? current.Info.id + (current.Finished ? " finished" : string.Empty) : "none") + limit + station + ", operator " + ((shop.Station.Operator != null) ? shop.Station.Operator.name : "none") + ", logs stored " + Scenario.Stored(FactoryBlocks.Wood_DoubleLog_AA) + ", planks " + Planks + ", stockpile " + shop.Stockpile.ContentString() + ((shop.Stockpile.ExclusiveRessource != null) ? " (takes only " + shop.Stockpile.ExclusiveRessource.GetType().Name + ")" : string.Empty));
 	}
 
 	[GameTest("Crafting", "A chopping block with a worker and logs in a stockpile: one Planks order makes 3 planks", TimeoutSeconds = 300f)]
@@ -189,10 +189,11 @@ internal static class CraftingTests
 		Shop shop = null;
 		yield return ChoppingBlock(t, 1, false, made => shop = made);
 		Labor idle = Scenario.Bricktron(t, Occupation.Type.Builder, new XYZ(shop.Site.x, shop.Site.y, shop.Site.z - 2));
+		shop.Worker = idle;
 		yield return t.Frames(5);
 		int planksBefore = Planks;
 		Queue(shop, 1);
-		yield return t.UntilGame(() => Planks >= planksBefore + CookBook.Planks.QtyCreated, 240f, "the idle builder to make the planks", 30f, () => t.Log(idle.name + ": " + idle.Activity + ", operator " + ((shop.Station.Operator != null) ? shop.Station.Operator.name : "none")));
+		yield return t.UntilGame(() => Planks >= planksBefore + CookBook.Planks.QtyCreated, 240f, "the idle builder to make the planks", 30f, () => Note(t, shop));
 	}
 
 	[GameTest("Crafting", "A workshop queues up to 20 orders (the game: 8); the orders after the 8th survive a removal before them and the network copy of the queue", TimeoutSeconds = 120f)]

@@ -9,7 +9,7 @@ namespace CastleStoryPlus.Diagnostics;
 
 // Modding aid, off by default ([Debug] WorkerTrace, or the debug menu on F8 while playing): logs every state change
 // of every worker (activity, current task, availability, instruction queue, moving) with timestamps to
-// BepInEx/workertrace.log, to find where workers lose time between tasks. WorkerTraceDetails adds why: rejected
+// BepInEx/logs/<session>/workertrace.log (LogArchive), to find where workers lose time between tasks. WorkerTraceDetails adds why: rejected
 // tasks, ended tasks, failed paths, failed searches for materials, and idle workers while there is work.
 [Feature]
 internal class WorkerTrace : MonoBehaviour
@@ -17,6 +17,12 @@ internal class WorkerTrace : MonoBehaviour
 	private const float RefreshSeconds = 1f;
 
 	private static StreamWriter _writer;
+
+	private const long MaxBytes = 100L << 20;
+
+	private static long _lines;
+
+	private static bool _fromConfig;
 
 	private static readonly Dictionary<Labor, string> _states = new Dictionary<Labor, string>();
 
@@ -59,12 +65,19 @@ internal class WorkerTrace : MonoBehaviour
 	{
 		GameSession.OnLeave(() =>
 		{
+			// Switched on in a game (F8, DevTools) it lasts that game: one left on ran for hours and grew to tens of
+			// megabytes. Switched on in the config, it goes on.
+			if (!_fromConfig && GameTeardown.Active)
+			{
+				Stop();
+			}
 			_states.Clear();
 			_snapshots.Clear();
 		});
 		Plugin.Root.AddComponent<WorkerTrace>();
-		if (Plugin.Cfg.Bind("Debug", "WorkerTrace", false, "Log every worker state change, and why workers reject or fail tasks, to BepInEx/workertrace.log (modding aid; can also be switched on in the debug menu, F8).").Value)
+		if (Plugin.Cfg.Bind("Debug", "WorkerTrace", false, "Log every worker state change, and why workers reject or fail tasks, to BepInEx/logs/<session>/workertrace.log (modding aid; can also be switched on in the debug menu, F8).").Value)
 		{
+			_fromConfig = true;
 			Start();
 		}
 	}
@@ -76,7 +89,7 @@ internal class WorkerTrace : MonoBehaviour
 		{
 			return;
 		}
-		_writer = new StreamWriter(System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "workertrace.log"), append: _started) { AutoFlush = true };
+		_writer = new StreamWriter(LogArchive.PathFor("workertrace.log"), append: _started) { AutoFlush = true };
 		_started = true;
 		_states.Clear();
 		_writer.WriteLine("---- trace started " + System.DateTime.Now.ToString("dd-MM-yyyy HH:mm:ss"));
@@ -100,7 +113,16 @@ internal class WorkerTrace : MonoBehaviour
 
 	internal static void Log(string who, string message)
 	{
-		_writer?.WriteLine(Time.time.ToString("0.000") + " f" + Time.frameCount + " " + who + ": " + message);
+		if (_writer == null)
+		{
+			return;
+		}
+		_writer.WriteLine(Time.time.ToString("0.000") + " f" + Time.frameCount + " " + who + ": " + message);
+		if (++_lines % 1000 == 0 && _writer.BaseStream.Length > MaxBytes)
+		{
+			_writer.WriteLine("---- trace stopped: the file reached " + (MaxBytes >> 20) + " MB");
+			Stop();
+		}
 	}
 
 	private void Update()

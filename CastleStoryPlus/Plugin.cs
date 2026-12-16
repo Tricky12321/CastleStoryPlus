@@ -63,6 +63,7 @@ public class Plugin : BaseUnityPlugin
 #if !ESSENTIALS
 		EnergyMultiplier = config.Bind("Economy", "EnergyMultiplier", 1.3f, "Energy carried by each brewed firefly, relative to the blue crystal it costs. 1.3 = new workers arrive 30% faster.");
 #endif
+		Horde.HordeSettings.Bind(config);
 		Harmony harmony = new Harmony(Guid);
 		int patched = 0;
 		foreach (Type type in typeof(Plugin).Assembly.GetTypes())

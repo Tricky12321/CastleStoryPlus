@@ -33,12 +33,20 @@ Answers are JSON. `GET /api` lists every endpoint with its parameters.
 | `GET /api/status` | In a game, host or client, paused, speed, scene, fps |
 | `GET /api/log?after=&count=&problems=` | BepInEx log lines, including the ones from before the plugin started. `after` gives only newer lines |
 | `GET /api/features` | The mod's features and whether each is on |
+| `GET /api/hostsettings?section=` | The mod's settings in use: whether this player plays by the host's (`fromHost`), the values that differ from its own (`differ`: value in use, own value), and with `section` every value of that section (value, own, personal, locked) |
+| `POST /api/hostsettings?section=&key=&value=` | Sets one value of the mod's config as the settings page does (on a client a value set by the host is put back) |
 | `GET /api/bricktrons?all=&q=` | Bricktrons: name, job, activity, task, position, what they carry (`healtron: true` marks a Healtron) |
 | `GET /api/objects?q=&max=` | Things in the world by type name, with counts |
 | `GET /api/storage?q=&empty=&max=` | Storages and what they hold: amounts per resource (type and the name the UI shows) and stored objects by type |
 | `GET /api/storage/trackers?at=x,y,z&radius=&max=` | Items near a place (also the hidden ones a storage or blueprint holds) and what holds them as this player sees it: the holder its network tracker names, whether it took the item in, the item's network id; on the host also the players it is sent to (`observers`) and for which faction its fog of war shows it (`visibleFor`) |
 | `GET /api/raids` | Raid projects as this player has them (faction, wave number, crew by kind, treasure guards); on a client also the scoreboard's wave rows the host sent (`hostWaveRows`) |
 | `POST /api/select/army?ranged=` | Selects the player's ranged (or melee) units, as a click on the task list's ranged or melee row does |
+| `POST /api/order/click?to=&target=&action=&units=&q=&count=` | Host or client: the player's right-click order with its bricktrons (all, or `units` by net id, or matching `q`) on the ground (`to`) or on a thing (`target`, net id), sent as the game's contextual order command (move, cut the tree, attack the enemy...); `action` primary, secondary or ternary |
+| `POST /api/order/move?to=&units=&q=&count=` | Host or client: the game's plain move command for the player's bricktrons |
+| `POST /api/order/assign?project=&units=&q=&count=` | Host or client: puts the player's bricktrons on a task by its net id (0: the free workers), as the game's assign command |
+| `POST /api/order/ui?do=&project=&units=&q=&count=` | Host or client: selects the player's bricktrons and does what the task list does with a selection: `freeagents` (alt-click on the free workers' row) or `assign` (alt-click on a task's row) |
+| `POST /api/order/harvest?at=&what=` | Host or client: makes a harvest task as marking trees does; answers at once, `GET /api/projects` shows it once the host made it |
+| `POST /api/order/priority?project=&steps=` | Host or client: raises (or with negative steps lowers) a task's priority by its net id |
 | `POST /api/bricktrons/weaponammo?value=&count=&q=` | Sets the ammunition of this player's own copies of some bricktrons' ranged weapons (sent to no one), the state a client's copies can be in, for testing what depends on it |
 | `GET /api/selection` | What the player has selected, with ids, positions and whether it can be moved |
 | `POST /api/move?id=&to=x,y,z&turn=&project=` | Moves a building like the mod's move key: a blueprint at the new place, the old one demolished |
@@ -65,6 +73,12 @@ Answers are JSON. `GET /api` lists every endpoint with its parameters.
 | `GET`/`POST /api/net/chat?text=` | The chat box of a game (text, open, shown); sends a chat message |
 | `POST /api/net/lan` | Looks for games hosted on the LAN, as the LAN list does |
 | `POST /api/net/online`, `POST /api/net/joinlobby?lobby=&name=` | Asks Steam for the online list's games (`onlineGames` in `GET /api/net`, which also shows `steam`: running, user, lobby); joins one by its lobby id as a click and join do |
+| `GET /api/lobby` | The lobby for the co-op smoke test: players (name, host, ready, `colour`, team), mode, preset, the preset's limits (`MaxFactions`, `MaxTeams`, `MinPlayersPerFaction`, ...), whether every player can have a colour of their own, why the host cannot start yet (`startProblems`), the mod's Invasion settings (config `value` and the one in use, `current`) |
+| `POST /api/lobby/host?gamemode=&preset=&map=&port=&name=&cheats=` | Hosts from the title screen and picks mode, preset and map once the lobby is up (`hostPhase`: `opening`, `ready`, `failed: ...`) |
+| `POST /api/lobby/join?address=&port=&name=` | Joins by address (default 127.0.0.1) |
+| `POST /api/lobby/colour?value=&force=` | This player takes a colour as the lobby's colour buttons do, with the host's check: a preset that allows fewer colours than players answers 409 with the reason |
+| `POST /api/lobby/settings?settings=Name=Value,...` | Host: sets the mod's Invasion settings by name (`CrystalsTogether`, `SharedStorage`, `SeparateColours`, `StrengthMultiplier`, ...; each as a parameter too) and sends them to the players |
+| `POST /api/lobby/start?force=&button=` | Host: starts as the start button does; 409 with the reasons while the colours or teams break the preset or a player is not ready |
 | `POST /api/net/cheats?value=` | Host: allows cheats for every player of the multiplayer game or not, as the lobby's "Cheats" does (off for every new lobby; `GET /api/net` shows `cheats`). While a multiplayer game has cheats off, the API's cheats answer 403: `/api/cheat/*`, `/api/blueprints/complete`, `instant=true` on `/api/blueprints/place` and `/api/demolish`, `/api/testworld`, `/api/studio`, `/api/benchmark/build`, `/api/tests/run`, `/api/treasure/beast`, `POST /api/components`, `/api/experiment` and `/api/xray`. Single player is not affected |
 | `POST /api/net/cheatprobe?kind=&key=&at=` | Test of the cheat guard: sends the game's spawn command (`kind=spawn`, a builder by the home crystal) or a blueprint placed at once (`kind=instant`, `key=Blueprints/Stone_DoubleBrick`, `at=x,y,z`) to the host, as a changed game could. The host refuses both while cheats are off (its log: "CheatGuard: refused ..."); with cheats allowed the unit is spawned and the block built at once |
 | `GET /api/vision?path=&max=` | Fog of war per object: visible for the local faction and why (always visible, owned, allied, `factionsSeeing`, `carrierVisible` for what something carries), `hostVisibility`, renderers on, `trackedBy` |
@@ -107,7 +121,7 @@ The API takes calls on its own threads. Everything that touches the game runs on
 
 ### Playing through the API
 
-Cheats (host only): `instant=true` on `POST /api/blueprints/place` or `POST /api/blueprints/complete` builds blueprints at once; `POST /api/cheat/bricktrons?count=&job=` spawns bricktrons; `POST /api/cheat/items?key=&count=` spawns items; `POST /api/cheat/enemies?type=&count=&at=&level=&raid=&wave=` spawns enemies (corruptron, biftron, minitron, crawler, magitron or healtron), by default about 20 voxels from the home crystal as a new raid aimed at it (`wave`: the raid's wave number, so the scoreboard counts it as that wave). `POST /api/projects/hire?id=&count=` puts idle bricktrons on a project (a project's crew size alone does not hire anyone). Workshops: `GET /api/workshops`, `POST /api/workshops/worker?id=`, `POST /api/workshops/queue?id=&recipe=Planks&loop=true`. `POST /api/blueprints/remove?from=&to=` takes away unbuilt blueprints; `POST /api/demolish?from=&to=` takes down placed buildings (`instant=true` at once); `POST /api/demolish/mark?at=&mark=` marks a building for the mod's demolition task (or cancels it, `mark=false`) as the demolish key does, also on a client, and `GET /api/demolish/marks?own=` lists the buildings with a demolition blueprint over them (on the host with what each gives back and the leftovers still to carry). `POST /api/blueprints/complete?everyone=true` also finishes the other players' blueprints. Leave walkways between stockpiles: workers cannot reach a stockpile surrounded by others. Workers cannot dig a quarry under trees: `POST /api/projects/create?type=quarry` refuses it unless `clear=true` (a harvest project cuts them first); `GET /api/ground?flat=6&noTrees=true&heights=false` lists places without trees. Stone walls need interlocking bricks (joints shifted per layer), or the upper layers never get support. `game_start` (MCP) starts the game through the launcher: it leaves `BepInEx/devtools/autoplay`, and the launcher (patched by the mod) presses Play once when it finds it.
+Cheats (host only): `instant=true` on `POST /api/blueprints/place` or `POST /api/blueprints/complete` builds blueprints at once; `POST /api/cheat/bricktrons?count=&job=` spawns bricktrons; `POST /api/cheat/bricktrons/remove?keep=` takes the player's own bricktrons away until `keep` are left, or `?id=` (the id `GET /api/bricktrons` gives) takes away exactly that one, of the player's own faction only (another faction's unit answers 403, an unknown id 404), as the way out of a bricktron nothing frees; `POST /api/cheat/items?key=&count=` spawns items; `POST /api/cheat/enemies?type=&count=&at=&level=&raid=&wave=` spawns enemies (corruptron, biftron, minitron, crawler, magitron or healtron), by default about 20 voxels from the home crystal as a new raid aimed at it (`wave`: the raid's wave number, so the scoreboard counts it as that wave). `POST /api/projects/hire?id=&count=` puts idle bricktrons on a project (a project's crew size alone does not hire anyone). Workshops: `GET /api/workshops`, `POST /api/workshops/worker?id=`, `POST /api/workshops/queue?id=&recipe=Planks&loop=true`. `POST /api/blueprints/remove?from=&to=` takes away unbuilt blueprints; `POST /api/demolish?from=&to=` takes down placed buildings (`instant=true` at once); `POST /api/demolish/mark?at=&mark=` marks a building for the mod's demolition task (or cancels it, `mark=false`) as the demolish key does, also on a client, and `GET /api/demolish/marks?own=` lists the buildings with a demolition blueprint over them (on the host with what each gives back and the leftovers still to carry). `POST /api/blueprints/complete?everyone=true` also finishes the other players' blueprints. Leave walkways between stockpiles: workers cannot reach a stockpile surrounded by others. Workers cannot dig a quarry under trees: `POST /api/projects/create?type=quarry` refuses it unless `clear=true` (a harvest project cuts them first); `GET /api/ground?flat=6&noTrees=true&heights=false` lists places without trees. Stone walls need interlocking bricks (joints shifted per layer), or the upper layers never get support. `game_start` (MCP) starts the game through the launcher: it leaves `BepInEx/devtools/autoplay`, and the launcher (patched by the mod) presses Play once when it finds it.
 
 So Claude can play a game by itself: start a world without enemies, find flat ground and build.
 
@@ -225,7 +239,7 @@ Options: `--workers` (players at once, default from the CPU cores and free memor
 
 It starts its players (default: the Unity 6 port's `CastleStoryPlus.Player/Build/Linux`), one after the other until each one's API answers (they share the player folder's BepInEx config, which each reads and writes back while the mod loads; a player that crashes while starting is started once more), each with `CSP_API_PORT` and `CSP_GAME_ROOT` on a copy of a game root without saves (`--root-src`, default `~/.cache/csp-bench/root-src`). Each starts its sandbox; the sorted tests are dealt out to the players in turn (the same share every run), each player runs its share (`POST /api/tests/run?names=...`), and the players save and close (`/api/quit?save=true`). The results are merged into `~/.cache/csp-tests/game-tests-<time>.json` (`--work`), with the players' logs, `workers`, `speed` and `wallSeconds`; the exit code is 0 when no test failed.
 
-Speed: at 10x a frame advances the game by at most 0.25 s (the test runner sets `Time.maximumDeltaTime`), so the game's per-frame logic takes the same small steps as at 1x; a player whose frame rate cannot keep up runs slower than 10x instead. The tests wait in game time (`t.Seconds`, `t.UntilGame`); `t.Until` and the test timeouts count real seconds and are only longer than needed at speed. A test that is not stable at a high speed has `[GameTest(..., MaxSpeed = 4f)]`: in a faster run it runs alone, at that speed (now `StraightPathTests.PitDugOnLine`, `CombatTests.CorruptronAttacksBricktron` and `BuildRepairTests.BuildsFloorByFloor`, each of which failed now and then at 10x and passed every run at 4x). Before the first test the runner waits for the navigation mesh (`NavMeshExperiment`, from which the player's units get their routes), which a new world builds a while after it has loaded.
+Speed: at 10x a frame advances the game by at most 0.25 s (the test runner sets `Time.maximumDeltaTime` to 0.25 s divided by the speed: Unity caps a frame's real time and then scales it, so a cap of 0.25 let a slow frame at 10x advance the game 2.5 s, and the work steps that wait 2 s for a tool's hit, chopping, digging and repairing, timed out), so the game's per-frame logic takes the same small steps as at 1x; a player whose frame rate cannot keep up runs slower than 10x instead. The tests wait in game time (`t.Seconds`, `t.UntilGame`); `t.Until` and the test timeouts count real seconds and are only longer than needed at speed. A test that is not stable at a high speed has `[GameTest(..., MaxSpeed = 4f)]`: in a faster run it runs alone, at that speed (now `StraightPathTests.PitDugOnLine`, `CombatTests.CorruptronAttacksBricktron` and `BuildRepairTests.BuildsFloorByFloor`, each of which failed now and then at 10x and passed every run at 4x). Before the first test the runner waits for the navigation mesh (`NavMeshExperiment`, from which the player's units get their routes), which a new world builds a while after it has loaded.
 
 Units, stockpiles and workshops a test made are destroyed by its clean-up (`Scenario.Discard`), not put back into their pools: the game's pools hand out the same object again, and a unit taken away alive kept what the game and the mod remember of it (a soldier's post or guard order, its target): the next test's builder or corruptron behaved differently depending on which test ran before it.
 
@@ -307,6 +321,61 @@ Units, stockpiles and workshops a test made are destroyed by its clean-up (`Scen
 | `WorkerOrderTests.TwelveOnOneQuarry` | With at most 12 bricktrons per task a new quarry (keeping nothing) starts at 8 and grows to 12: twelve builders put on it join its crew, a thirteenth does not, more than 8 work on it at once, "Workers at a time" steps up to 12, and a limit of 5 cuts the crew to 5 (#88) |
 | `WorkerOrderTests.AssignedWorkerLeavesLooseLogs` | Two builders put on a quarry leave loose logs by a stockpile next to it alone (no idle cleanup for workers on a task) (#81) |
 
+### UI sweep
+
+`tools/ui-sweep.py` presses every button of the in-game menu of a test player that has a game going and reports what
+each press broke (stage A3 of the roadmap, "click through everything"). It reads the buttons from `GET /api/menu` (the
+Lua menu's handles or the C# menu's items), notes the problems the game already has (`GET /api/problems`), then for every
+shown button presses it (`POST /api/menu/press`), optionally takes a screenshot, reads the new problems and the dialog in
+front, and presses it again to close what it opened. A dialog a press opened is reported and left alone, and the buttons
+after it are skipped (a press would land in the dialog). Buttons that
+leave, quit, save, load or end the game are never pressed. It never starts a player and refuses port 27860.
+
+```
+python tools/ui-sweep.py --port 27870 --dry-run        # the buttons it would press
+python tools/ui-sweep.py --port 27870 --screenshots    # report in reports/ui-sweep-<date>/
+python -m unittest tools/test_ui_sweep.py              # its tests, against a fake of the API
+```
+
+The MCP server runs it as the tool `ui_sweep` (`apiPort` is required and never 27860).
+
+Exit code 0 when no press failed and no error or exception appeared, 1 otherwise, 2 when the run could not start (no
+game going). New warnings are reported, not failed. Not covered yet: the mod's own windows opened from a selection
+(stations, stockpiles), the title screen, and the resolutions and scales of A3 (1080p, 1440p, 125/150%).
+
+### Co-op smoke test
+
+`tools/coop-smoke.py` plays a two-player co-op game on one machine without a person: two headless players (API ports 27870 and 27871, never 27860) on the loopback address. The host picks a mode, preset and the mod's settings, the second player joins, every player takes a colour of its own, the host starts, and the script checks what the game made of it. It writes `reports/coop-smoke-<date>/report.md` (and `report.json`) with both players' logs and exits 0 when every check is as expected, 1 when a check failed, 2 when the run itself broke (a player did not start, the lobby did not open). The lobby steps are the `/api/lobby/*` endpoints above and `/api/net/ready`, so a person or Claude can take the same steps by hand with the MCP tools `lobby_host`, `lobby_join` and `lobby_state`, or run the whole thing with `coop_smoke`.
+
+```sh
+python tools/coop-smoke.py --dry-run                   # the plan; nothing is started or changed
+python tools/coop-smoke.py --make-test-install         # once: the test install
+python tools/coop-smoke.py --update-build              # after a build (dotnet build -c Release -p:UnityTarget=player -p:SkipInstall=true): this build into the test install
+python tools/coop-smoke.py --gamemode invasion --preset invasion_coopnormal --setting SeparateColours=true
+python tools/coop-smoke.py --players 3 --setting SharedStorage=true --setting SharedStorage=true
+python tools/coop-smoke.py --matrix                    # invasion coop, conquest COOP, sandbox x SeparateColours x SharedStorage: 8 cells
+```
+
+Options: `--gamemode`, `--preset` (default `invasion_coopnormal`, conquest `COOPNormal`), `--map`, `--setting NAME=VALUE` (repeatable; the names are the `settings` of `GET /api/lobby`), `--players 2|3`, `--matrix`, `--dry-run`, `--game-dir`, `--work`, `--report-dir`, `--port` / `--game-port`, `--soak`, `--allow REGEX` (a log line that is not an error), `--keep`, `--raw`, `--attach`.
+
+It runs in a test install of its own, never the one a person plays (`--game-dir` inside a Steam library is refused): `--make-test-install` copies the player folder once (about 2.3 GB, without logs) and the game's `Info` folder without saves, and puts this worktree's build into it. Every run gives each player a clone of it: files hard-linked, `BepInEx/config` and the other files the game writes copied, `Info` without saves. So the players share no config or saves with each other or with the real game, and a run costs little disk. A cell starts its own players (a fresh game every time).
+
+| Check | Read from | Passes when |
+|---|---|---|
+| `colours` | `GET /api/lobby` of the host after the colour picks, `GET /api/status` (`faction`) of every player in the game | every player picked its colour (the lobby did not refuse it) and the colours and factions are all different |
+| `alliance` | `GET /api/net/alliances` of every player | each faction with a player is allied to every other, as every player sees it |
+| `crystals` | `GET /api/base` of every player | one home crystal per player, not on the same spot; with SeparateColours (Invasion) or CrystalsTogether on, within the crystal ring (at most 15 voxels apart) |
+| `settings` | `GET /api/lobby` `settings[].current` of every player | the host runs what was asked, and every other player runs the host's values |
+| `population` | `GET /api/net/rules` of every player | the same bricktron limit everywhere |
+| `intro` | `GET /api/dialog` of every player after the soak | no dialog is open: the intro ("I'M READY!"), which shows some seconds after the level in multiplayer, was waited for (up to 60 s) and pressed on every player |
+| `log` | `BepInEx/LogOutput.log` of every player | no `Exception`, no "Lua patch ... not applied" |
+| `desync` | `GET /api/desync` and `GET /api/bricktrons?all=true` of every player after `--soak` seconds (default 60, at normal speed: the game keeps multiplayer at 1x) | no chunk out of sync, the same number of units everywhere |
+| `wave` | | not automated (SKIP): a wave's target cannot be read through the API yet |
+
+Expected on today's game: `invasion` with `invasion_coopnormal` and `SeparateColours=false` **fails** `colours` (the preset allows one colour, so the lobby refuses the second player's pick with 409; the script counts that as the expected result and prints "ok (expected fail)", and `crystals`, `alliance` and `population` are then not pinned); with `SeparateColours=true` **everything passes**; `conquest` `COOPNormal` **passes**. A check that passes where a failure is expected is "UNEXPECTED PASS" (exit 1): the table in `expected_results` is stale or the bug is fixed. `--raw` counts every failed check as a failure.
+
+Tests of the script itself need no game: `python -m unittest tools/test_coop_smoke.py` (the checks on made-up answers, the clone, and a whole run against a small fake of the API that behaves as the lobby does).
+
 ### Multiplayer checks
 
 `tools/run-multiplayer-tests.py` checks what a client gets from the host: it starts two test players of the player folder (a host on `--port`, default 27890, and a client on the next port), each on its own copy of a game root without saves, hosts a game on the loopback address, picks Invasion in the lobby (`POST /api/net/mode`), allows cheats (`POST /api/net/cheats`) and sets 12 bricktrons per task there (`POST /api/net/taskcrew`, put back afterwards), joins the client, starts and closes both introductions, then runs its checks through both APIs and saves and closes the players.
@@ -357,6 +426,9 @@ Claude Code then has these tools:
 - `tests_run`, which waits for the results; `speed` runs the tests faster
 - `tests_results`
 - `tests_stop`
+- `lobby_state`, `lobby_host`, `lobby_join` and `coop_smoke`: the lobby steps and the co-op smoke test above. `lobby_host` and `lobby_join` change a game and need `apiPort`, the API port of the player to act on (never 27860, the port of a person's own game); `lobby_state` reads the player of `CSP_API_PORT` unless given one. `coop_smoke` runs `tools/coop-smoke.py` (arguments: `gamemode`, `preset`, `settings` as `Name=Value` lines, `players`, `matrix`, `dryRun`, `gameDir`, `soak`, `raw`), waits for it and answers the exit code and the report; `CSP_PYTHON` names the Python, `CSP_REPO` the repository
+- `game_overview`: the game and the base in one call (status, base, 20 storages, workshops, raids, 15 newest problems); a part the game cannot answer says why instead of failing the call
+- for playing a game: `game_saves`, `game_load`, `game_save`, `game_pause`; `game_workshops`, `game_workshop_queue`, `game_workshop_worker`, `game_workshop_why`; `game_demolish`, `game_demolish_mark`; `game_project_hire`, `game_project_commit`, `game_project_delete`; `game_blueprints_remove`; `game_raids`, `game_reach`; `game_ui_click`, `game_ui_clickat`
 - `api_call`, for any endpoint
 
 The game must be running with the DevTools plugin for them to answer. Set the environment variable `CSP_API_PORT` in `.mcp.json` if the port is changed.

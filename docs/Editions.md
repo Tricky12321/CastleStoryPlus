@@ -136,6 +136,7 @@ switched off on the host no edition is sent either.
 | `CraftRoundRobin` | In (borderline) | AI: a looping queue no longer stalls on one missing ingredient |
 | `CriticalHits` | Out | A new combat mechanic |
 | `CrowdPathing` | In | Pathfinding: units climb beside an ally instead of waiting below it |
+| `CrystalsTogether` | Out | A new multiplayer game setting (allied players start together, Invasion and Conquest) |
 | `CsMenus` | In | Infrastructure: menus drawn in C# (Lua UI port) |
 | `CustomBlocks` | Out | New blocks |
 | `DarkCrystals` | Out | A new resource |
@@ -171,6 +172,10 @@ switched off on the host no edition is sent either.
 | `GuardianSounds` | Out | Sounds of the treasure guardians |
 | `Healtron` | Out | A new enemy |
 | `HiddenDeliveries` | In | Multiplayer bug fix |
+| `HordeLobby` | Out | Gameplay: game and enemy settings in the lobby (crystals together, shared storage, strength) |
+| `HordeStrength` | Out | Balance: enemy wave size, health, damage |
+| `HostKick` | Out (borderline) | Multiplayer: the host's /kick NAME chat command |
+| `HostSettings` | In | Multiplayer: every player plays by the host's game settings |
 | `IdleLog` | In | Diagnostics |
 | `ItemHint` | Out | A new information display |
 | `JobBoard` | In | Worker AI performance: idle workers skip tasks that just had nothing |
@@ -179,24 +184,31 @@ switched off on the host no edition is sent either.
 | `Ladders` | Out | A new building |
 | `LargerTasks` | Out | Task areas larger than the game allows |
 | `LargeStockpile` | Out | A new building |
+| `LastCrystalStanding` | Out | A new multiplayer rule (co-op Invasion: the allies lose together) |
 | `LauncherOptions` | In (borderline) | Bug fix: the launcher forgot its resolution and fullscreen choice |
 | `LeanCoal` | Out | Balance (and coal comes from Metallurgy) |
+| `LeaveGameGuard` | In | Bug fix: the crash on leaving a long co-op game |
 | `LoadRelief` | In | AI: workers no longer freeze with a load nothing can store |
 | `LobbyStart` | In | Multiplayer bug fix: the lobby hung at 0 % loaded |
+| `LobbyTeamCommands` | Out | New lobby commands (convenience) |
 | `LuaHeapShrink` | In | Performance: shorter garbage collection pauses |
 | `LuaStackShrink` | In | Performance: shorter garbage collection pauses |
 | `Market` | Out | A new building |
+| `MatchStats` | Out | Multiplayer: match statistics panel and /stats (needs the same release on every player) |
 | `MaxPlayers` | Out (borderline) | More players than the game allows |
 | `MenuTextFields` | In | Port bug fix: the lobby's text boxes |
-| `Metallurgy` | Out | New resources (coal, steel) |
+| `Metallurgy` | Out | New resources (coal, steel), with the furnace fuel choice |
 | `MineShafts` | Out | New world content |
 | `MinimapTerrain` | Out | A new minimap display |
 | `MinimapZoom` | Out | A new minimap control |
 | `MixedRacks` | Out | Changes how weapon stands work |
 | `MixedStockpiles` | Out | Changes how storage works |
 | `MoveStructure` | Out | A new building tool |
+| `NearConsumer` | Out | Storage: experimental stockpile choice near workshops |
+| `NetworkWatch` | Out (borderline) | Multiplayer: a heartbeat names a silent player (needs the same release on every player) |
 | `NoGoZones` | Out | A new player control: zones drawn for routes to keep out of (#200) |
 | `OreMine` | Out | A new task |
+| `OwnerTint` | Out | A new look |
 | `PassThroughAllies` | In | Pathfinding: allies no longer block routes or doorways |
 | `Pathfinding` | In | Route search fixes and budgets: units find the routes the game already looks for |
 | `PauseTasks` | Out | A new task control |
@@ -210,6 +222,7 @@ switched off on the host no edition is sent either.
 | `QuarrySpeed` | Out | Balance: faster digging |
 | `QuickNextTask` | In (borderline) | Worker AI: a shorter wait between tasks |
 | `RackFilter` | Out | A new building setting |
+| `RackSorting` | Out | Storage: one weapon stand per class of gear |
 | `Rain` | Out | New weather content |
 | `RandomWorld` | Out | A new map generator |
 | `RangedGuard` | Out | A new order |
@@ -218,6 +231,7 @@ switched off on the host no edition is sent either.
 | `ResourceList` | Out | A new resource display |
 | `ResourcePriority` | Out | A new gameplay control |
 | `ResourceReservation` | In | Worker AI: no two workers fetch the same items |
+| `ResourceTargets` | Out | Worker AI: per-team resource targets, workshop auto-queue |
 | `RespawnCost` | Out | Balance: a flat respawn price |
 | `RespawnStatus` | Out | A new information display |
 | `Retreat` | Out | A new combat behaviour |
@@ -228,7 +242,14 @@ switched off on the host no edition is sent either.
 | `Saplings` | Out | A new building and task |
 | `SaveAndLeave` | Out | New dialog buttons (convenience) |
 | `SavedTeams` | In (borderline) | Multiplayer fix: allies no longer start as enemies in a loaded save |
+| `SeparateColours` | Out | A new multiplayer game setting (co-op Invasion) |
+| `SessionLogs` | In | Diagnostics: the logs of every session are kept |
+| `SharedBuildings` | Out | Gameplay: allied players see each other's blueprints (host setting) |
+| `SharedPause` | Out | New multiplayer feature |
+| `SharedStorage` | Out | Gameplay: allied players share stockpiles and weapon racks (host setting, each player can opt out) |
 | `SidePlanks` | Out (borderline) | Changes the building support rules |
+| `SignalLeakLog` | In | Diagnostics |
+| `SmartDistribution` | Out | Worker AI: short resources are worked on first |
 | `SoldierPosts` | Out | A new order |
 | `SpawnDistance` | Out | Balance: where waves spawn |
 | `SpeedKeys` | Out | New controls |
@@ -236,9 +257,11 @@ switched off on the host no edition is sent either.
 | `SteamRelay` | In | Multiplayer fix: the game's NAT server is gone |
 | `StockpileChoice` | In | Worker AI: the nearest stockpile instead of a far, fuller one |
 | `StockpileConsolidation` | Out (borderline) | A new chore for idle workers |
+| `StockpileFilter` | Out | A new storage setting |
 | `StockpilePickup` | In | Bug fix: fetching no longer fails when the chosen item was taken |
 | `StockpileSpill` | Out (borderline) | Balance: demolished storage keeps its contents |
 | `StockpileTooltip` | Out | A new information display |
+| `StorageFullWarning` | Out | A new notice |
 | `StrandedItems` | In | Bug fix: items stuck on buildings where workers cannot reach them |
 | `StuckEscape` | In | Worker AI: a bricktron shut in a hole digs its way out |
 | `StuckReset` | In | AI failsafe: hanging workers start afresh |
@@ -247,6 +270,7 @@ switched off on the host no edition is sent either.
 | `TaskFlow` | In | Worker AI: shorter trips, the next task at once |
 | `TaskPrediction` | In | Worker AI: the next task of the same area at once |
 | `TaskReservation` | In | Worker AI: no two workers walk to one task |
+| `TeamBodies` | Out | A new look |
 | `Treasure` | Out | New world content (chests, ruins, beasts) |
 | `TreasureGuardians` | Out | Part of Treasure (the chests' guardian packs) |
 | `TreasureRuins` | Out | Part of Treasure (the castle ruin round each chest) |
@@ -268,14 +292,15 @@ switched off on the host no edition is sent either.
 | `WiderVision` | Out | Balance: units see further |
 | `WildPlants` | Out | New world behaviour |
 | `WoodOverhang` | Out | Changes the building support rules |
-| `WorkerFear` | Out | A new combat behaviour: unarmed workers run from enemies |
 | `WorkerAI` | In | Worker AI: starts work, helps other groups, picks targets by walking distance |
+| `WorkerFear` | Out | A new combat behaviour: unarmed workers run from enemies |
 | `WorkLimit` | Out | A new task control |
 | `WorkshopFetchRange` | Out | A new workshop control |
 | `WorkshopPriority` | Out | A new workshop control |
 | `WorkshopSetup` | Out | A new workshop control |
 | `WorkSpotReserve` | In | Bug fix: blueprints on a workshop's work spot were blocked for good |
 | `WorldSearch` | Out | A new tool |
+| `WorldSettings` | Out | Gameplay: the game settings are kept with the save |
 | `WornPaths` | Out | New world behaviour |
 
 In: 65 features. Out: 100 features.

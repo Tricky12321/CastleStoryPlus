@@ -95,6 +95,35 @@ internal static class RecoveryRules
 		return walkFailed || !blueprint;
 	}
 
+	// ---- a task that ignores being cancelled
+
+	// The game ends a task by cancelling it (a signal), and only some of the steps of a task listen for it: a step that
+	// waits for something that never comes (a walk that finds no way, a pick-up on a stand, the legs) does not, so the
+	// task stands for good, a player's order waits behind it and "Reset bricktrons" lets go of nothing (the rack that
+	// held a builder for 15 minutes). StuckReset (the worker stood still for this long since its task was cancelled and
+	// is still on it) and the reset (this long after it let go) then restart the worker's behaviour.
+	public const float DefaultHardSeconds = 30f;
+
+	// BricktronRecovery: a task the reset (or a destroyed target) cancelled that is still the worker's after this long.
+	public const float ResetGraceSeconds = 3f;
+
+	// A player's order waits at most this long (seconds) behind a task that can be interrupted before that task is dropped.
+	public const float OrderBlockedSeconds = 3f;
+
+	// Whether a task that has been cancelled for stuckSeconds (0: off) and is still there ignores the cancel.
+	public static bool CancelIgnored(float stuckSeconds, float limit)
+	{
+		return limit > 0f && stuckSeconds >= limit;
+	}
+
+	// Whether a player's order, waiting as the worker's next task for waitSeconds while the worker stood still, is held
+	// up by a current task that can be interrupted: the game cancels it at once (and clears its "can interrupt" flag when the
+	// task heard it), so a flag still set after the grace means nothing is listening.
+	public static bool OrderBlocked(bool currentCanInterrupt, float waitSeconds)
+	{
+		return currentCanInterrupt && waitSeconds >= OrderBlockedSeconds;
+	}
+
 	// The reset of all bricktrons waits while the game is paused (timeScale 0): the workers' behaviour does not run
 	// then, and a task let go of in a paused game was only half let go of (#142).
 	public static bool CanResetNow(float timeScale)

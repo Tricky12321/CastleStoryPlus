@@ -47,6 +47,9 @@ internal static class BuiltStepTests
 		site.From = new XYZ(center.x, center.y, center.z - Away);
 		site.To = new XYZ(center.x, center.y, center.z + Away);
 		site.Labor = Scenario.Bricktron(t, Occupation.Type.Builder, site.From);
+		// Waits where it is while the wall goes up: one that wandered (chilled) towards the wall's end was rightly sent
+		// round it.
+		yield return Scenario.WaitForOrders(t, site.Labor);
 		TestWorld.PlaceBlocks(t, wall);
 		yield return TestWorld.WaitForGraph(t);
 		// A unit spawned now has its route search set up a few frames later.

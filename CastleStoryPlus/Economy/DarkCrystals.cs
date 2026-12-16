@@ -223,7 +223,8 @@ internal static class DarkCrystals
 		return CraftLoopLimit.Stock(faction, Resource, cached: false);
 	}
 
-	// Server: takes that many dark crystals out of the team's stockpiles. Whole items are taken; false (and nothing
+	// Server: takes that many dark crystals out of the team's stockpiles, warehouses and racks (with shared storage an
+	// ally's too, as TeamStock counts them). Whole items are taken; false (and nothing
 	// taken) when there are not enough.
 	internal static bool Consume(Faction faction, int amount)
 	{
@@ -235,7 +236,7 @@ internal static class DarkCrystals
 			return false;
 		}
 		HashSet<GameObject> seen = new HashSet<GameObject>();
-		foreach (Factory.AssetKey storage in new[] { ObjetsDynamiques.Palette, ObjetsDynamiques.Toolrack, ObjetsDynamiques.SingleToolrack })
+		foreach (Factory.AssetKey storage in TeamStock.StorageKinds())
 		{
 			HashSet<GameObject> instances = list.GetInstances(storage);
 			if (instances == null)
@@ -248,7 +249,7 @@ internal static class DarkCrystals
 				{
 					break;
 				}
-				if (go == null || !go.activeInHierarchy || !seen.Add(go) || Faction.GetFaction(go) != faction)
+				if (go == null || !go.activeInHierarchy || !seen.Add(go) || !TeamStock.Owns(faction, go))
 				{
 					continue;
 				}

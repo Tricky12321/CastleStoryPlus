@@ -7,6 +7,7 @@ namespace CastleStoryPlus.Memory;
 // next wave's timer was started, so it ran again on every slow update: about one empty enemy raid (with its beacon,
 // timers and overhead) a second, kept in the save. A save left like that for a while held some 900 raids, and the
 // game ran at a tenth of its frame rate. Without a crystal no wave is spawned; the timer goes on as usual.
+// (With several players the target is any player's crystal: WaveTargets, part of LastCrystalStanding.)
 [Feature(Features.GameLeakFixes, Features.GameLeakFixesInfo)]
 internal static class WaveWithoutCrystal
 {

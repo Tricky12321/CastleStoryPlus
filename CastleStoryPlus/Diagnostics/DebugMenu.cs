@@ -33,7 +33,7 @@ namespace CastleStoryPlus.Diagnostics;
 // - Time of day: the time now, set it to midnight, dawn, noon, dusk or night, an hour back or on, and stop or start
 //   the sun (synced to the other players);
 // - Bricktrons: new builders at the home crystal, heal every own bricktron, the worker trace on or off
-//   (BepInEx/workertrace.log: what the workers do, and why they reject or fail tasks; works on clients too);
+//   (BepInEx/logs/<session>/workertrace.log: what the workers do, and why they reject or fail tasks; works on clients too);
 // - Resources: drops 10, 50 or 100 of a resource on the ground where the camera looks;
 // - Enemies: corruptrons where the camera looks, kill every enemy within 30 blocks of it, 100% critrate (every hit and
 //   shot of the player's bricktrons is a critical hit, whatever their level; not saved);
@@ -423,7 +423,7 @@ end)
 			{
 				WorkerTrace.Start();
 			}
-			SetStatus(WorkerTrace.Active ? "Worker trace on: BepInEx/workertrace.log" : "Worker trace off.");
+			SetStatus(WorkerTrace.Active ? "Worker trace on: BepInEx/logs/" + System.IO.Path.GetFileName(LogArchive.SessionFolder) + "/workertrace.log" : "Worker trace off.");
 			Refresh();
 		});
 		_traceLabel = trace.GetComponentInChildren<Text>();

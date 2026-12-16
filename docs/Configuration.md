@@ -21,3 +21,27 @@ The first start creates `BepInEx/config/com.tricky12321.castlestoryplus.cfg`. Ed
 Call to arms settings (soldiers per class) are stored in the game's own player preferences. Rally points are set in-game and last for the current map.
 
 The full list of `[Features]` switches, and the settings that belong to each feature, are in [Features](Features.md).
+
+## Multiplayer: the host's settings
+
+In a multiplayer game the game's settings are the host's for every player. A client asks the host for them when it joins (a host that answers says so in its edition message; the answer is network message 221, cut into pieces of a packet each), and the host sends them again whenever one changes while the game runs. The client uses them in memory only:
+
+- its config file is never written with the host's values (a personal setting changed meanwhile is still saved);
+- its own values are back as soon as it leaves, for single player and the games it hosts;
+- a feature the host has off is switched off for the game, one the host has on is switched on;
+- the settings pages show such a value as "set by the host", not editable; a value changed by other means is put back to the host's.
+
+A host of an older version of the mod sends nothing: the client then plays by its own file, as before.
+
+**Which settings are the game's.** Everything, except what is listed as the player's own (`CastleStoryPlus/Multiplayer/Logic/SettingScope.cs`); a new section or feature nobody listed follows the host.
+
+| The player's own | What |
+|---|---|
+| Whole sections | graphics and rendering: `Display`, `Graphics`, `RenderTuning`, `OwnerTint`, `TeamBodies`, `WardAnimations`, `WardRange`; this machine's frame rate, loading and start: `Performance`, `Loading`, `Startup`, `LuaUi`; camera, keys and selections: `Camera`, `GameSpeed`; windows, lists and overlays: `Menus`, `Minimap`, `BaseRanges`, `BuildShortage`, `ResourceList`, `ResourcePriority`, `RouteOverlay`, `UnreachableTasks`, `Crafting`; debug and logs: `Debug`, `Logs`; `Saving`, `Updates`, `RandomWorld`, `Crystal` (each player's own "Auto spawn bricktrons"); every section ending in `.Sounds` |
+| By name, in any section | keys (a value of a key's type, or named `...Key`, `...Keys`, `Modifier`) and sounds (`...Volume`, `Sound`, `...Sounds`) |
+| Single values | `[Multiplayer] Chat`, `ChatFadeSeconds`; `[Market] FavouriteTrades`, `RecentTrades`; `[NoGoZones] AlwaysShow`; `[RangedReposition] MovedTo5`; `[Horde] DefaultsMovedToGame`, `[Workers] ScarcityBoostMovedToOff`, `[ResourcePriority] StartTargetsMovedToNone` |
+| `[Features]` switches | menus, start, saving and updates (`SaveAndLeave`, `FastQuit`, `ContinueButton`, `CsMenus`, `PlusLogo`, `FastStartup`, `UpdateCheck`, `AutoSave`, `FastSave`, `LauncherOptions`, `MenuTextFields`, `LobbyStart`, `Achievements`); loading, memory and frame rate (`FasterLoading`, `GameLeakFixes`, `LuaHeapShrink`, `LuaStackShrink`, `RenderTuning`, `FrameSavers`); input, camera and selections (`FocusInputGuard`, `CameraMouseGuard`, `Eyedropper`, `SpeedKeys`, `CameraZoomOut`, `DragRelease`, `EditorCameraSave`); what the player sees and hears (`RespawnStatus`, `ResourceList`, `EnergyHint`, `MinimapTerrain`, `MinimapZoom`, `WardRangeFade`, `WardAnimations`, `WaveWarning`, `ItemHint`, `BuildShortage`, `BuildNeeds`, `BuildBlocked`, `WorldSearch`, `StockpileTooltip`, `RouteOverlay`, `GuardianSounds`, `GameChat`, `OwnerTint`, `TeamBodies`, `BlueprintsVisible`, `DeconstructColour`); debug (`SystemLog`, `DebugMenu`, `Performance`, `IdleLog`, `SessionLogs`, `SignalLeakLog`); leaving a game (`LeaveGameGuard`); `SteamRelay` |
+
+Everything else is the game's: `[Economy]`, `[Progression]`, `[GiantBricktron]`, `[Horde]`, `[Market]`, `[Pathfinding]`, `[Workers]`, `[Storage]`, the worker, combat, weather and world rules, and every other `[Features]` switch.
+
+A value a feature reads only once when the game starts follows the host from the next start of that feature, not in the running session.

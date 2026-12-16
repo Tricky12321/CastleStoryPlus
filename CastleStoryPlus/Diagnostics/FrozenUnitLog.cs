@@ -169,6 +169,12 @@ internal sealed class FrozenUnitLog : MonoBehaviour
 		{
 			return;
 		}
+		// A client is sent the task groups of its own faction only: another player's bricktrons (SeparateColours) have
+		// no group there at all, and were all written as frozen (NoGroup) while they worked on the host.
+		if (!host && User.LocalUser != null && labor.faction != User.LocalUser.faction)
+		{
+			return;
+		}
 		if (!Episodes.TryGetValue(labor, out Episode episode))
 		{
 			episode = new Episode();

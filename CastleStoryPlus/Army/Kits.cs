@@ -89,6 +89,16 @@ internal static class Kits
 		return b.Loop().Until(armed, labor).ToNode;
 	}
 
+	// The team's rack: its own, and with shared storage an ally's.
+	private static bool OwnRack(Brix.Game.Faction faction, GameObject go)
+	{
+#if !ESSENTIALS
+		return Horde.SharedStorage.UsesRack(faction, go);
+#else
+		return faction.IsSame(go);
+#endif
+	}
+
 	public static GameObject ClosestRackWithKit(Labor labor, Occupation.Job job)
 	{
 		HashSet<GameObject> racks = BrixSingleton<AutoList>.Instance.GetInstances(ObjetsDynamiques.Toolrack);
@@ -100,7 +110,7 @@ internal static class Kits
 		float bestDistance = float.MaxValue;
 		foreach (GameObject go in racks)
 		{
-			if (go == null || !go.activeInHierarchy || !labor.faction.IsSame(go))
+			if (go == null || !go.activeInHierarchy || !OwnRack(labor.faction, go))
 			{
 				continue;
 			}

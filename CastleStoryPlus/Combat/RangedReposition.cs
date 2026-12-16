@@ -58,8 +58,8 @@ internal static class RangedReposition
 
 	private static readonly Dictionary<Labor, float> NextSearch = new Dictionary<Labor, float>();
 
-	// The place each fighter was sent to, until its order starts.
-	private static readonly Dictionary<Labor, Vector3> Plans = new Dictionary<Labor, Vector3>();
+	// The block each fighter was sent to, until its order starts.
+	private static readonly Dictionary<Labor, XYZ> Plans = new Dictionary<Labor, XYZ>();
 
 	private static readonly List<Place> Places = new List<Place>();
 
@@ -111,11 +111,11 @@ internal static class RangedReposition
 		}
 		NextSearch[labor] = now + RetrySeconds;
 		Vector3 anchor = AnchorOf(labor);
-		if (!FindPlace(labor, enemy, anchor, out Vector3 stand))
+		if (!FindPlace(labor, enemy, anchor, out Vector3 stand, out XYZ cell))
 		{
 			return false;
 		}
-		Plans[labor] = stand;
+		Plans[labor] = cell;
 		Anchors[labor] = new Anchor { Home = anchor, Sent = stand };
 		NextSearch.Remove(labor);
 		return true;
@@ -211,9 +211,10 @@ internal static class RangedReposition
 		return type != PathBranch.BranchType.Ladder && type != PathBranch.BranchType.Forest && type != PathBranch.BranchType.Breaking;
 	}
 
-	private static bool FindPlace(Labor labor, GameObject enemy, Vector3 anchor, out Vector3 stand)
+	private static bool FindPlace(Labor labor, GameObject enemy, Vector3 anchor, out Vector3 stand, out XYZ cell)
 	{
 		stand = Vector3.zero;
+		cell = XYZ.zero;
 		Transform transform = labor.transform;
 		Vector3 home = transform.position;
 		Places.Clear();
@@ -242,6 +243,7 @@ internal static class RangedReposition
 				if (labor.Profession.CanFireAt(target))
 				{
 					stand = Places[i].Stand;
+					cell = Places[i].Cell;
 					found = true;
 					break;
 				}
@@ -265,10 +267,13 @@ internal static class RangedReposition
 		return level ? (edge ? 0 : 1) : (edge ? 2 : 3);
 	}
 
-	// Walks to the place, then holds it and shoots at the enemy (or what comes into range there).
+	// Walks to the place, then holds it and shoots at the enemy (or what comes into range there). The walk goes to the
+	// block, as a move order does: the game takes a place for reached only when the unit's rounded position is the
+	// same, which the standing height (a part of a block lower) never was, so the walk "failed" where it had arrived,
+	// was tried again and at last sent the fighter off across the map, all without a shot.
 	private static Node GoShootNode(Labor labor, GameObject enemy)
 	{
-		if (!Plans.TryGetValue(labor, out Vector3 stand) || enemy.IsNullOrReleased())
+		if (!Plans.TryGetValue(labor, out XYZ stand) || enemy.IsNullOrReleased())
 		{
 			Plans.Remove(labor);
 			return Node.Empty;
@@ -280,7 +285,7 @@ internal static class RangedReposition
 				// Fighting: the instinct does not stop the walk to decide again.
 				l.Activity = Activity.Fighting;
 			}, labor)
-			.Do((Labor l, Vector3 at) => l.RunToExactly(new SpaceLocation(at, Quaternion.identity)), labor, stand)
+			.Do((Labor l, XYZ at) => l.RunToExactly(Location.Of(at)), labor, stand)
 			.Do((Labor l, GameObject e) => e.IsNullOrReleased() ? Node.Empty : (Node)l.HoldPositionAndAttackWithPriority(e), labor, enemy);
 	}
 }

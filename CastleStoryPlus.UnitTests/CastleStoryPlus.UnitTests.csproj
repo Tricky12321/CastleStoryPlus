@@ -23,5 +23,10 @@
     <Compile Include="..\CastleStoryPlus\**\Logic\**\*.cs" LinkBase="Logic" />
     <!-- The port launcher's pure logic (net35 there, see CastleStoryPlus.PortLauncher/Logic). -->
     <Compile Include="..\CastleStoryPlus.PortLauncher\Logic\**\*.cs" LinkBase="PortLauncherLogic" />
+    <!-- The feature names (constants only): SettingScope lists the personal ones by them. -->
+    <Compile Include="..\CastleStoryPlus\Core\Features.cs" LinkBase="Core" />
+    <!-- The MCP server's pure argument handling for the co-op smoke test (no game, no process). -->
+    <Compile Include="..\CastleStoryPlus.Mcp\Tools\CoopSmokeArgs.cs" LinkBase="Mcp" />
+    <Compile Include="..\CastleStoryPlus.Mcp\Tools\UiSweepArgs.cs" LinkBase="Mcp" />
   </ItemGroup>
 </Project>

@@ -50,6 +50,14 @@ internal static class HoldRules
 		return carrying ? Kind.Carry : Kind.None;
 	}
 
+	// Whether a wait ends when the bricktron's player makes a new task or raises a task's priority: the wait after a move
+	// does (the player has given work, and a bricktron moved next to it is the first to want), the short ones after a
+	// carry or a dig are about what the bricktron holds or digs next and run out by themselves.
+	public static bool EndsWithTaskOrder(Kind kind)
+	{
+		return kind == Kind.Move;
+	}
+
 	// The game time the wait ends at (moveSeconds: [WorkerAI] MoveHoldSeconds; 0 or less waits until the next order).
 	public static float Until(Kind kind, float now, float moveSeconds)
 	{

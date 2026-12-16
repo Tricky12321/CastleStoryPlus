@@ -21,6 +21,7 @@ internal static class Routes
 		ReachEndpoints.Add(routes);
 		DemolishEndpoints.Add(routes);
 		SelectionEndpoints.Add(routes);
+		OrderEndpoints.Add(routes);
 		DiagnosticsEndpoints.Add(routes);
 		PathEndpoints.Add(routes);
 		PathStatsEndpoints.Add(routes);
@@ -52,9 +53,11 @@ internal static class Routes
 		RandomWorldEndpoints.Add(routes);
 		TreasureEndpoints.Add(routes);
 		WeatherEndpoints.Add(routes);
+		HostSettingsEndpoints.Add(routes);
 		AchievementEndpoints.Add(routes);
 		SpawnEndpoints.Add(routes);
 		NoGoEndpoints.Add(routes);
+		TargetEndpoints.Add(routes);
 #endif
 		VolumeDumpEndpoints.Add(routes);
 		TemplateEndpoints.Add(routes);
@@ -65,6 +68,7 @@ internal static class Routes
 		ExperimentEndpoints.Add(routes);
 		JitEndpoints.Add(routes);
 		NetEndpoints.Add(routes);
+		LobbyEndpoints.Add(routes);
 		VisionEndpoints.Add(routes);
 #if UNITY6
 		DesyncEndpoints.Add(routes);

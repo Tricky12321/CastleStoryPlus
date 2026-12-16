@@ -95,4 +95,18 @@ public class HoldRulesTests
 	{
 		Assert.That(HoldRules.StillHeld(HoldRules.Kind.None, 100f, 200f, false), Is.False);
 	}
+
+	[Test]
+	public void ANewTaskOrARaisedPriorityEndsTheWaitAfterAMove()
+	{
+		Assert.That(HoldRules.EndsWithTaskOrder(HoldRules.Kind.Move), Is.True);
+	}
+
+	[Test]
+	public void ANewTaskDoesNotEndTheWaitAfterACarryOrADig()
+	{
+		Assert.That(HoldRules.EndsWithTaskOrder(HoldRules.Kind.Carry), Is.False);
+		Assert.That(HoldRules.EndsWithTaskOrder(HoldRules.Kind.Dig), Is.False);
+		Assert.That(HoldRules.EndsWithTaskOrder(HoldRules.Kind.None), Is.False);
+	}
 }

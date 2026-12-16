@@ -17,7 +17,8 @@ namespace CastleStoryPlus.Multiplayer;
 // come after the setting, so an older client reads the setting and leaves the rest). A client of the other edition
 // leaves the lobby or game at once and says why in a window, and tells the host (message 215, sent only to a host that
 // sent its edition, so never to an older host that has no handler for it), whose chat then says why the player left.
-// A host from before 0.10.0 sends no edition: nothing is checked then (the log says so once).
+// A host from before 0.10.0 sends no edition: nothing is checked then (the log says so once). The same edition with
+// another release (major.minor, VersionRules) does not leave: the player gets one warning in the lobby chat and the log.
 internal static class EditionCheck
 {
 	// The client's "I left: other edition" to the host.
@@ -26,11 +27,48 @@ internal static class EditionCheck
 	// Before the edition in message 207, so the fields can be told from anything else a later version adds there.
 	private const string Marker = "CSPEdition";
 
+	// After the edition and version in message 207: this host answers a client's request for its settings (HostSettings,
+	// message 221). A host without it has no handler for the request, so nothing is asked of it.
+	private const string SettingsMarker = "CSPSettings";
+
+	// After the version in message 207, with a number after it: the host's last mod message number (PeerMessages).
+	private const string LastMarker = "CSPLast";
+
 	private static NetworkClient _checked;
 
 	private static bool _toldOld;
 
 	private static bool _registered;
+
+	// The client the host's release was judged for, and whether it is the same release (major.minor) as this player's.
+	private static NetworkClient _hostClient;
+
+	private static bool _hostSameRelease;
+
+	// The client whose host said it sends its settings.
+	private static NetworkClient _settingsClient;
+
+	// A client: the host is of this edition and answers a request for its settings (HostSettings).
+	internal static bool HostSendsSettings
+	{
+		get
+		{
+			NetworkClient client = (UNetManager.instance != null) ? UNetManager.instance.LocalNetworkClient : null;
+			return client != null && client == _settingsClient;
+		}
+	}
+
+	// A client: the host is known and has the same release (major.minor) as this player, so messages that only that
+	// release has a handler for can be sent to it. (False before the host's first message 207, for an older host and
+	// for another release.)
+	internal static bool HostSameRelease
+	{
+		get
+		{
+			NetworkClient client = (UNetManager.instance != null) ? UNetManager.instance.LocalNetworkClient : null;
+			return client != null && client == _hostClient && _hostSameRelease;
+		}
+	}
 
 	// What the host adds to its message 207.
 	internal static void Write(NetworkWriter writer)
@@ -38,6 +76,13 @@ internal static class EditionCheck
 		writer.Write(Marker);
 		writer.Write(Edition.Id);
 		writer.Write(Plugin.Version);
+		writer.Write(LastMarker);
+		writer.WritePackedUInt32((uint)ModMessageRange.Last);
+		// A host with HostSettings off sends no marker: its clients play by their own files.
+		if (Plugin.IsEnabled(Features.HostSettings))
+		{
+			writer.Write(SettingsMarker);
+		}
 	}
 
 	// A client, on the host's message 207 after the cheat setting: the host's edition, or nothing from an older host.
@@ -54,12 +99,31 @@ internal static class EditionCheck
 		}
 		string hostEdition = null;
 		string hostVersion = null;
+		bool sendsSettings = false;
+		int hostLast = 0;
 		try
 		{
 			if (reader.Position < reader.Length && reader.ReadString() == Marker)
 			{
 				hostEdition = reader.ReadString();
 				hostVersion = reader.ReadString();
+				// The markers a host adds after its version, in any order; anything else ends the reading.
+				while (reader.Position < reader.Length)
+				{
+					string marker = reader.ReadString();
+					if (marker == SettingsMarker)
+					{
+						sendsSettings = true;
+					}
+					else if (marker == LastMarker)
+					{
+						hostLast = (int)reader.ReadPackedUInt32();
+					}
+					else
+					{
+						break;
+					}
+				}
 			}
 		}
 		catch (Exception ex)
@@ -79,6 +143,17 @@ internal static class EditionCheck
 		if (hostEdition == Edition.Id)
 		{
 			Plugin.Log.LogInfo("EditionCheck: the host has the " + hostEdition + " edition (" + hostVersion + "), as this player");
+			_hostClient = client;
+			_hostSameRelease = VersionRules.SameRelease(hostVersion, Plugin.Version);
+			_settingsClient = sendsSettings ? client : null;
+			PeerMessages.HostSaid(client, hostLast);
+			if (!_hostSameRelease)
+			{
+				// Not a reason to leave: the editions are the same, so the game plays; the host's settings may not reach this player.
+				string warning = "This game's host has " + Plugin.Name + " " + hostVersion + ", you have " + Plugin.Version + ". Different releases may not understand each other (settings and shared storage can differ): every player should have the same version.";
+				Plugin.Log.LogWarning("EditionCheck: " + warning);
+				GameSignals.Invoke(UNetManager.LobbyNewChatMessage, "Castle Story Plus: " + warning);
+			}
 			return;
 		}
 		string text = "This game's host plays " + NameOf(hostEdition) + " " + hostVersion + ", you have " + Plugin.Name + " " + Plugin.Version + ". The two editions cannot play together: every player needs the same edition.";

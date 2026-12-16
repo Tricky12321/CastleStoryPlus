@@ -4,6 +4,7 @@ using Brix.Components;
 using Brix.External.Factories;
 using Brix.Game;
 using Brix.Game.AI;
+using Brix.Game.AI.KnowledgeSpace;
 using Brix.Game.Components;
 using Brix.Game.Semantique;
 using Brix.Lifecycle.Pooling;
@@ -19,7 +20,17 @@ internal static class TeamStock
 {
 	private const float CacheSeconds = 1f;
 
-	private static readonly Dictionary<KeyValuePair<Faction, Type>, KeyValuePair<float, int>> Cache = new Dictionary<KeyValuePair<Faction, Type>, KeyValuePair<float, int>>();
+	private struct Entry
+	{
+		public float At;
+
+		public int Count;
+	}
+
+	// Per team, per resource type: the last count and when (nested, so no struct key is boxed on this hot path).
+	private static readonly Dictionary<Faction, Dictionary<Type, Entry>> Cache = new Dictionary<Faction, Dictionary<Type, Entry>>();
+
+	private static readonly HashSet<GameObject> Seen = new HashSet<GameObject>();
 
 	private static bool _hooked;
 
@@ -30,17 +41,30 @@ internal static class TeamStock
 			_hooked = true;
 			GameSession.OnLeave(Cache.Clear);
 		}
-		KeyValuePair<Faction, Type> key = new KeyValuePair<Faction, Type>(faction, resource.GetType());
-		if (cached && Cache.TryGetValue(key, out KeyValuePair<float, int> entry) && Time.time - entry.Key < CacheSeconds)
+		Type type = resource.GetType();
+		if (faction == null)
 		{
-			return entry.Value;
+			return 0;
+		}
+		if (!Cache.TryGetValue(faction, out Dictionary<Type, Entry> counts))
+		{
+			counts = new Dictionary<Type, Entry>();
+			Cache[faction] = counts;
+		}
+		if (cached && counts.TryGetValue(type, out Entry entry) && Time.time - entry.At < CacheSeconds)
+		{
+			return entry.Count;
 		}
 		int count = 0;
 		AutoList list = BrixSingleton<AutoList>.Instance;
 		if (list != null)
 		{
-			HashSet<GameObject> seen = new HashSet<GameObject>();
-			foreach (Factory.AssetKey storage in new[] { ObjetsDynamiques.Palette, ObjetsDynamiques.Toolrack, ObjetsDynamiques.SingleToolrack })
+			Seen.Clear();
+			// Looked up once a count, not for every ally's storage.
+			FireflyNest home = HomeCrystal.Of(faction);
+			// Knowledge.storageObjects: every stockpile kind the workers store in (the mod adds warehouses and large
+			// stockpiles to the game's pallets and racks); a count of pallets alone missed a warehouse full of iron.
+			foreach (Factory.AssetKey storage in StorageKinds())
 			{
 				HashSet<GameObject> instances = list.GetInstances(storage);
 				if (instances == null)
@@ -49,7 +73,7 @@ internal static class TeamStock
 				}
 				foreach (GameObject go in instances)
 				{
-					if (go == null || !go.activeInHierarchy || !seen.Add(go) || Faction.GetFaction(go) != faction)
+					if (go == null || !go.activeInHierarchy || !Seen.Add(go) || !Owns(faction, go, home))
 					{
 						continue;
 					}
@@ -61,13 +85,55 @@ internal static class TeamStock
 				}
 			}
 		}
-		Cache[key] = new KeyValuePair<float, int>(Time.time, count);
+		Seen.Clear();
+		counts[type] = new Entry { At = Time.time, Count = count };
 		return count;
+	}
+
+	internal static IEnumerable<Factory.AssetKey> StorageKinds()
+	{
+		foreach (Factory.AssetKey key in Knowledge.storageObjects)
+		{
+			yield return key;
+		}
+		yield return ObjetsDynamiques.SingleToolrack;
+	}
+
+	// Whether the team's stock includes this stockpile or rack: its own, and with shared storage an ally's within the
+	// reach its workers go for one ([Horde] SharedStorageRange, from the team's home crystal).
+	internal static bool Owns(Faction faction, GameObject go)
+	{
+		return Owns(faction, go, null, true);
+	}
+
+	private static bool Owns(Faction faction, GameObject go, FireflyNest home, bool findHome = false)
+	{
+		Faction owner = Faction.GetFaction(go);
+#if !ESSENTIALS
+		if (owner == faction)
+		{
+			return true;
+		}
+		if (!Horde.SharedStorage.Shares(faction, owner))
+		{
+			return false;
+		}
+		if (findHome)
+		{
+			home = HomeCrystal.Of(faction);
+		}
+		return home == null || Horde.SharedStorageRules.InReach(Vector3.Distance(home.transform.position, go.transform.position), Horde.HordeSettings.SharedStorageRange);
+#else
+		return owner == faction;
+#endif
 	}
 
 	// The cached count of a resource (after an order of it started).
 	internal static void Forget(Faction faction, Ressource resource)
 	{
-		Cache.Remove(new KeyValuePair<Faction, Type>(faction, resource.GetType()));
+		if (faction != null && Cache.TryGetValue(faction, out Dictionary<Type, Entry> counts))
+		{
+			counts.Remove(resource.GetType());
+		}
 	}
 }

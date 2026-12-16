@@ -103,6 +103,7 @@ internal static class ProjectEndpoints
 		object harvest = Harvest(project, out int harvestGoals);
 		return Obj(
 			"id", project.gameObject.InstanceId(),
+			"net", OrderEndpoints.NetId(project.gameObject),
 			"type", project.GetType().Name,
 			"faction", (project.faction != null) ? project.faction.name : null,
 			"priority", project.PriorityBias.ToString(),

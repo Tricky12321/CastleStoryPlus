@@ -10,6 +10,7 @@ using Brix.Transactions;
 using CastleStoryPlus.Combat;
 using CastleStoryPlus.Core;
 using CastleStoryPlus.DevTools.Api;
+using CastleStoryPlus.DevTools.Testing;
 using CastleStoryPlus.Diagnostics;
 using UnityEngine;
 using UnityEngine.Networking;
@@ -33,6 +34,10 @@ internal static class CheatEndpoints
 		routes.Add(new Route("POST", "/api/cheat/bricktrons", "Cheat: spawns the player's bricktrons without crystal energy, as builders, knights or archers (with their gear)", Bricktrons)
 		{
 			Parameters = "count (default 1, at most 50), job (builder, knight or archer; default builder), at (x,y,z; default next to the home crystal)"
+		});
+		routes.Add(new Route("POST", "/api/cheat/bricktrons/remove", "Cheat: takes the player's own bricktrons out of the world until keep are left (the ones too many after a spawn), or exactly one of them by id", RemoveBricktrons)
+		{
+			Parameters = "keep (how many of the player's bricktrons stay; 0 or more; required without id), id (the instance id GET /api/bricktrons gives: removes exactly that bricktron, of the player's own faction only, and nothing else; keep is then ignored)"
 		});
 		routes.Add(new Route("POST", "/api/cheat/items", "Cheat: spawns loose items (resources, tools) on the ground for the workers to carry to the stockpiles", Items)
 		{
@@ -104,6 +109,58 @@ internal static class CheatEndpoints
 			command.CmdSpawn(Test.Bricktron.Factory, Test.Bricktron.Name, new Vector3(Mathf.Round(at.x), at.y, Mathf.Round(at.z)), Quaternion.identity, faction.gameObject, occupation, true);
 		}
 		return Obj("spawned", count, "job", occupation.ToString());
+	}
+
+	// The player's own bricktrons above keep are released as the test runner's clean-up does (Scenario.Release): gone,
+	// with no firefly or corpse, so the count drops at once.
+	private static object RemoveBricktrons(ApiRequest request)
+	{
+		NeedHost();
+		if (request.Get("id") != null)
+		{
+			return RemoveBricktron(request.Int("id", 0));
+		}
+		int keep = request.Int("keep", -1);
+		if (keep < 0)
+		{
+			throw new ApiException(400, "'keep' (0 or more) or 'id' is required");
+		}
+		List<Labor> own = new List<Labor>();
+		foreach (Labor labor in UnityEngine.Object.FindObjectsOfType<Labor>())
+		{
+			if (labor != null && labor.gameObject.activeInHierarchy && User.LocalUser.faction.IsSame(labor.gameObject) && labor.GetComponent<Brix.Game.Bricktron.Nom>() != null)
+			{
+				own.Add(labor);
+			}
+		}
+		int removed = 0;
+		for (int i = own.Count - 1; i >= keep; i--)
+		{
+			Scenario.Release(own[i].gameObject);
+			removed++;
+		}
+		return Obj("had", own.Count, "removed", removed, "left", own.Count - removed);
+	}
+
+	// One of the player's own bricktrons, by the id GET /api/bricktrons gives (a stuck one, for example). Another
+	// faction's unit, a unit that is not a bricktron and an unknown id are refused and left alone.
+	private static object RemoveBricktron(int id)
+	{
+		foreach (Labor labor in UnityEngine.Object.FindObjectsOfType<Labor>())
+		{
+			if (labor == null || !labor.gameObject.activeInHierarchy || labor.gameObject.InstanceId() != id)
+			{
+				continue;
+			}
+			if (!User.LocalUser.faction.IsSame(labor.gameObject) || labor.GetComponent<Brix.Game.Bricktron.Nom>() == null)
+			{
+				throw new ApiException(403, "Bricktron " + id + " is not one of the player's own");
+			}
+			string name = labor.name;
+			Scenario.Release(labor.gameObject);
+			return Obj("removed", 1, "id", id, "name", name);
+		}
+		throw new ApiException(404, "No bricktron " + id + " (GET /api/bricktrons lists them)");
 	}
 
 	private static object Items(ApiRequest request)

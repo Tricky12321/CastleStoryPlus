@@ -262,7 +262,7 @@ internal static class CallToArms
 		}
 		foreach (GameObject go in racks)
 		{
-			if (go == null || !go.activeInHierarchy || !faction.IsSame(go))
+			if (go == null || !go.activeInHierarchy || !Horde.SharedStorage.UsesRack(faction, go))
 			{
 				continue;
 			}
@@ -304,7 +304,7 @@ internal static class CallToArms
 		{
 			foreach (GameObject go in racks)
 			{
-				if (go == null || !builders[0].faction.IsSame(go))
+				if (go == null || !Horde.SharedStorage.UsesRack(builders[0].faction, go))
 				{
 					continue;
 				}

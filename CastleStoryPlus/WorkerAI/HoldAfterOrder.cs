@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Reflection;
 using BepInEx.Configuration;
 using Brix.Game;
 using Brix.Game.AI;
@@ -25,7 +26,9 @@ namespace CastleStoryPlus.WorkerAI;
 // MoveHoldSeconds (15, was 60 before #256; 0: until the player's next order) instead of taking a job a moment after it arrived (#211).
 // The wait ends early when the player gives the bricktron something else: puts it on a task (also one it is already
 // on), on a concrete task (DirectTask), sets its stance (free agent, instinct only, hold position), or resets all
-// bricktrons; a new order holds it again when that order ends. An order broken off by a task or a reset does not hold,
+// bricktrons; the wait after a move also ends for all of the player's bricktrons when the player makes a new task
+// (marks trees, a quarry, a build task...) or raises a task's priority: bricktrons moved to the forest and then given
+// trees to cut stood there for the rest of the minute, on the host and on a client alike; a new order holds it again when that order ends. An order broken off by a task or a reset does not hold,
 // nor a move that ends with the bricktron already put on a task. A bricktron taken from the pool again does not wait. The idle group is no release: a
 // bricktron moved there keeps waiting. The instinct (fighting) is not held back. Host only (the tasks run on the
 // host; a client's orders arrive there as commands), the players' bricktrons.
@@ -95,6 +98,33 @@ internal static class HoldAfterOrder
 			Kinds.Remove(labor);
 			Plugin.Log.LogDebug("HoldAfterOrder: " + labor.name + " no longer waits for an order");
 		}
+	}
+
+	// Server: a player of this faction made a new task or raised a task's priority; its bricktrons that wait after a
+	// move look for work again.
+	internal static void TaskOrdered(Faction faction)
+	{
+		if (Until.Count == 0 || faction == null)
+		{
+			return;
+		}
+		List<Labor> moved = null;
+		foreach (KeyValuePair<Labor, HoldRules.Kind> pair in Kinds)
+		{
+			if (HoldRules.EndsWithTaskOrder(pair.Value) && !pair.Key.IsNullOrReleased() && pair.Key.faction == faction)
+			{
+				(moved ?? (moved = new List<Labor>())).Add(pair.Key);
+			}
+		}
+		if (moved == null)
+		{
+			return;
+		}
+		foreach (Labor labor in moved)
+		{
+			Release(labor);
+		}
+		Plugin.Log.LogInfo("HoldAfterOrder: " + moved.Count + " bricktrons of " + faction.name + " moved by the player look for work again (a new task or a raised priority)");
 	}
 
 	internal static bool IsHeld(Labor labor)
@@ -218,18 +248,37 @@ internal static class HoldAfterOrderAutonomyPatch
 	}
 }
 
-// Host: the player made the selected bricktrons free agents (alt-click on the idle group, the task list's "unassign").
-// The game sets the stance where the click is, with no command, so this only reaches the host's own bricktrons, as the
-// game's stance change itself does.
+// The player made the selected bricktrons free agents (alt-click on the idle group, the task list's "unassign").
+// The game sets the stance where the click is, with no command: on the host that is the stance, and the wait ends
+// here. On a client it only changed the client's copy, which the host never saw: the bricktrons kept their stance
+// (and their wait) on the host, so a client had no "back to work". A client now sends the game's stance command for
+// each of its selected bricktrons (CmdSetAutonomy, which the game's own stance buttons use), and the host's patch
+// above ends the wait.
 [Feature(Features.WorkerAI, Features.WorkerAIInfo)]
 [HarmonyPatch(typeof(UIGameActor), nameof(UIGameActor.MakeSelectionFreeAgents))]
 internal static class HoldAfterOrderFreeAgentsPatch
 {
-	private static void Prefix()
+	private static bool Prefix()
 	{
-		if (!NetworkServer.active || UIGameObserver.bricktrons == null)
+		if (UIGameObserver.bricktrons == null)
 		{
-			return;
+			return true;
+		}
+		if (!NetworkServer.active)
+		{
+			UNetProjectCmd command = (User.LocalUser != null) ? User.LocalUser.GetComponent<UNetProjectCmd>() : null;
+			if (command == null)
+			{
+				return true;
+			}
+			foreach (Labor labor in new List<Labor>(UIGameObserver.bricktrons.CheckSelection()))
+			{
+				if (!labor.IsNullOrReleased() && Affiliation.BelongsToMe(labor.gameObject))
+				{
+					command.CallCmdSetAutonomy(labor.gameObject, (int)AutonomyStatus.FreeAgent.Id);
+				}
+			}
+			return false;
 		}
 		foreach (Labor labor in UIGameObserver.bricktrons.CheckSelection())
 		{
@@ -237,6 +286,32 @@ internal static class HoldAfterOrderFreeAgentsPatch
 			{
 				HoldAfterOrder.Release(labor);
 			}
+		}
+		return true;
+	}
+}
+
+// Server: a player made a new task (a build task, trees or other things to harvest, a quarry, a landscaping area) or
+// raised a task's priority; the bricktrons that player moved somewhere look for work again.
+[Feature(Features.WorkerAI, Features.WorkerAIInfo)]
+[HarmonyPatch]
+internal static class HoldAfterOrderTaskPatch
+{
+	private static IEnumerable<MethodBase> TargetMethods()
+	{
+		yield return AccessTools.Method(typeof(UNetGroupe), nameof(UNetGroupe.CmdSpawnGoupe), new[] { typeof(string), typeof(string), typeof(Vector3), typeof(Quaternion), typeof(bool) });
+		yield return AccessTools.Method(typeof(UNetGroupe), nameof(UNetGroupe.CmdSpawnHarvestProject));
+		yield return AccessTools.Method(typeof(UNetGroupe), nameof(UNetGroupe.CmdSpawnMineProject));
+		yield return AccessTools.Method(typeof(UNetGroupe), nameof(UNetGroupe.CmdSpawnLandscapeProject));
+		yield return AccessTools.Method(typeof(UNetGroupe), nameof(UNetGroupe.CmdRaisePriority));
+	}
+
+	private static void Postfix(UNetGroupe __instance)
+	{
+		User user = __instance.GetComponent<User>();
+		if (user != null)
+		{
+			HoldAfterOrder.TaskOrdered(user.faction);
 		}
 	}
 }

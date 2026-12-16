@@ -315,6 +315,30 @@ internal static class Features
 
 	public const string RackFilterInfo = "A weapon stand can be limited to some soldier classes: select the stand and pick the classes whose gear may be put on it (knight, archer, arbalist, alchemist, artificer, halberdier). Gear of the other classes is no longer brought there; what is already on it stays. Saved with the stand and synced to the other players.";
 
+	public const string StockpileFilter = "StockpileFilter";
+
+	public const string StockpileFilterInfo = "A stockpile can be limited to some resources: select it and pick the resources it takes in a small window (stone, bricks, wood, planks, iron, coal, crystals, ...). A resource left out is no longer brought there; what is already on it stays. It is the game's own accept-only list, so it is saved with the stockpile and synced to the other players.";
+
+	public const string StorageFullWarning = "StorageFullWarning";
+
+	public const string StorageFullWarningInfo = "When workers keep finding no stockpile for what they carry, the game's chat says once that the stockpiles are full (naming the resource when it is a common one), then stays quiet for [Storage] FullWarningCooldown seconds (180). Only the host is told in a multiplayer game.";
+
+	public const string LobbyTeamCommands = "LobbyTeamCommands";
+
+	public const string LobbyTeamCommandsInfo = "Lobby chat commands for the teams: the host's /teams puts every player into a team of his own (in the lobby's order), anyone's /team N moves himself into team N (0 up to the game's team count, less one). The command is not shown to the other players; the team goes through the game's own team call, so a loaded save's saved teams take it as the player's own choice.";
+
+	public const string NetworkWatch = "NetworkWatch";
+
+	public const string NetworkWatchInfo = "Heartbeat for multiplayer: every player and the host send a small message every [Multiplayer] BeatSeconds (2), on the real clock; a player (or the host) that is silent for [Multiplayer] SilentSeconds (8) is named in the chat, and named again when it answers. It only tells, it drops nobody. All players need the same release.";
+
+	public const string MatchStats = "MatchStats";
+
+	public const string MatchStatsInfo = "Match statistics for each team, counted on the host: enemies killed, bricktrons lost, trees and plants harvested, ground dug, blocks and buildings built, orders crafted, waves survived. A panel in the in-game menu and /stats in the chat show them; everyone gets the table when the game is won or lost. Waves survived need WaveWarning on. All players need the same release.";
+
+	public const string HostKick = "HostKick";
+
+	public const string HostKickInfo = "The host's chat command /kick NAME, in the lobby and in a game: it puts the player out (the name may be a start or part of it, any case; two that fit are refused). Only the host can use it.";
+
 	public const string KitBundles = "KitBundles";
 
 	public const string KitBundlesInfo = "Every soldier kit is one item (Knight kit, Archer kit, ...): the kit recipes make one bundle with the summed cost and work instead of separate pieces, a soldier that equips a bundle unpacks it, one that hands in a whole kit packs it again, and loose whole kits on a weapon stand are packed into a bundle. Saves with kit bundles need the mod (bundles already made are still unpacked with this switched off).";
@@ -459,6 +483,10 @@ internal static class Features
 
 	public const string CraftLoopLimitInfo = "A workshop's looping queue can loop until a stock limit per product (\"-  20  +\" on every recipe row): a recipe waits while the stockpiles hold enough of what it makes and starts again when the stock drops.";
 
+	public const string HordeStrength = "HordeStrength";
+
+	public const string HordeStrengthInfo = "Invasion and Conquest: the host's horde strength (0.5x to 3x, 1x = the game's own) scales the enemy waves' (Conquest: the attacks on a player's crystal; not the crystals' defenders) size (up to [HordeStrength] MaxWaveUnits enemies), health and damage; it grows by [Horde] PerPlayerStrength (0 by default) for every player beyond the first; with a strength chosen above 1x a wave comes from two sides (second spawn point, [HordeStrength] Flanking). Host only; the lobby's choice is sent to every player.";
+
 	public const string SpawnDistance = "SpawnDistance";
 
 	public const string SpawnDistanceInfo = "Corruptron waves spawn at least 60 blocks from the nearest block a player has built, when the map has a spawn point that far, and the farther a spawn point is from the players' blocks the likelier it is picked; otherwise a random one as before ([SpawnDistance] MinBlocks).";
@@ -477,7 +505,7 @@ internal static class Features
 
 	public const string StuckReset = "StuckReset";
 
-	public const string StuckResetInfo = "Failsafe for a hanging worker: one that has not moved for 10 seconds in a walking task (60 in any other) has its task cancelled and puts down what it carries, then starts afresh ([StuckReset] Seconds, LongSeconds). Also: a worker whose tasks fail four times in a row lets go of them (and is taken off its task when it happens again), a task whose target fell off the map ends, and the settings page has a button that resets all bricktrons.";
+	public const string StuckResetInfo = "Failsafe for a hanging worker: one that has not moved for 10 seconds in a walking task (60 in any other) has its task cancelled and puts down what it carries, then starts afresh ([StuckReset] Seconds, LongSeconds). Also: a worker whose tasks fail four times in a row lets go of them (and is taken off its task when it happens again), a task whose target fell off the map ends, and the settings page has a button that resets all bricktrons. A task that ignores every cancel (a worker stood by a weapon stand for 15 minutes) is dropped by force and the worker's behaviour restarted: after [StuckReset] HardSeconds (30) on a cancelled task, 3 seconds after the reset, and when a player's order waits behind a task that can be interrupted.";
 
 	public const string LoadRelief = "LoadRelief";
 
@@ -659,6 +687,10 @@ internal static class Features
 
 	public const string SavedTeamsInfo = "Multiplayer: a save remembers which players were on the same team; in the lobby of a loaded save every player is put in the team their faction had, so allies no longer start as enemies whose turrets and bricktrons fight (the game saves no teams and put each player in a new one). Host only.";
 
+	public const string SharedPause = "SharedPause";
+
+	public const string SharedPauseInfo = "A pause every player shares in multiplayer, which the game does not allow. The key [SharedPause] Key (Pause) or /pause in the chat toggles it; the host decides (its own request always counts, a client's only if the host sets [Multiplayer] ClientsCanPause) and tells everyone, and the chat says who paused. All players need the same release.";
+
 	public const string MaxPlayers = "MaxPlayers";
 
 	public const string MaxPlayersInfo = "Unity 6 port, multiplayer: up to 8 players in a hosted game (the game: 4, and at 4 its lobby left the online list); [Multiplayer] MaxPlayers, the host's setting applies. The map still decides how many factions there are; extra players share them.";
@@ -679,6 +711,14 @@ internal static class Features
 
 	public const string CheatGuardInfo = "Multiplayer: no debug cheats unless the host allows them (\"Cheats\" in the lobby, off by default; the choice is sent to every player). While they are off the host refuses other players' spawn commands and every instant build or demolition, and the debug menu and the developer API refuse their cheats (energy, bricktrons, resources, enemies, waves, time of day, instant build, fog of war, x-ray, critical hits) on every player. Single player is not affected.";
 
+	public const string HordeLobby = "HordeLobby";
+
+	public const string HordeLobbyInfo = "Game settings, chosen by the host in the lobby and sent to every player, in two groups shown only where they do something: Game (crystals together, separate colours, shared storage and weapon racks) and Enemies (horde strength 0.5x to 3x, more per player 0% to 100%); single player uses [Horde] in the config.";
+
+	public const string WorldSettings = "WorldSettings";
+
+	public const string WorldSettingsInfo = "The game settings (crystals together, separate colours, shared storage, horde strength and its growth per player) are kept with the save: the host's settings in force when the game is saved are written beside it (castlestoryplus_settings.json), and when the host or a single player picks that save they are the settings of the game, shown in the lobby or on the load screen, until a setting is changed (then the shown values are kept as the host's own and the change is made on them). A save made before has no file and loads with the host's settings as they are.";
+
 	public const string GameChat = "GameChat";
 
 	public const string GameChatInfo = "Multiplayer: chat messages in a game go away after [Multiplayer] ChatFadeSeconds (12; 0: they stay) and show again while the chat is open for typing; [Multiplayer] Chat = false switches the chat box in a game off (the lobby's chat stays).";
@@ -686,4 +726,64 @@ internal static class Features
 	public const string DesyncProtection = "DesyncProtection";
 
 	public const string DesyncProtectionInfo = "Unity 6 port, multiplayer: the players' worlds (terrain and placed blocks) are compared every [Multiplayer] DesyncCheckSeconds. Where they differ twice in a row, the majority's world is taken (the host's when the vote is even) and the others are corrected; the chat says so. Each peer works out by itself what falls when a structure loses its support, so the worlds could drift apart and stay apart.";
+
+	public const string CrystalsTogether = "CrystalsTogether";
+
+	public const string CrystalsTogetherInfo = "Allied players with a colour each (co-op Invasion, Conquest COOP, 2 against 2): with \"crystals together\" on (the host's choice in the lobby, [Horde] CrystalsTogether), the starting crystals of a team's factions, their bricktrons and gather points are placed in a ring four voxels around the team's first, on free ground at about the same height, so the friends build one castle; different teams stay apart. A wave aims at a random crystal as before. Single player and the setting off: as the game does.";
+
+	public const string SeparateColours = "SeparateColours";
+
+	public const string SeparateColoursInfo = "Co-op Invasion: every player gets a colour of their own (own bricktrons and crystal) in one allied team, instead of the game's one colour for everyone (the host's choice in the lobby, [Horde] SeparateColours, off by default; four colours, so a fifth player shares one). The starting crystals then always stand together (a row, a triangle or a square). A saved game with several colours loads with them. Single player and other game modes: as the game does.";
+
+	public const string LastCrystalStanding = "LastCrystalStanding";
+
+	public const string LastCrystalStandingInfo = "Invasion with several players: the allies lose together when the last player's crystal falls, not when the first one does (the game ended it for a player as soon as their own or the first team's crystal exploded), and a wave targets a random standing crystal of any player, not the host's only. Single player: as the game does.";
+
+	public const string SharedBuildings = "SharedBuildings";
+
+	public const string SharedBuildingsInfo = "Co-op, allies that are separate factions: with the host's \"shared buildings\" setting on, every allied player sees the others' blueprints (build and deconstruction orders) and their progress, as their own; the game sends a blueprint to its own faction only. Crystals stay each player's own. Off: as the game.";
+
+	public const string SharedStorage = "SharedStorage";
+
+	public const string SharedStorageInfo = "Co-op, allies that are separate factions: with the host's \"shared storage\" setting on, bricktrons use an allied player's stockpiles and weapon racks as their own (take material, store goods, equip and store gear), and the stock counters, build menu and shortage lists add up the allies' stock; each player can switch \"Share my storage\" off in the in-game settings sidebar. Off: as the game. (The game's co-op presets put all players in one faction, which shares already.)";
+
+	public const string HostSettings = "HostSettings";
+
+	public const string HostSettingsInfo = "Multiplayer: every player plays by the host's game settings and feature switches, sent when a player joins and whenever the host changes one; a client's own config file is not changed and its values are back when it leaves. Graphics, sounds, keys, windows, camera, debug and performance settings stay each player's own.";
+
+	public const string TeamBodies = "TeamBodies";
+
+	public const string TeamBodiesInfo = "Whose bricktrons are whose, the bricktrons kept yellow: the scarf in the team colour, a cloth band round the head ([TeamBodies] Band; hidden under a helmet) in the same colour. Tinted bodies are optional ([TeamBodies] Bodies, off).";
+
+	public const string OwnerTint = "OwnerTint";
+
+	public const string OwnerTintInfo = "Stockpiles, warehouses, weapon racks and workshops carry a small banner in their owner's colour, so with several players everyone sees whose is whose ([OwnerTint] Banner); tinting their wood is optional ([OwnerTint] TintWood, Strength).";
+
+	public const string SmartDistribution = "SmartDistribution";
+
+	public const string SmartDistributionInfo = "Smart work sharing, off by default ([Workers] ScarcityBoost): a resource the team has none of goes up 2 priority steps, one it has little of (under [Workers] ScarceBelow, 10) 1 step, on top of the player's priority (0 stays never), so the workers start a bit of everything that is short instead of sticking to one resource. A resource with a target goes by its target instead.";
+
+	public const string RackSorting = "RackSorting";
+
+	public const string RackSortingInfo = "Gear goes to the weapon stand that already holds the same class, so one stand is filled with one class before the next is started ([Storage] RackSameClassFirst).";
+
+	public const string NearConsumer = "NearConsumer";
+
+	public const string NearConsumerInfo = "Experimental, off unless [Storage] NearConsumer is set: a stockpile near a workshop that uses a resource is preferred for storing that resource (iron and fuel by the furnace, planks by the workbenches; [Storage] NearConsumerRadius).";
+
+	public const string LeaveGameGuard = "LeaveGameGuard";
+
+	public const string LeaveGameGuardInfo = "Leaving a game (back to the menu, or quitting) no longer crashes after a long co-op game: from the leaving until the next level is ready, game logic that would run on destroyed objects (unhover and unselect of icons, task beacons, crew resets, bricktron recovery and their network transactions) is skipped.";
+
+	public const string SessionLogs = "SessionLogs";
+
+	public const string SessionLogsInfo = "Every session keeps its logs in a folder of its own, BepInEx/logs/<start date and time>/ (LogOutput.log, the game's brix.log, Unity's Player.log and crash reports, the worker trace), so the logs of a crash are still there after the game is started again; the newest [Logs] KeepSessions (30) are kept.";
+
+	public const string SignalLeakLog = "SignalLeakLog";
+
+	public const string SignalLeakLogInfo = "Diagnostics: a game signal that gets too many connections (the game's \"Signal.Connect: connection overflow\") has the place it is connected from written to the log, at its first overflow and as it grows, so a leak names its source.";
+
+	public const string ResourceTargets = "ResourceTargets";
+
+	public const string ResourceTargetsInfo = "Resource targets in the \"Priorities\" window: a minimum and a maximum stock per resource; the priority the workers go by follows from the stock against the target, a task is weighed by what it mostly yields, workshops queue what is short (\"Auto\" per resource, an \"Auto queue\" switch per workshop) and a small harvest task is set up near the base for a resource under its minimum. A team without targets is as in the game; a new game starts with none unless [ResourcePriority] StartTargets lists some.";
 }

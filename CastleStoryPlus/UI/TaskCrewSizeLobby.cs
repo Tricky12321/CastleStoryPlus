@@ -20,6 +20,9 @@ internal class TaskCrewSizeLobby : MonoBehaviour
 	// Set by the lobby menu opening and closing (TaskCrewSizeLobbyPatch).
 	internal static bool LobbyOpen;
 
+	// The panel while it is shown, else null: the Invasion settings (HordeLobby) stack above it.
+	internal static RectTransform ShownPanel;
+
 	private const float Bottom = 200f;
 
 	private const float Gap = 8f;
@@ -100,6 +103,12 @@ internal class TaskCrewSizeLobby : MonoBehaviour
 			}
 			Refresh();
 		}
+		ShownPanel = shown ? _panel : null;
+	}
+
+	private void OnDisable()
+	{
+		ShownPanel = null;
 	}
 
 	private void Refresh()

@@ -10,7 +10,7 @@ using CastleStoryPlus.Mcp.Services;
 namespace CastleStoryPlus.Mcp.Tools;
 
 // The tools Claude gets. Most pass their arguments straight to one API endpoint and answer its JSON.
-public static class GameTools
+public static partial class GameTools
 {
 	private const int TestPollMs = 1000;
 
@@ -23,7 +23,7 @@ public static class GameTools
 
 	public static List<McpTool> Build(GameApi api)
 	{
-		return new List<McpTool>
+		List<McpTool> tools = new List<McpTool>
 		{
 			Get(api, "game_status", "/api/status", "State of the running game and mod: in a game, host/client, paused, speed, scene, fps, whether tests run."),
 			Get(api, "game_log", "/api/log", "BepInEx log lines (mod, Harmony, Unity), newest last. Pass 'after' (the 'last' id of a previous call) to get only newer lines.",
@@ -154,8 +154,15 @@ public static class GameTools
 			Get(api, "tests_results", "/api/tests/results", "Results of the current or last test run: each test's outcome, message, log and recorded values.",
 				Prop("log", "boolean", "Include each test's log lines (default true)")),
 			Post(api, "tests_stop", "/api/tests/stop", "Stops the test run after the current test's clean-up."),
+			LobbyState(api),
+			LobbyHost(api),
+			LobbyJoin(api),
+			CoopSmoke(api),
+			UiSweep(),
 			ApiCall(api)
 		};
+		tools.AddRange(PlayTools(api));
+		return tools;
 	}
 
 	private static McpTool Get(GameApi api, string name, string path, string description, params (string Name, JsonObject Schema, bool Required)[] properties)

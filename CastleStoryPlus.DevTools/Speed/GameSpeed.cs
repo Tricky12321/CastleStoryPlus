@@ -118,7 +118,11 @@ internal class GameSpeed : MonoBehaviour
 		{
 			ClockConfig.SetTimeScale(DevSpeed);
 		}
-		Time.maximumDeltaTime = (maxFrameSeconds > 0f) ? maxFrameSeconds : Mathf.Max(_savedMaxDelta, speed / MinFps);
+		// Unity caps a frame's real time at maximumDeltaTime and then scales it: the most game time a frame advances is
+		// maximumDeltaTime times the speed. A cap of game time (maxFrameSeconds) is divided by the speed for that; it
+		// was set as it is, and at 10x a slow frame (a quarter of a second) advanced the game 2.5 s: a work step that
+		// waits 2 s for the tool's hit (chopping, digging, repairing) timed out in the same frame and never got done.
+		Time.maximumDeltaTime = (maxFrameSeconds > 0f) ? maxFrameSeconds / speed : Mathf.Max(_savedMaxDelta, speed / MinFps);
 		Active = true;
 		Chosen = speed;
 		ResetAt = (forSeconds > 0f) ? Time.realtimeSinceStartup + forSeconds : 0f;

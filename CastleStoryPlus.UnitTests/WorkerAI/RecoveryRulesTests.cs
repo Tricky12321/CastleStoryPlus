@@ -174,4 +174,20 @@ public class RecoveryRulesTests
 		Assert.That(RecoveryRules.StartsForgotten(10f, 10f + RecoveryRules.StartsForgetSeconds - 1f), Is.False);
 		Assert.That(RecoveryRules.StartsForgotten(10f, 10f + RecoveryRules.StartsForgetSeconds), Is.True);
 	}
+
+	[Test]
+	public void ACancelIsIgnoredOnceTheLimitHasPassed()
+	{
+		Assert.That(RecoveryRules.CancelIgnored(29f, RecoveryRules.DefaultHardSeconds), Is.False);
+		Assert.That(RecoveryRules.CancelIgnored(30f, RecoveryRules.DefaultHardSeconds), Is.True);
+		Assert.That(RecoveryRules.CancelIgnored(500f, 0f), Is.False, "0 switches it off");
+	}
+
+	[Test]
+	public void AnOrderIsBlockedOnlyByATaskThatCanBeInterruptedAndStaysSet()
+	{
+		Assert.That(RecoveryRules.OrderBlocked(true, 1f), Is.False, "the game cancels a task within a tick or two");
+		Assert.That(RecoveryRules.OrderBlocked(true, RecoveryRules.OrderBlockedSeconds), Is.True);
+		Assert.That(RecoveryRules.OrderBlocked(false, 60f), Is.False, "a task that heard the cancel (flag cleared) is on its way out; one that cannot be interrupted is left to finish");
+	}
 }

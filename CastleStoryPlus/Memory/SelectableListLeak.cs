@@ -19,9 +19,26 @@ internal static class SelectableUnregisterPatch
 {
 	private static bool Prefix(UISelectable selectable)
 	{
-		UIGameSelector.Unhover(selectable);
-		UIGameSelector.Unselect(selectable);
-		List<UISelectable> list = UIGameSelector.instance.RegisteredList;
+		UIGameSelector selector = UIGameSelector.instance;
+		if (ReferenceEquals(selector, null) || ReferenceEquals(selectable, null))
+		{
+			return false;
+		}
+		// Leaving the game: everything is being destroyed, and unselecting a task then showed its beacon on an icon
+		// already destroyed (the exception in the exit-to-menu crash). The list is emptied when the game is left.
+		if (!GameTeardown.Active && selectable != null)
+		{
+			try
+			{
+				UIGameSelector.Unhover(selectable);
+				UIGameSelector.Unselect(selectable);
+			}
+			catch (Exception ex)
+			{
+				Plugin.Log.LogWarning("Selectable unregister: " + ex.GetType().Name + ": " + ex.Message);
+			}
+		}
+		List<UISelectable> list = selector.RegisteredList;
 		// Searched from the end: things released soon after being taken (projectiles, litter, blocks moved around)
 		// are the newest entries.
 		for (int i = list.Count - 1; i >= 0; i--)

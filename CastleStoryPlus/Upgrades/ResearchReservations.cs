@@ -368,7 +368,9 @@ internal static class ResearchReservations
 			return;
 		}
 		HashSet<GameObject> seen = new HashSet<GameObject>();
-		foreach (Factory.AssetKey storage in new[] { ObjetsDynamiques.Palette, ObjetsDynamiques.Toolrack, ObjetsDynamiques.SingleToolrack })
+		// Every stockpile kind (warehouses, large stockpiles) and, with shared storage, an ally's: the resource list
+		// counts those, so a research refused 50 dark crystals the list showed in an ally's stockpile.
+		foreach (Factory.AssetKey storage in Economy.TeamStock.StorageKinds())
 		{
 			HashSet<GameObject> instances = list.GetInstances(storage);
 			if (instances == null)
@@ -377,7 +379,7 @@ internal static class ResearchReservations
 			}
 			foreach (GameObject go in instances)
 			{
-				if (go == null || !go.activeInHierarchy || !seen.Add(go) || Faction.GetFaction(go) != faction)
+				if (go == null || !go.activeInHierarchy || !seen.Add(go) || !Economy.TeamStock.Owns(faction, go))
 				{
 					continue;
 				}
