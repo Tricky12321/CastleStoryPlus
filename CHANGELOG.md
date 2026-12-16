@@ -5,6 +5,8 @@ All changes compared to the original Castle Story game. Every entry has one tag:
 
 ## Unreleased
 
+## 0.12.0 — 2026-12-16
+
 - [ADD] **Contributions from Castle Story++ (by [PavloSEO](https://github.com/PavloSEO)):** the co-op, worker and look features of the Castle Story++ fork come into Castle Story Plus (the entries below). Each has its own switch in `[Features]` and a row in [Features](docs/Features.md) and [Editions](docs/Editions.md).
 - [ADD] **Shared pause for multiplayer (`SharedPause`, message 219, PR #276):** the key `[SharedPause] Key` (Pause) or `/pause` in the chat pauses and resumes the game for every player, and the chat says who did it. The host decides; another player may pause only when the host turns on `[Multiplayer] ClientsCanPause` (off). The host repeats the state every two seconds for a player who joins late. By PavloSEO.
 - [ADD] **Host kick (`HostKick`):** the host types `/kick NAME` in the lobby or game chat and the player is put out (a start or part of the name, any case; two matches do nothing). By PavloSEO.
