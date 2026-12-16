@@ -50,7 +50,7 @@ internal static class HordeStrength
 	private static void Enable()
 	{
 		_maxWaveUnits = Plugin.Cfg.Bind("HordeStrength", "MaxWaveUnits", 150, new ConfigDescription("Most enemies a wave is made bigger to by a strength above 1 (a wave the game makes bigger by itself stays); enemies cost route searches and frame time.", new AcceptableValueRange<int>(20, 1000)));
-		_flanking = Plugin.Cfg.Bind("HordeStrength", "Flanking", true, "With a strength above 1 a wave comes from two sides: half of its raid presets spawn at a second spawn point, far from the first.");
+		_flanking = Plugin.Cfg.Bind("HordeStrength", "Flanking", true, "With a strength chosen above 1 (the host's horde strength, not its growth per player) a wave comes from two sides: half of its raid presets spawn at a second spawn point, far from the first.");
 		// CastleStoryPlus.HordeWaveBudget(budget): the budget of the wave about to be made.
 		LuaInjection.AddFunction("HordeWaveBudget", (ScriptExecutionContext context, CallbackArguments args) =>
 		{
@@ -89,7 +89,7 @@ internal static class HordeStrength
 		// point, or nil for no second front.
 		LuaInjection.AddFunction("HordeFlank", (ScriptExecutionContext context, CallbackArguments args) =>
 		{
-			if (!_flanking.Value || Effective <= 1f || args.Count < 3 || args[0].Type != DataType.Table)
+			if (!_flanking.Value || Multiplier <= 1f || args.Count < 3 || args[0].Type != DataType.Table)
 			{
 				return DynValue.Nil;
 			}

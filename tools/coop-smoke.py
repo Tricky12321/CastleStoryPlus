@@ -139,7 +139,7 @@ def expected_results(gamemode, preset, settings):
     The co-op Invasion presets allow one colour (MP_MaxFactions 1): with SeparateColours off the lobby refuses the second
     player's colour, so `colours` fails on today's game; what else the game makes of one shared colour is not pinned."""
     expected = {}
-    if gamemode == "invasion" and is_coop_preset(preset) and is_off(settings.get("SeparateColours", True)):
+    if gamemode == "invasion" and is_coop_preset(preset) and is_off(settings.get("SeparateColours", False)):
         expected["colours"] = "fail"
         expected["crystals"] = "any"
         expected["alliance"] = "any"
@@ -669,7 +669,7 @@ def run_cell(args, cell, cell_dir, run_dir):
         factions = [s.get("faction") for s in statuses]
         bases = [p.try_get("/api/base") for p in players]
         positions = [((b or {}).get("homeCrystal") or {}).get("position") for b in bases]
-        together = normal(settings.get("CrystalsTogether", False)) is True or (cell["gamemode"] == "invasion" and normal(settings.get("SeparateColours", True)) is True)
+        together = normal(settings.get("CrystalsTogether", False)) is True or (cell["gamemode"] == "invasion" and normal(settings.get("SeparateColours", False)) is True)
         views = [p.try_get("/api/net/alliances") for p in players]
         caps = [(p.try_get("/api/net/rules") or {}).get("bricktronCap") for p in players]
         desyncs = [p.try_get("/api/desync") for p in players]

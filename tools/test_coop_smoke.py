@@ -52,10 +52,11 @@ class Expectations(unittest.TestCase):
     def test_invasion_coop_without_separate_colours_must_fail_colours(self):
         exp = cs.expected_results("invasion", "invasion_coopnormal", {"SeparateColours": "false"})
         self.assertEqual(exp["colours"], "fail")
+        # Separate colours are off by default.
+        self.assertEqual(cs.expected_results("invasion", "invasion_coopnormal", {})["colours"], "fail")
 
     def test_separate_colours_on_and_conquest_expect_everything_to_pass(self):
         self.assertEqual(cs.expected_results("invasion", "invasion_coopnormal", {"SeparateColours": True}), {})
-        self.assertEqual(cs.expected_results("invasion", "invasion_coopnormal", {}), {})
         self.assertEqual(cs.expected_results("conquest", "COOPNormal", {"SeparateColours": "false"}), {})
 
     def test_judge(self):
@@ -175,7 +176,7 @@ class FakeGame:
 
     def __init__(self, separate):
         self.separate = separate
-        self.settings = {"SharedStorage": False, "SeparateColours": True, "CrystalsTogether": False}
+        self.settings = {"SharedStorage": False, "SeparateColours": False, "CrystalsTogether": False}
         self.players = []  # [{name, host, colour, ready}]
         self.phase = None
         self.started = False

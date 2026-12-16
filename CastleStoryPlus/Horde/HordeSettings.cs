@@ -30,7 +30,7 @@ internal static class HordeSettings
 
 	internal static bool CurrentSharedStorage { get; set; }
 
-	internal static bool CurrentSeparateColours { get; set; } = true;
+	internal static bool CurrentSeparateColours { get; set; }
 
 	internal static bool CurrentSharedBuildings { get; set; }
 
@@ -47,7 +47,7 @@ internal static class HordeSettings
 	{
 		CrystalsTogether = config.Bind("Horde", "CrystalsTogether", false, "Invasion with several players: every team's crystal spawns next to the others, so the castle is built together.");
 		SharedStorage = config.Bind("Horde", "SharedStorage", false, "Allies use each other's stockpiles and weapon racks as their own.");
-		SeparateColours = config.Bind("Horde", "SeparateColours", true, "Co-op Invasion: every player picks their own colour (own bricktrons and crystal), all in one team; the game's presets put everyone in one colour. Applies to multiplayer Invasion; a saved game with several colours always loads with them.");
+		SeparateColours = config.Bind("Horde", "SeparateColours", false, "Co-op Invasion: every player picks their own colour (own bricktrons and crystal), all in one team; the game's presets put everyone in one colour (off, the default: as the game). Applies to multiplayer Invasion; a saved game with several colours always loads with them, and may not load cleanly without the mod.");
 		SharedBuildings = config.Bind("Horde", "SharedBuildings", false, "Allied players see each other's blueprints (build orders) as their own; each player keeps their own crystal.");
 		StrengthMultiplier = config.Bind("Horde", "StrengthMultiplier", 1f, new ConfigDescription("Corruptron health, damage and wave size relative to the game's own.", new AcceptableValueRange<float>(0.5f, 3f)));
 		PerPlayerStrength = config.Bind("Horde", "PerPlayerStrength", HordeRules.DefaultPerPlayer, new ConfigDescription("Enemies get this much stronger for every player beyond the first: strength x (1 + this x (players - 1)); 0.5 = +50 % per extra player, 0 = off. Applies to the enemy settings only (Invasion waves, Conquest raids).", new AcceptableValueRange<float>(HordeRules.LeastPerPlayer, HordeRules.MostPerPlayer)));
@@ -97,6 +97,18 @@ internal static class HordeSettings
 		CurrentSharedBuildings = values.SharedBuildings;
 		CurrentStrengthMultiplier = values.StrengthMultiplier;
 		CurrentPerPlayerStrength = values.PerPlayerStrength;
+	}
+
+	// A client before its host's values arrive: the defaults (the game's own rules), never its own config, which is not
+	// the host's and would make it simulate other rules for the first seconds.
+	internal static void ResetToDefaults()
+	{
+		CurrentCrystalsTogether = (bool)CrystalsTogether.DefaultValue;
+		CurrentSharedStorage = (bool)SharedStorage.DefaultValue;
+		CurrentSeparateColours = (bool)SeparateColours.DefaultValue;
+		CurrentSharedBuildings = (bool)SharedBuildings.DefaultValue;
+		CurrentStrengthMultiplier = (float)StrengthMultiplier.DefaultValue;
+		CurrentPerPlayerStrength = (float)PerPlayerStrength.DefaultValue;
 	}
 
 	// The loaded save's settings become the host's own (the config), before the host changes one of them: the others keep the

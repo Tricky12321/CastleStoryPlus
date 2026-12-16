@@ -16,7 +16,7 @@ namespace CastleStoryPlus.Horde;
 [Feature(Features.HordeLobby, Features.HordeLobbyInfo)]
 internal static class HordeSync
 {
-	// The game's own messages end at 63; ModMessages gives 200-216 an ignoring handler on every client.
+	// The game's own messages end at 63; ModMessages gives the mod's numbers an ignoring handler on every client.
 	private const short SyncMessage = 201;
 
 	private const float BroadcastSeconds = 3f;
@@ -99,10 +99,10 @@ internal static class HordeSync
 		}
 		if (IsClient)
 		{
-			// Until the host's values arrive (a few seconds after joining at most) the client's own stand in.
+			// Until the host's values arrive (a few seconds after joining at most) the defaults stand in.
 			if (!_received)
 			{
-				HordeSettings.ResetToLocal();
+				HordeSettings.ResetToDefaults();
 			}
 			return;
 		}

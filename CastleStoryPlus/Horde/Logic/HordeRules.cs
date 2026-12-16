@@ -16,7 +16,7 @@ internal static class HordeRules
 
 	internal const float MostPerPlayer = 1f;
 
-	internal const float DefaultPerPlayer = 0.5f;
+	internal const float DefaultPerPlayer = 0f;
 
 	internal static readonly float[] PerPlayerSteps = { 0f, 0.25f, 0.5f, 0.75f, 1f };
 
