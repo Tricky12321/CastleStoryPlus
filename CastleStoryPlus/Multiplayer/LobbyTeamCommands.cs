@@ -27,7 +27,7 @@ internal static class LobbyTeamCommands
 		if (!command.Valid)
 		{
 			string how = (command.Kind == ChatCommandKind.Teams) ? "/teams takes no number." : "Wrong team number: /team N, N from 0 to " + (ChatCommands.TeamSlots - 1) + ".";
-			sender.CallRpcServerNewChatMessage(ChatCommands.Colour(how));
+			ChatCommands.Reply(sender, how);
 			return true;
 		}
 		if (command.Kind == ChatCommandKind.Team)
@@ -37,7 +37,7 @@ internal static class LobbyTeamCommands
 		}
 		if (!senderIsHost)
 		{
-			sender.CallRpcServerNewChatMessage(ChatCommands.Colour(sender.playerName + " has no rights to issue this command!"));
+			ChatCommands.Reply(sender, sender.playerName + " has no rights to issue this command!");
 			return true;
 		}
 		List<LobbyPlayer> players = new List<LobbyPlayer>(UNetManager.instance.LobbyPlayerList);

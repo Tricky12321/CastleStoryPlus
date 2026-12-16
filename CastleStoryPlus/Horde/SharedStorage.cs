@@ -318,7 +318,10 @@ internal static class SharedStorageStoreToolPatch
 			return;
 		}
 		ToolRack rack = _rack.GetComponent<ToolRack>();
-		__result = rack != null && rack.recepteur.HasRoomForAllOf(labor.Profession.toolbag) && rack.HasRoomForKit();
+		// Room for the bricktron's gear, or for its whole kit as one bundle (KitBundles' own patch only looks at the
+		// bricktron's own stands).
+		__result = rack != null && ((rack.recepteur.HasRoomForAllOf(labor.Profession.toolbag) && rack.HasRoomForKit())
+			|| (Plugin.IsEnabled(Features.KitBundles) && Army.KitBundles.HasRoomForBundleOf(rack, labor)));
 	}
 }
 

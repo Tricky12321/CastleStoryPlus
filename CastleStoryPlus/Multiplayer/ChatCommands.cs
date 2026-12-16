@@ -54,6 +54,33 @@ internal static class ChatCommands
 		return "<color=#" + Brix.UI.Builder.Menu.BaseMenu.HexCastleYellow + ">" + text + "</color>";
 	}
 
+	// The host's answer to a lobby command, in the chat of the player who typed it only (the game's chat call goes to
+	// every player): the same message the game's own call sends, to that player's connection.
+	internal static void Reply(LobbyPlayer to, string text)
+	{
+		if (to == null)
+		{
+			return;
+		}
+		if (to.isLocalPlayer || to.connectionToClient == null)
+		{
+			Local(text);
+			return;
+		}
+		NetworkIdentity identity = to.GetComponent<NetworkIdentity>();
+		if (identity == null)
+		{
+			return;
+		}
+		NetworkWriter writer = new NetworkWriter();
+		writer.StartMessage(2);
+		writer.WritePackedUInt32((uint)LobbyPlayer.kRpcRpcServerNewChatMessage);
+		writer.Write(identity.netId);
+		writer.Write(Colour(text));
+		writer.FinishMessage();
+		to.connectionToClient.SendWriter(writer, 0);
+	}
+
 	// A line only this player's own chat shows (the host's reply to itself).
 	internal static void Local(string text)
 	{

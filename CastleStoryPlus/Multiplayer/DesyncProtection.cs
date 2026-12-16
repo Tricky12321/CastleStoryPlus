@@ -33,7 +33,7 @@ namespace CastleStoryPlus.Multiplayer;
 [Feature(Features.DesyncProtection, Features.DesyncProtectionInfo)]
 internal sealed class DesyncProtection : MonoBehaviour
 {
-	// The game's own messages end at 63; Castle Story Plus uses 200 and 201 (WildPlants, MarketQueue).
+	// The game's own messages end at 63; the mod's are 200 and up (ModMessages: WildPlants 200, HordeSync 201, ...).
 	private const short ToClients = 202;
 
 	private const short ToHost = 203;

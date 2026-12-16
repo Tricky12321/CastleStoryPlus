@@ -44,6 +44,8 @@ internal sealed class OwnerTint : MonoBehaviour
 
 	private readonly List<GameObject> _queue = new List<GameObject>();
 
+	private readonly List<GameObject> _gone = new List<GameObject>();
+
 	private readonly List<Renderer> _renderers = new List<Renderer>();
 
 	private readonly HashSet<Transform> _contents = new HashSet<Transform>();
@@ -83,6 +85,20 @@ internal sealed class OwnerTint : MonoBehaviour
 	{
 		_queue.Clear();
 		_next = 0;
+		// Storages destroyed since the last round (a dictionary key that is a destroyed object compares equal to null).
+		_gone.Clear();
+		foreach (GameObject key in Done.Keys)
+		{
+			if (key == null)
+			{
+				_gone.Add(key);
+			}
+		}
+		foreach (GameObject key in _gone)
+		{
+			Done.Remove(key);
+		}
+		_gone.Clear();
 		AutoList list = BrixSingleton<AutoList>.Instance;
 		if (list == null)
 		{

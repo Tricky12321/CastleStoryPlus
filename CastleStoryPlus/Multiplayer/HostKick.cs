@@ -27,7 +27,7 @@ internal static class HostKick
 		}
 		if (!senderIsHost || !command.Valid)
 		{
-			sender.CallRpcServerNewChatMessage(ChatCommands.Colour(senderIsHost ? "/kick needs a name." : sender.playerName + " has no rights to issue this command!"));
+			ChatCommands.Reply(sender, senderIsHost ? "/kick needs a name." : sender.playerName + " has no rights to issue this command!");
 			return true;
 		}
 		List<LobbyPlayer> others = new List<LobbyPlayer>();
@@ -43,7 +43,7 @@ internal static class HostKick
 		int at = ChatCommandRules.FindName(names, command.Argument);
 		if (at < 0)
 		{
-			sender.CallRpcServerNewChatMessage(ChatCommands.Colour(Why(at, command.Argument)));
+			ChatCommands.Reply(sender, Why(at, command.Argument));
 			return true;
 		}
 		UNetManager.instance.KickPlayer(others[at]);

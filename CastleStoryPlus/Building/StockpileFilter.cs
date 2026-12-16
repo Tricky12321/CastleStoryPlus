@@ -63,18 +63,25 @@ internal static class StockpileFilter
 		{
 			return null;
 		}
-		List<GameObject> selected = new List<GameObject>();
+		// Asked every frame by the window: one list, kept.
+		List<GameObject> selected = SelectedScratch;
+		selected.Clear();
 		UIGameSelector.GetSelectedOfType(ref selected, SelectionType.DynamicObjects);
+		Recepteur found = null;
 		foreach (GameObject go in selected)
 		{
 			Recepteur recepteur = (go != null) ? go.GetComponent<Recepteur>() : null;
 			if (recepteur != null && !recepteur.Released && EmptyStockpile.IsStorage(recepteur) && Affiliation.BelongsToMe(go))
 			{
-				return recepteur;
+				found = recepteur;
+				break;
 			}
 		}
-		return null;
+		selected.Clear();
+		return found;
 	}
+
+	private static readonly List<GameObject> SelectedScratch = new List<GameObject>();
 
 	// The name of the resource as the filter window shows it, or null for one it does not list.
 	internal static string NameOf(Ressource resource)

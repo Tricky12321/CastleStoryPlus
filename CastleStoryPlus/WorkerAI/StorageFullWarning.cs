@@ -15,7 +15,8 @@ namespace CastleStoryPlus.WorkerAI;
 // "Stockpiles full": when workers of the local team keep failing to find a stockpile for what they carry (the game's
 // NoCorrespondingStorage, from harvest, quarry and clean-up goals), the player is told once in the game's chat, naming
 // the resource, and not again for [Storage] FullWarningCooldown seconds. The game only showed a thought over each
-// worker and the crew tried again and again. The AI runs on the host, so the host is the one told (StorageFullWatch).
+// worker and the crew tried again and again. The AI runs on the host, which counts per team (StorageFullWatch) and
+// tells the team's own player: in its own chat, or a client's chat alone.
 [Feature(Features.StorageFullWarning, Features.StorageFullWarningInfo)]
 internal static class StorageFullWarning
 {
@@ -25,7 +26,7 @@ internal static class StorageFullWarning
 
 	private static ConfigEntry<float> _cooldown;
 
-	private static readonly Dictionary<Type, StorageFullWatch> Watches = new Dictionary<Type, StorageFullWatch>();
+	private static readonly Dictionary<Faction, Dictionary<Type, StorageFullWatch>> Watches = new Dictionary<Faction, Dictionary<Type, StorageFullWatch>>();
 
 	private static void Enable()
 	{
@@ -42,25 +43,61 @@ internal static class StorageFullWarning
 			return;
 		}
 		Faction faction = labor.faction;
-		if (faction == null || !faction.IsOwnedByMe)
+		if (faction == null || faction.isAI || !UnityEngine.Networking.NetworkServer.active)
 		{
 			return;
 		}
+		if (!Watches.TryGetValue(faction, out Dictionary<Type, StorageFullWatch> watches))
+		{
+			watches = new Dictionary<Type, StorageFullWatch>();
+			Watches[faction] = watches;
+		}
 		Ressource carried = (labor.recepteur != null) ? labor.recepteur.FirstResource() : null;
 		Type key = (carried != null) ? carried.GetType() : typeof(Ressource);
-		if (!Watches.TryGetValue(key, out StorageFullWatch watch))
+		if (!watches.TryGetValue(key, out StorageFullWatch watch))
 		{
 			watch = new StorageFullWatch();
-			Watches[key] = watch;
+			watches[key] = watch;
 		}
 		if (!watch.Record(UnityEngine.Time.time, _failures.Value, _window.Value, _cooldown.Value))
 		{
 			return;
 		}
 		string what = (carried != null) ? StockpileFilter.NameOf(carried) : null;
-		string text = "Castle Story Plus: stockpiles are full" + ((what != null) ? " for " + what.ToLowerInvariant() : string.Empty) + ", workers cannot store what they carry. Build more stockpiles or empty some.";
-		Plugin.Log.LogInfo("StorageFullWarning: " + text);
-		GameSignals.Invoke(UNetManager.LobbyNewChatMessage, text);
+		string text = "stockpiles are full" + ((what != null) ? " for " + what.ToLowerInvariant() : string.Empty) + ", workers cannot store what they carry. Build more stockpiles or empty some.";
+		Plugin.Log.LogInfo("StorageFullWarning: " + faction.name + ": " + text);
+		Tell(faction, text);
+	}
+
+	// The team's own player: the host's in its own chat, a client's in that client's chat alone.
+	private static void Tell(Faction faction, string text)
+	{
+		if (faction.IsOwnedByMe)
+		{
+			Multiplayer.ChatCommands.Local(text);
+			return;
+		}
+		UnityEngine.Networking.NetworkConnection connection = null;
+		foreach (User user in UnityEngine.Object.FindObjectsOfType<User>())
+		{
+			if (user != null && user.faction == faction && user.connectionToClient != null)
+			{
+				connection = user.connectionToClient;
+				break;
+			}
+		}
+		if (connection == null || UNetManager.instance == null)
+		{
+			return;
+		}
+		foreach (Brix.Network.LobbyPlayer player in UNetManager.instance.LobbyPlayerList)
+		{
+			if (player != null && player.connectionToClient == connection)
+			{
+				Multiplayer.ChatCommands.Reply(player, text);
+				return;
+			}
+		}
 	}
 }
 
