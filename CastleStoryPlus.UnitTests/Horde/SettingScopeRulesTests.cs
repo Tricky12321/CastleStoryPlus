@@ -63,7 +63,9 @@ public class SettingScopeRulesTests
 	[Test]
 	public void AGroupShowsOnlyWhereOneOfItsSettingsApplies()
 	{
-		Assert.That(GroupApplies(Group.Game, "sandbox", false, false), Is.True);
+		// The game group has no setting for one player alone: shared storage and buildings need allies.
+		Assert.That(GroupApplies(Group.Game, "sandbox", false, false), Is.False);
+		Assert.That(GroupApplies(Group.Game, "sandbox", true, true), Is.True);
 		Assert.That(GroupApplies(Group.Enemies, "sandbox", true, true), Is.False);
 		Assert.That(GroupApplies(Group.Enemies, "invasion", false, false), Is.True);
 		Assert.That(GroupApplies(Group.Game, "tutorial", true, true), Is.False);
