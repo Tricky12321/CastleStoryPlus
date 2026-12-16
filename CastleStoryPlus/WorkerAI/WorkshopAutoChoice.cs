@@ -20,9 +20,9 @@ internal static class WorkshopAutoChoice
 {
 	private const int SetHash = 1129595377;
 
-	// A sync var bit CraftingState does not use (FuelChoice 0x04000000, WorkshopFetchRange 0x08000000, WorkshopPriority
-	// 0x10000000, WideRecipeIds 0x20000000, CraftLoopLimit 0x40000000).
-	internal const uint DirtyBit = 0x02000000u;
+	// ObjectExtras' channel (the switch travels in a mod message of its own, not in the workshop's sync data, so a
+	// player of another release never misreads that).
+	internal const byte Channel = 2;
 
 	private static readonly HashSet<CraftingState> Off = new HashSet<CraftingState>();
 
@@ -31,6 +31,27 @@ internal static class WorkshopAutoChoice
 		GameSession.OnLeave(Off.Clear);
 		NetworkBehaviour.RegisterCommandDelegate(typeof(UNetProjectCmd), SetHash, InvokeSet);
 		GameUi.GameMenuItems.Extend(AddToMenu);
+		Multiplayer.ObjectExtras.Register(new Multiplayer.ObjectExtras.Channel
+		{
+			Id = Channel,
+			All = Owners,
+			Write = (NetworkBehaviour owner, NetworkWriter writer) => writer.Write(Takes(owner as CraftingState)),
+			Read = (GameObject go, NetworkReader reader) => Set(go.GetComponent<CraftingState>(), reader.ReadBoolean())
+		});
+	}
+
+	// The workshops with the switch off.
+	private static IEnumerable<NetworkBehaviour> Owners()
+	{
+		List<NetworkBehaviour> owners = new List<NetworkBehaviour>();
+		foreach (CraftingState state in Off)
+		{
+			if (state != null)
+			{
+				owners.Add(state);
+			}
+		}
+		return owners;
 	}
 
 	private static void AddToMenu(GameUi.GameMenuModel menu)
@@ -84,10 +105,7 @@ internal static class WorkshopAutoChoice
 		{
 			Off.Add(state);
 		}
-		if (NetworkServer.active)
-		{
-			state.SetDirtyBit(DirtyBit);
-		}
+		Multiplayer.ObjectExtras.MarkDirty(Channel, state);
 	}
 
 	// Sets it here and, on a client, on the host.
@@ -99,7 +117,8 @@ internal static class WorkshopAutoChoice
 		}
 		Set(state, takes);
 		UNetProjectCmd cmd = (User.LocalUser != null) ? User.LocalUser.GetComponent<UNetProjectCmd>() : null;
-		if (cmd == null || cmd.isServer)
+		// An older host has no receiver for the command.
+		if (cmd == null || cmd.isServer || !Multiplayer.PeerMessages.HostKnows(Multiplayer.ObjectExtras.Message))
 		{
 			return;
 		}
@@ -126,30 +145,6 @@ internal static class WorkshopAutoChoice
 			return;
 		}
 		Set(station.GetComponent<CraftingState>(), takes);
-	}
-}
-
-// Network: after the game's and the other features' data, in the initial state and every update.
-[Feature(Features.ResourceTargets, Features.ResourceTargetsInfo)]
-[HarmonyPatch(typeof(CraftingState), nameof(CraftingState.OnSerialize))]
-internal static class WorkshopAutoChoiceWritePatch
-{
-	[HarmonyPriority(Priority.Last)]
-	private static void Postfix(CraftingState __instance, NetworkWriter writer, ref bool __result)
-	{
-		writer.Write(WorkshopAutoChoice.Takes(__instance));
-		__result = true;
-	}
-}
-
-[Feature(Features.ResourceTargets, Features.ResourceTargetsInfo)]
-[HarmonyPatch(typeof(CraftingState), nameof(CraftingState.OnDeserialize))]
-internal static class WorkshopAutoChoiceReadPatch
-{
-	[HarmonyPriority(Priority.Last)]
-	private static void Postfix(CraftingState __instance, NetworkReader reader)
-	{
-		WorkshopAutoChoice.Set(__instance, reader.ReadBoolean());
 	}
 }
 

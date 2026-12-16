@@ -17,8 +17,8 @@ namespace CastleStoryPlus.WorkerAI;
 // Resource targets (the "Priorities" window): per team, a minimum and a maximum stock for each resource of
 // ResourcePriority's table, and whether the workshops queue recipes on their own (WorkshopTargets) or are only
 // weighed. Kept like the priorities themselves: the host holds them, saves them with the world (an extra
-// "resourceTargets" property on the faction) and sends them with the faction's data (after the priorities); a client
-// sets its own team's at once and tells the host.
+// "resourceTargets" property on the faction) and sends them to the players in a mod message of its own (ObjectExtras);
+// a client sets its own team's at once and tells the host.
 //
 // What a target does, on the host (TargetRules): a resource under its minimum is wanted most (+2 priority steps),
 // over its maximum it waits (-2 steps, never down to "never"). That moves
@@ -32,6 +32,9 @@ namespace CastleStoryPlus.WorkerAI;
 internal static class ResourceTargets
 {
 	private const int SetHash = 1129595273;
+
+	// ObjectExtras' channel.
+	internal const byte Channel = 3;
 
 	// In place of a kind in the client's message: the workshops' mode (min 1 = they queue on their own), all targets
 	// cleared.
@@ -81,6 +84,10 @@ internal static class ResourceTargets
 	// basics: "wood:20-60,planks:20-60,stone:30-200,plants:20-80,rope:10-30,fabric:10-30,rawIron:10-60,iron:10-40,orange:10-60".
 	private const string StartDefault = "";
 
+	private const string OldStartDefault = "wood:20-60,planks:20-60,stone:30-200,plants:20-80,rope:10-30,fabric:10-30,rawIron:10-60,iron:10-40,orange:10-60";
+
+	private const string OldStartDefaultNoMax = "wood:20-0,planks:20-0,bricks:20-0,stone:10-0,plants:20-0,rope:10-0,fabric:10-0,rawIron:10-0,iron:10-0,orange:10-0";
+
 	internal static bool Enabled
 	{
 		get { return _on; }
@@ -90,7 +97,24 @@ internal static class ResourceTargets
 	{
 		_on = true;
 		NetworkBehaviour.RegisterCommandDelegate(typeof(UNetProjectCmd), SetHash, InvokeSet);
+		Multiplayer.ObjectExtras.Register(new Multiplayer.ObjectExtras.Channel
+		{
+			Id = Channel,
+			All = Owners,
+			Write = (NetworkBehaviour owner, NetworkWriter writer) => Write(owner as Faction, writer),
+			Read = (GameObject go, NetworkReader reader) => Read(go.GetComponent<Faction>(), reader)
+		});
 		_start = Plugin.Cfg.Bind("ResourcePriority", "StartTargets", StartDefault, "The targets (minimum-maximum, 0 = none) each team starts a new game with, e.g. wood:20-60,stone:30-200; empty (the default): none. Only a new game gets them; a game loaded from a save keeps its own.");
+		// The first defaults listed start targets (two versions of the list): a config still holding one gets none, once.
+		ConfigEntry<bool> moved = Plugin.Cfg.Bind("ResourcePriority", "StartTargetsMovedToNone", false, "Set when StartTargets was moved from its first default list to none.");
+		if (!moved.Value)
+		{
+			if (_start.Value == OldStartDefault || _start.Value == OldStartDefaultNoMax)
+			{
+				_start.Value = StartDefault;
+			}
+			moved.Value = true;
+		}
 		GameSession.OnLeave(() =>
 		{
 			Teams.Clear();
@@ -99,10 +123,35 @@ internal static class ResourceTargets
 		});
 	}
 
+	// The teams with targets (what a player who just came needs).
+	private static IEnumerable<NetworkBehaviour> Owners()
+	{
+		List<NetworkBehaviour> owners = new List<NetworkBehaviour>();
+		foreach (Faction faction in Teams.Keys)
+		{
+			if (faction != null)
+			{
+				owners.Add(faction);
+			}
+		}
+		return owners;
+	}
+
+	// The switch turned off in a running game: the targets stay (and are saved) but move nothing; on again, they do.
+	private static void Disable()
+	{
+		_on = false;
+	}
+
+	private static void Resume()
+	{
+		_on = true;
+	}
+
 	// Host: a player's team without targets of its own (a new game) gets the start targets, once.
 	internal static void Start(Faction faction)
 	{
-		if (!NetworkServer.active || faction == null || faction.isAI || !Started.Add(faction) || Teams.ContainsKey(faction))
+		if (!_on || !NetworkServer.active || faction == null || faction.isAI || !Started.Add(faction) || Teams.ContainsKey(faction))
 		{
 			return;
 		}
@@ -327,10 +376,7 @@ internal static class ResourceTargets
 	{
 		// The job board's memos of asks that came to nothing, as a changed priority does.
 		JobBoard.RoutesChanged();
-		if (NetworkServer.active)
-		{
-			faction.SetDirtyBit(ResourcePriorityNetwork.DirtyBit);
-		}
+		Multiplayer.ObjectExtras.MarkDirty(Channel, faction);
 	}
 
 	// The local player's team: shown at once, then sent to the host.
@@ -356,7 +402,8 @@ internal static class ResourceTargets
 	private static void Send(int kind, int min, int max)
 	{
 		UNetProjectCmd cmd = (User.LocalUser != null) ? User.LocalUser.GetComponent<UNetProjectCmd>() : null;
-		if (cmd == null || cmd.isServer)
+		// An older host has no receiver for the command.
+		if (cmd == null || cmd.isServer || !Multiplayer.PeerMessages.HostKnows(Multiplayer.ObjectExtras.Message))
 		{
 			return;
 		}
@@ -445,7 +492,8 @@ internal static class ResourceTargets
 		}
 	}
 
-	// Network, after the priorities: the mode, the number of kinds, then each one's minimum and maximum.
+	// Network, in a mod message of its own (ObjectExtras: the faction's sync data stays as a player of another release
+	// reads it): the mode, the number of kinds, then each one's minimum and maximum.
 	internal static void Write(Faction faction, NetworkWriter writer)
 	{
 		writer.Write(Auto(faction));

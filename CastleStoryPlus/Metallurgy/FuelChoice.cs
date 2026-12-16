@@ -16,15 +16,15 @@ namespace CastleStoryPlus.Metallurgy;
 
 // A furnace's fuel: Auto (coal first, as before), Coal only or Crystal only (FuelRules), set per furnace in a row at
 // the bottom of its menu. Kept per workshop, saved with it (an extra "fuelMode" property) and synced to multiplayer
-// clients like WorkshopFetchRange's range; clients send changes to the host. A furnace not set has [Metallurgy]
+// clients in a mod message of its own (ObjectExtras, so a player of another release never misreads the workshop's
+// sync data); clients send changes to the host. A furnace not set has [Metallurgy]
 // DefaultFuel.
 internal static class FuelChoice
 {
 	private const int SetFuelHash = 1129595241;
 
-	// A sync var bit CraftingState does not use (WideRecipeIds, CraftLoopLimit, WorkshopPriority and
-	// WorkshopFetchRange use 0x20000000, 0x40000000, 0x10000000 and 0x08000000).
-	internal const uint DirtyBit = 0x04000000u;
+	// ObjectExtras' channel.
+	internal const byte Channel = 1;
 
 	private static readonly string[] Names = { "Auto", "Coal", "Crystal" };
 
@@ -48,6 +48,27 @@ internal static class FuelChoice
 		GameSession.OnLeave(Modes.Clear);
 		NetworkBehaviour.RegisterCommandDelegate(typeof(UNetProjectCmd), SetFuelHash, InvokeSetFuel);
 		GameUi.GameMenuItems.Extend(AddToMenu);
+		Multiplayer.ObjectExtras.Register(new Multiplayer.ObjectExtras.Channel
+		{
+			Id = Channel,
+			All = Owners,
+			Write = (NetworkBehaviour owner, NetworkWriter writer) => writer.WritePackedUInt32((uint)(Raw(owner as CraftingState) + 1)),
+			Read = (GameObject go, NetworkReader reader) => Set(go.GetComponent<CraftingState>(), (int)reader.ReadPackedUInt32() - 1)
+		});
+	}
+
+	// The furnaces set to something else than the default.
+	private static IEnumerable<NetworkBehaviour> Owners()
+	{
+		List<NetworkBehaviour> owners = new List<NetworkBehaviour>();
+		foreach (CraftingState state in Modes.Keys)
+		{
+			if (state != null)
+			{
+				owners.Add(state);
+			}
+		}
+		return owners;
 	}
 
 	// The C# in-game menu: a "Fuel" row under the recipes of a furnace, the three modes side by side.
@@ -130,10 +151,7 @@ internal static class FuelChoice
 			}
 			Modes[state] = mode;
 		}
-		if (NetworkServer.active)
-		{
-			state.SetDirtyBit(DirtyBit);
-		}
+		Multiplayer.ObjectExtras.MarkDirty(Channel, state);
 	}
 
 	// The value saved and synced: the furnace's own mode, or -1 for the default.
@@ -151,7 +169,8 @@ internal static class FuelChoice
 		}
 		Set(state, (int)mode);
 		UNetProjectCmd cmd = (User.LocalUser != null) ? User.LocalUser.GetComponent<UNetProjectCmd>() : null;
-		if (cmd == null || cmd.isServer)
+		// An older host has no receiver for the command.
+		if (cmd == null || cmd.isServer || !Multiplayer.PeerMessages.HostKnows(Multiplayer.ObjectExtras.Message))
 		{
 			return;
 		}
@@ -178,31 +197,6 @@ internal static class FuelChoice
 			return;
 		}
 		Set(station.GetComponent<CraftingState>(), (int)FuelRules.FromRaw(raw, FuelMode.Auto));
-	}
-}
-
-// Network: the mode after the game's and the other features' data, in the initial state and every update (between
-// WorkshopFetchRange's and WorkshopPriority's).
-[Feature(Features.Metallurgy, Features.MetallurgyInfo)]
-[HarmonyPatch(typeof(CraftingState), nameof(CraftingState.OnSerialize))]
-internal static class FuelChoiceWritePatch
-{
-	[HarmonyPriority(Priority.VeryLow)]
-	private static void Postfix(CraftingState __instance, NetworkWriter writer, ref bool __result)
-	{
-		writer.WritePackedUInt32((uint)(FuelChoice.Raw(__instance) + 1));
-		__result = true;
-	}
-}
-
-[Feature(Features.Metallurgy, Features.MetallurgyInfo)]
-[HarmonyPatch(typeof(CraftingState), nameof(CraftingState.OnDeserialize))]
-internal static class FuelChoiceReadPatch
-{
-	[HarmonyPriority(Priority.VeryLow)]
-	private static void Postfix(CraftingState __instance, NetworkReader reader)
-	{
-		FuelChoice.Set(__instance, (int)reader.ReadPackedUInt32() - 1);
 	}
 }
 

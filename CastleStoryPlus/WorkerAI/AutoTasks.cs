@@ -75,7 +75,7 @@ internal sealed class AutoTasks : MonoBehaviour
 
 	private void Update()
 	{
-		if (!NetworkServer.active || Time.time < _at)
+		if (!NetworkServer.active || !ResourceTargets.Enabled || Time.time < _at)
 		{
 			return;
 		}

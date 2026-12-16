@@ -578,7 +578,6 @@ internal static class ResourcePriority
 		{
 			writer.WritePackedUInt32((uint)Get(faction, i));
 		}
-		ResourceTargets.Write(faction, writer);
 	}
 
 	internal static void Read(Faction faction, NetworkReader reader)
@@ -592,7 +591,6 @@ internal static class ResourcePriority
 				Set(faction, i, priority);
 			}
 		}
-		ResourceTargets.Read(faction, reader);
 	}
 }
 
