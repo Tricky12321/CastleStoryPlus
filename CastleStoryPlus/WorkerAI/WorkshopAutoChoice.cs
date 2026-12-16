@@ -60,7 +60,7 @@ internal static class WorkshopAutoChoice
 		settings.Add(new GameUi.UiChoice
 		{
 			Id = "workshopAutoQueue",
-			Visible = () => Selected() != null,
+			Visible = () => Selected() != null && (NetworkServer.active || Multiplayer.PeerMessages.HostKnows(Multiplayer.ObjectExtras.Message)),
 			Label = () => "Auto queue",
 			Options = new[] { "On", "Off" },
 			Selected = () => Takes(Selected()) ? 0 : 1,

@@ -41,7 +41,8 @@ internal static class SettingScope
 		// Whether the player's own no-go zones are drawn all the time.
 		"NoGoZones.AlwaysShow",
 		// Bookkeeping: an old default of this config file was moved.
-		"RangedReposition.MovedTo5"
+		"RangedReposition.MovedTo5", "Horde.DefaultsMovedToGame", "Workers.ScarcityBoostMovedToOff",
+		"ResourcePriority.StartTargetsMovedToNone"
 	};
 
 	// Features that only change what this player sees, hears or presses, or how this machine starts, loads, saves and

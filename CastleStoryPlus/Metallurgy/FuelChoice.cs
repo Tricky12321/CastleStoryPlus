@@ -102,7 +102,8 @@ internal static class FuelChoice
 	private static bool IsFurnace()
 	{
 		CraftingStation station = GameUi.GameUiState.Station;
-		return station != null && station.inventory != null && station.inventory.needsHeat;
+		// A client of a host that cannot take the choice has no row.
+		return station != null && station.inventory != null && station.inventory.needsHeat && (NetworkServer.active || Multiplayer.PeerMessages.HostKnows(Multiplayer.ObjectExtras.Message));
 	}
 
 	private static CraftingState Selected()

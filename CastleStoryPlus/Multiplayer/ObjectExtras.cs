@@ -13,8 +13,11 @@ namespace CastleStoryPlus.Multiplayer;
 // everything after it. So it travels in a message of its own (225), which goes only to players that have a handler for
 // it (PeerMessages):
 // - the host sends an object's data of a channel when a feature marks it changed (MarkDirty), a few times a second;
-// - a client asks for every object's data when a level is ready (an empty message: the host answers that client).
-// A feature registers its channel in Enable(); an object the client does not have (yet) is passed by.
+// - a client asks for every object's data when its level is ready (an empty message: the host answers that client), for a
+//   player who joins a running game; and the host sends every object's data to every player once its own level is ready
+//   (after the players' loading), for a game the players load together.
+// A feature registers its channel in Enable(); data for an object the client does not have yet is kept and tried again
+// for PendingSeconds (the object may be spawned a moment later).
 [Feature]
 internal static class ObjectExtras
 {
@@ -23,6 +26,38 @@ internal static class ObjectExtras
 	private const byte AskAll = 255;
 
 	private const float SendSeconds = 0.25f;
+
+	private const float PendingSeconds = 30f;
+
+	// A channel and an object: the key of the changed objects (a struct of its own, compared without boxing).
+	private struct Key : IEquatable<Key>
+	{
+		public byte Channel;
+
+		public NetworkBehaviour Owner;
+
+		public bool Equals(Key other)
+		{
+			return Channel == other.Channel && ReferenceEquals(Owner, other.Owner);
+		}
+
+		public override bool Equals(object obj)
+		{
+			return obj is Key other && Equals(other);
+		}
+
+		public override int GetHashCode()
+		{
+			return (Owner != null ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Owner) : 0) * 31 + Channel;
+		}
+	}
+
+	private sealed class Pending
+	{
+		public ExtrasNetMessage Message;
+
+		public float Until;
+	}
 
 	internal sealed class Channel
 	{
@@ -62,9 +97,12 @@ internal static class ObjectExtras
 
 	private static readonly Dictionary<byte, Channel> Channels = new Dictionary<byte, Channel>();
 
-	private static readonly HashSet<KeyValuePair<byte, NetworkBehaviour>> Dirty = new HashSet<KeyValuePair<byte, NetworkBehaviour>>();
+	private static readonly HashSet<Key> Dirty = new HashSet<Key>();
 
-	private static readonly List<KeyValuePair<byte, NetworkBehaviour>> Sending = new List<KeyValuePair<byte, NetworkBehaviour>>();
+	private static readonly List<Key> Sending = new List<Key>();
+
+	// A client: data for objects it did not have yet.
+	private static readonly List<Pending> Waiting = new List<Pending>();
 
 	private static bool _server;
 
@@ -83,11 +121,23 @@ internal static class ObjectExtras
 		{
 			_levelReady = true;
 			_asked = false;
+			// The host's level is ready after its players loaded: everything goes to every player once.
+			if (NetworkServer.active)
+			{
+				foreach (Channel channel in Channels.Values)
+				{
+					foreach (NetworkBehaviour owner in channel.All())
+					{
+						MarkDirty(channel.Id, owner);
+					}
+				}
+			}
 		});
 		GameSession.OnLeave(() =>
 		{
 			_levelReady = false;
 			Dirty.Clear();
+			Waiting.Clear();
 		});
 	}
 
@@ -101,7 +151,7 @@ internal static class ObjectExtras
 	{
 		if (NetworkServer.active && owner != null)
 		{
-			Dirty.Add(new KeyValuePair<byte, NetworkBehaviour>(channel, owner));
+			Dirty.Add(new Key { Channel = channel, Owner = owner });
 		}
 	}
 
@@ -120,9 +170,9 @@ internal static class ObjectExtras
 				Sending.Clear();
 				Sending.AddRange(Dirty);
 				Dirty.Clear();
-				foreach (KeyValuePair<byte, NetworkBehaviour> entry in Sending)
+				foreach (Key entry in Sending)
 				{
-					ExtrasNetMessage message = Make(entry.Key, entry.Value);
+					ExtrasNetMessage message = Make(entry.Channel, entry.Owner);
 					if (message == null)
 					{
 						continue;
@@ -157,6 +207,10 @@ internal static class ObjectExtras
 				client.UnregisterHandler(Message);
 			}
 			client.RegisterHandler(Message, ClientReceived);
+		}
+		if (Waiting.Count > 0)
+		{
+			RetryWaiting();
 		}
 		// Once per level, as soon as the host is known to read the request.
 		if (!_asked && _levelReady && PeerMessages.HostKnows(Message))
@@ -205,12 +259,41 @@ internal static class ObjectExtras
 		{
 			return;
 		}
+		// A newer message for the same object replaces one still waiting.
+		Waiting.RemoveAll((Pending pending) => pending.Message.Channel == message.Channel && pending.Message.Id == message.Id);
+		if (!Apply(message))
+		{
+			Waiting.Add(new Pending { Message = message, Until = Time.unscaledTime + PendingSeconds });
+		}
+	}
+
+	// The data on its object; false when the client does not have the object (yet).
+	private static bool Apply(ExtrasNetMessage message)
+	{
+		if (!Channels.TryGetValue(message.Channel, out Channel channel))
+		{
+			return true;
+		}
 		GameObject go = ClientScene.FindLocalObject(message.Id);
 		if (go == null)
 		{
-			return;
+			return false;
 		}
 		channel.Read(go, new NetworkReader(message.Data));
+		return true;
+	}
+
+	private static void RetryWaiting()
+	{
+		float now = Time.unscaledTime;
+		for (int i = Waiting.Count - 1; i >= 0; i--)
+		{
+			Pending pending = Waiting[i];
+			if (now > pending.Until || Apply(pending.Message))
+			{
+				Waiting.RemoveAt(i);
+			}
+		}
 	}
 }
 
