@@ -30,7 +30,7 @@ internal static class SmartDistribution
 
 	private static void Enable()
 	{
-		_scarcity = Plugin.Cfg.Bind("Workers", "ScarcityBoost", true, "A resource the team has none of in its stockpiles goes up 2 priority steps, one it has little of (under ScarceBelow) 1 step, so the workers get a bit of everything that is short going instead of sticking to one resource. 0 (never) stays never. Needs the ResourcePriority feature.");
+		_scarcity = Plugin.Cfg.Bind("Workers", "ScarcityBoost", false, "Off by default (as the game). On: a resource the team has none of in its stockpiles goes up 2 priority steps, one it has little of (under ScarceBelow) 1 step, so the workers get a bit of everything that is short going instead of sticking to one resource. 0 (never) stays never. Needs the ResourcePriority feature.");
 		_scarceBelow = Plugin.Cfg.Bind("Workers", "ScarceBelow", DistributionRules.DefaultScarceBelow, new ConfigDescription("Under this many in stock a resource counts as short.", new AcceptableValueRange<int>(1, 500)));
 		GameSession.OnLeave(() => Short.Clear());
 	}
@@ -80,7 +80,7 @@ internal static class SmartDistribution
 
 // A task's priority for a worker: moved by the target of the resource the task yields (ResourceTargets). A locked task
 // stays locked.
-[Feature(Features.ResourcePriority, Features.ResourcePriorityInfo)]
+[Feature(Features.ResourceTargets, Features.ResourceTargetsInfo)]
 [HarmonyPatch(typeof(Project), nameof(Project.PriorityInput))]
 internal static class SmartDistributionProjectPatch
 {
@@ -93,10 +93,12 @@ internal static class SmartDistributionProjectPatch
 	}
 }
 
-[Feature(Features.ResourcePriority, Features.ResourcePriorityInfo)]
+[Feature(Features.ResourceTargets, Features.ResourceTargetsInfo)]
 [HarmonyPatch(typeof(CraftingStation), nameof(CraftingStation.PriorityInput))]
 internal static class SmartDistributionWorkshopPatch
 {
+	// After WorkshopPriorityInputPatch, which sets the workshop's own priority: the target moves that one.
+	[HarmonyPriority(Priority.Last)]
 	private static void Postfix(CraftingStation __instance, Labor labor, ref ProjectPriority __result)
 	{
 		if (__result.manualBias > (float)ProjectPriority.Bias.Locked)

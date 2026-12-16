@@ -130,7 +130,7 @@ internal static class WorkshopAutoChoice
 }
 
 // Network: after the game's and the other features' data, in the initial state and every update.
-[Feature(Features.ResourcePriority, Features.ResourcePriorityInfo)]
+[Feature(Features.ResourceTargets, Features.ResourceTargetsInfo)]
 [HarmonyPatch(typeof(CraftingState), nameof(CraftingState.OnSerialize))]
 internal static class WorkshopAutoChoiceWritePatch
 {
@@ -142,7 +142,7 @@ internal static class WorkshopAutoChoiceWritePatch
 	}
 }
 
-[Feature(Features.ResourcePriority, Features.ResourcePriorityInfo)]
+[Feature(Features.ResourceTargets, Features.ResourceTargetsInfo)]
 [HarmonyPatch(typeof(CraftingState), nameof(CraftingState.OnDeserialize))]
 internal static class WorkshopAutoChoiceReadPatch
 {
@@ -154,7 +154,7 @@ internal static class WorkshopAutoChoiceReadPatch
 }
 
 // Saves: an extra "autoQueueOff" property on the workshop's CraftingState.
-[Feature(Features.ResourcePriority, Features.ResourcePriorityInfo)]
+[Feature(Features.ResourceTargets, Features.ResourceTargetsInfo)]
 [HarmonyPatch(typeof(DefaultGameContractResolver), nameof(DefaultGameContractResolver.GenerateDefaultMonoBehaviourContract))]
 internal static class WorkshopAutoChoiceSave
 {

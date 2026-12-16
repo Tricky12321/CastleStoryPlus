@@ -26,7 +26,7 @@ namespace CastleStoryPlus.WorkerAI;
 // rocks, brimstone: pyrite), as the tree farm makes its own. Once the stock is at its goal the task is taken away
 // again; a task of the player's is never touched. A task of these the player deleted leaves that resource alone for
 // 10 minutes. Coal and blue crystal need a quarry: not set up here.
-[Feature(Features.ResourcePriority, Features.ResourcePriorityInfo)]
+[Feature(Features.ResourceTargets, Features.ResourceTargetsInfo)]
 internal sealed class AutoTasks : MonoBehaviour
 {
 	private const float Seconds = 10f;

@@ -20,7 +20,7 @@ namespace CastleStoryPlus.WorkerAI;
 // (not saved: after a load they are the player's), and a recipe the workshop is working on is left to finish. With
 // "priority only" nothing is queued or taken off; the targets weigh the queued recipes either way
 // (ResourceTargets.TaskAdjust).
-[Feature(Features.ResourcePriority, Features.ResourcePriorityInfo)]
+[Feature(Features.ResourceTargets, Features.ResourceTargetsInfo)]
 internal sealed class WorkshopTargets : MonoBehaviour
 {
 	private const float Seconds = 5f;
@@ -563,7 +563,7 @@ internal sealed class WorkshopTargets : MonoBehaviour
 	}
 }
 
-[Feature(Features.ResourcePriority, Features.ResourcePriorityInfo)]
+[Feature(Features.ResourceTargets, Features.ResourceTargetsInfo)]
 [HarmonyPatch(typeof(CraftingLabor), nameof(CraftingLabor.Initialize))]
 internal static class WorkshopTargetsLaborPatch
 {
@@ -573,7 +573,7 @@ internal static class WorkshopTargetsLaborPatch
 	}
 }
 
-[Feature(Features.ResourcePriority, Features.ResourcePriorityInfo)]
+[Feature(Features.ResourceTargets, Features.ResourceTargetsInfo)]
 [HarmonyPatch(typeof(CraftingLabor), nameof(CraftingLabor.FinishRecipe))]
 internal static class WorkshopTargetsFinishPatch
 {
@@ -584,7 +584,7 @@ internal static class WorkshopTargetsFinishPatch
 	}
 }
 
-[Feature(Features.ResourcePriority, Features.ResourcePriorityInfo)]
+[Feature(Features.ResourceTargets, Features.ResourceTargetsInfo)]
 [HarmonyPatch(typeof(CraftingLabor), nameof(CraftingLabor.ClearOrderQueue))]
 internal static class WorkshopTargetsClearPatch
 {

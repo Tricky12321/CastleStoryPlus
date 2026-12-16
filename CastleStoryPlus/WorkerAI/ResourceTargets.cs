@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using BepInEx.Configuration;
+using Brix.Assets;
+using Brix.Engine;
 using Brix.Game;
 using Brix.Game.AI;
 using Brix.Game.Components;
@@ -26,7 +28,7 @@ namespace CastleStoryPlus.WorkerAI;
 //     blocks, a harvest area by its trees, plants and rocks, a workshop by what its recipe makes), so two tasks of the
 //     same priority are told apart by what the team lacks, not by which was made first.
 // A resource without a target is as before.
-[Feature(Features.ResourcePriority, Features.ResourcePriorityInfo)]
+[Feature(Features.ResourceTargets, Features.ResourceTargetsInfo)]
 internal static class ResourceTargets
 {
 	private const int SetHash = 1129595273;
@@ -72,18 +74,23 @@ internal static class ResourceTargets
 
 	private static ConfigEntry<string> _start;
 
-	// Small stocks of the basics, a minimum and a maximum each; nothing on steel, cogs, glass, coal, blue crystal.
-	private const string StartDefault = "wood:20-60,planks:20-60,stone:30-200,plants:20-80,rope:10-30,fabric:10-30,rawIron:10-60,iron:10-40,orange:10-60";
+	// The feature is on: the targets move priorities and tasks. Off, a save's targets are kept but do nothing.
+	private static bool _on;
+
+	// None by default: a team is as in the game until its player sets a target. An example of small stocks of the
+	// basics: "wood:20-60,planks:20-60,stone:30-200,plants:20-80,rope:10-30,fabric:10-30,rawIron:10-60,iron:10-40,orange:10-60".
+	private const string StartDefault = "";
+
+	internal static bool Enabled
+	{
+		get { return _on; }
+	}
 
 	private static void Enable()
 	{
+		_on = true;
 		NetworkBehaviour.RegisterCommandDelegate(typeof(UNetProjectCmd), SetHash, InvokeSet);
-		_start = Plugin.Cfg.Bind("ResourcePriority", "StartTargets", StartDefault, "The targets (minimum-maximum, 0 = none) each team starts a new game with; the rest (steel, cogs, glass, coal, blue crystal...) none. Empty: no start targets. A game loaded from a save keeps its own.");
-		// The first start targets had no maximums (a test build): a config that still holds them gets the new ones.
-		if (_start.Value == "wood:20-0,planks:20-0,bricks:20-0,stone:10-0,plants:20-0,rope:10-0,fabric:10-0,rawIron:10-0,iron:10-0,orange:10-0")
-		{
-			_start.Value = StartDefault;
-		}
+		_start = Plugin.Cfg.Bind("ResourcePriority", "StartTargets", StartDefault, "The targets (minimum-maximum, 0 = none) each team starts a new game with, e.g. wood:20-60,stone:30-200; empty (the default): none. Only a new game gets them; a game loaded from a save keeps its own.");
 		GameSession.OnLeave(() =>
 		{
 			Teams.Clear();
@@ -96,6 +103,12 @@ internal static class ResourceTargets
 	internal static void Start(Faction faction)
 	{
 		if (!NetworkServer.active || faction == null || faction.isAI || !Started.Add(faction) || Teams.ContainsKey(faction))
+		{
+			return;
+		}
+		// A loaded game keeps what it had, also a save from before the targets.
+		Brix.Assets.Asset_Map map = GameParam.Map;
+		if (map == null || !map.IsNewGame())
 		{
 			return;
 		}
@@ -133,12 +146,12 @@ internal static class ResourceTargets
 
 	internal static bool Has(Faction faction, int kind)
 	{
-		return TargetRules.HasTarget(Min(faction, kind), Max(faction, kind));
+		return _on && TargetRules.HasTarget(Min(faction, kind), Max(faction, kind));
 	}
 
 	internal static bool Any(Faction faction)
 	{
-		return faction != null && Teams.TryGetValue(faction, out Team team) && team.Count > 0;
+		return _on && faction != null && Teams.TryGetValue(faction, out Team team) && team.Count > 0;
 	}
 
 	// What the team's storage holds of a kind (an ally's too with shared storage), a second old at most.
