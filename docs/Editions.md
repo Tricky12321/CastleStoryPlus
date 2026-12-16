@@ -231,6 +231,7 @@ switched off on the host no edition is sent either.
 | `ResourceList` | Out | A new resource display |
 | `ResourcePriority` | Out | A new gameplay control |
 | `ResourceReservation` | In | Worker AI: no two workers fetch the same items |
+| `ResourceTargets` | Out | Worker AI: per-team resource targets, workshop auto-queue |
 | `RespawnCost` | Out | Balance: a flat respawn price |
 | `RespawnStatus` | Out | A new information display |
 | `Retreat` | Out | A new combat behaviour |

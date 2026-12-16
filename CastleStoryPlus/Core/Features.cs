@@ -485,7 +485,7 @@ internal static class Features
 
 	public const string HordeStrength = "HordeStrength";
 
-	public const string HordeStrengthInfo = "Invasion and Conquest: the host's horde strength (0.5x to 3x, 1x = the game's own) scales the enemy waves' (Conquest: the attacks on a player's crystal; not the crystals' defenders) size (up to [HordeStrength] MaxWaveUnits enemies), health and damage; it grows by [Horde] PerPlayerStrength (50% by default) for every player beyond the first; above 1x a wave comes from two sides (second spawn point, [HordeStrength] Flanking). Host only; the lobby's choice is sent to every player.";
+	public const string HordeStrengthInfo = "Invasion and Conquest: the host's horde strength (0.5x to 3x, 1x = the game's own) scales the enemy waves' (Conquest: the attacks on a player's crystal; not the crystals' defenders) size (up to [HordeStrength] MaxWaveUnits enemies), health and damage; it grows by [Horde] PerPlayerStrength (0 by default) for every player beyond the first; with a strength chosen above 1x a wave comes from two sides (second spawn point, [HordeStrength] Flanking). Host only; the lobby's choice is sent to every player.";
 
 	public const string SpawnDistance = "SpawnDistance";
 
@@ -505,7 +505,7 @@ internal static class Features
 
 	public const string StuckReset = "StuckReset";
 
-	public const string StuckResetInfo = "Failsafe for a hanging worker: one that has not moved for 10 seconds in a walking task (60 in any other) has its task cancelled and puts down what it carries, then starts afresh ([StuckReset] Seconds, LongSeconds). A free worker with no task for 30 seconds has its search for work restarted ([StuckReset] IdleSeconds). Also: a worker whose tasks fail four times in a row lets go of them (and is taken off its task when it happens again), a task whose target fell off the map ends, and the settings page has a button that resets all bricktrons. A task that ignores every cancel (a worker stood by a weapon stand for 15 minutes) is dropped by force and the worker's behaviour restarted: after [StuckReset] HardSeconds (30) on a cancelled task, 3 seconds after the reset, and when a player's order waits behind a task that can be interrupted.";
+	public const string StuckResetInfo = "Failsafe for a hanging worker: one that has not moved for 10 seconds in a walking task (60 in any other) has its task cancelled and puts down what it carries, then starts afresh ([StuckReset] Seconds, LongSeconds). Also: a worker whose tasks fail four times in a row lets go of them (and is taken off its task when it happens again), a task whose target fell off the map ends, and the settings page has a button that resets all bricktrons. A task that ignores every cancel (a worker stood by a weapon stand for 15 minutes) is dropped by force and the worker's behaviour restarted: after [StuckReset] HardSeconds (30) on a cancelled task, 3 seconds after the reset, and when a player's order waits behind a task that can be interrupted.";
 
 	public const string LoadRelief = "LoadRelief";
 
@@ -733,11 +733,11 @@ internal static class Features
 
 	public const string SeparateColours = "SeparateColours";
 
-	public const string SeparateColoursInfo = "Co-op Invasion: every player gets a colour of their own (own bricktrons and crystal) in one allied team, instead of the game's one colour for everyone (the host's choice in the lobby, [Horde] SeparateColours; four colours, so a fifth player shares one). The starting crystals then always stand together (a row, a triangle or a square). A saved game with several colours loads with them. Single player and other game modes: as the game does.";
+	public const string SeparateColoursInfo = "Co-op Invasion: every player gets a colour of their own (own bricktrons and crystal) in one allied team, instead of the game's one colour for everyone (the host's choice in the lobby, [Horde] SeparateColours, off by default; four colours, so a fifth player shares one). The starting crystals then always stand together (a row, a triangle or a square). A saved game with several colours loads with them. Single player and other game modes: as the game does.";
 
 	public const string LastCrystalStanding = "LastCrystalStanding";
 
-	public const string LastCrystalStandingInfo = "Invasion with several players: the allies lose together when the last player's crystal falls, not when the first one does (the game ended it for a player as soon as their own or the first team's crystal exploded). Single player: as the game does.";
+	public const string LastCrystalStandingInfo = "Invasion with several players: the allies lose together when the last player's crystal falls, not when the first one does (the game ended it for a player as soon as their own or the first team's crystal exploded), and a wave targets a random standing crystal of any player, not the host's only. Single player: as the game does.";
 
 	public const string SharedBuildings = "SharedBuildings";
 
@@ -761,7 +761,7 @@ internal static class Features
 
 	public const string SmartDistribution = "SmartDistribution";
 
-	public const string SmartDistributionInfo = "Smart work sharing: a resource the team has none of goes up 2 priority steps, one it has little of (under [Workers] ScarceBelow, 10) 1 step, on top of the player's priority (0 stays never), so the workers start a bit of everything that is short instead of sticking to one resource ([Workers] ScarcityBoost). A resource with a target goes by its target instead.";
+	public const string SmartDistributionInfo = "Smart work sharing, off by default ([Workers] ScarcityBoost): a resource the team has none of goes up 2 priority steps, one it has little of (under [Workers] ScarceBelow, 10) 1 step, on top of the player's priority (0 stays never), so the workers start a bit of everything that is short instead of sticking to one resource. A resource with a target goes by its target instead.";
 
 	public const string RackSorting = "RackSorting";
 
@@ -782,4 +782,8 @@ internal static class Features
 	public const string SignalLeakLog = "SignalLeakLog";
 
 	public const string SignalLeakLogInfo = "Diagnostics: a game signal that gets too many connections (the game's \"Signal.Connect: connection overflow\") has the place it is connected from written to the log, at its first overflow and as it grows, so a leak names its source.";
+
+	public const string ResourceTargets = "ResourceTargets";
+
+	public const string ResourceTargetsInfo = "Resource targets in the \"Priorities\" window: a minimum and a maximum stock per resource; the priority the workers go by follows from the stock against the target, a task is weighed by what it mostly yields, workshops queue what is short (\"Auto\" per resource, an \"Auto queue\" switch per workshop) and a small harvest task is set up near the base for a resource under its minimum. A team without targets is as in the game; a new game starts with none unless [ResourcePriority] StartTargets lists some.";
 }
