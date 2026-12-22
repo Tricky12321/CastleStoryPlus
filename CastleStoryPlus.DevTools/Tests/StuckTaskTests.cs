@@ -107,7 +107,7 @@ internal static class StuckTaskTests
 		return (task != null && task.Giver != null) ? task.Giver.GetComponent<Goal>() : null;
 	}
 
-	// A builder on a build task with stone blueprints and the stone bricks for them close by: it takes a task of a
+	// A builder on a build task with stone blueprints and the stone bricks for them close by: it starts a task of a
 	// blueprint's goal (a task the goal counts the builder as the worker of).
 	private static IEnumerator BuilderOnGoalTask(TestContext t, XYZ site, System.Action<Labor, Task> found)
 	{
@@ -133,7 +133,8 @@ internal static class StuckTaskTests
 		Labor worker = Scenario.Bricktron(t, Occupation.Type.Builder, new XYZ(site.x - 3, site.y, site.z));
 		yield return t.Frames(5);
 		Scenario.Hire(build, worker);
-		yield return t.UntilGame(() => GoalOf(worker.CurrentTask) != null && worker.CurrentTask.Worker == worker, 30f, "the builder to take a task of a blueprint", 5f, () => t.Log(Describe(worker)));
+		// Started, not only taken (a task taken starts on the next tick): only a started task's halt runs its ending.
+		yield return t.UntilGame(() => GoalOf(worker.CurrentTask) != null && worker.CurrentTask.Worker == worker && worker.CurrentTask.TaskStartedTimestamp > 0f && worker.CurrentTask.Status == TaskProgression.Running, 30f, "the builder to start a task of a blueprint", 5f, () => t.Log(Describe(worker)));
 		found(worker, worker.CurrentTask);
 	}
 

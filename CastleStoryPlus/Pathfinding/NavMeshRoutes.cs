@@ -356,7 +356,7 @@ internal static int RoadEases;
 #if !ESSENTIALS
 	private static readonly List<XYZ> RouteCells = new List<XYZ>();
 
-	// The walks (from a place to a destination, across) whose mesh route crossed a guarded ruin, and until when that is
+	// The walks (from a place to a destination) whose mesh route crossed a guarded ruin, and until when that is
 	// taken as known: the same walk asked again (a worker's search repeated, several workers from one store) goes to the
 	// search that pays for the ruins at once, without the mesh query and route of its own. A wrong guess only costs that
 	// search, never the route.
@@ -366,10 +366,15 @@ internal static int RoadEases;
 
 	private static readonly Dictionary<long, float> Crossings = new Dictionary<long, float>();
 
+	// Each place in 32 bits (11 across, 10 up, 11 across): a place that shares its key with another only costs a search.
 	private static long CrossingKey(TerrainPathNode origin, XYZ destination)
 	{
-		XYZ from = origin.RepresentativePosition;
-		return ((long)(ushort)from.x << 48) | ((long)(ushort)from.z << 32) | ((long)(ushort)destination.x << 16) | (ushort)destination.z;
+		return ((long)PlaceBits(origin.RepresentativePosition) << 32) | PlaceBits(destination);
+	}
+
+	private static uint PlaceBits(XYZ p)
+	{
+		return ((uint)p.x & 0x7FFu) << 21 | ((uint)p.y & 0x3FFu) << 11 | ((uint)p.z & 0x7FFu);
 	}
 
 	private static bool CrossedRuinLately(SearchPathRequest request, TerrainPathNode origin)

@@ -152,7 +152,7 @@ internal static class StoppedBehaviour
 	}
 
 	// A bricktron the player steers by hand (the game's manual override switches its behaviour off).
-	private static bool Possessed(Labor labor)
+	internal static bool Possessed(Labor labor)
 	{
 		CharacterControllerOverride manual = labor.GetComponent<CharacterControllerOverride>();
 		return manual != null && manual.isPossessed;
@@ -203,7 +203,7 @@ internal static class StoppedBehaviour
 	// Host: starts the behaviour of a player's bricktron again when it has stopped. True when it had.
 	internal static bool Revive(Labor labor, string reason)
 	{
-		if (!Watched(labor))
+		if (!Watched(labor) || Possessed(labor))
 		{
 			return false;
 		}
@@ -253,11 +253,31 @@ internal static class StoppedBehaviour
 	// go of everything.
 	internal static void Restart(Labor labor, Task keepOrder, bool keepQueued)
 	{
+		bool spawned = false;
+		try
+		{
+			LetGoAndRestart(labor, keepOrder, keepQueued, ref spawned);
+		}
+		finally
+		{
+			if (!spawned && labor.Tree != null)
+			{
+				// Something in the restart threw: the old tree may be halted already, so the bricktron gets its fresh
+				// tree all the same rather than none that runs.
+				labor.TreeRun = labor.Tree.Spawn();
+				labor.ErrorHappened = false;
+				labor.enabled = true;
+			}
+		}
+	}
+
+	private static void LetGoAndRestart(Labor labor, Task keepOrder, bool keepQueued, ref bool spawned)
+	{
 		Task current = labor.CurrentTask;
 		bool orderHadWorker = keepOrder != null && keepOrder.Worker != null;
 		bool halted = true;
 		NodeRun old = labor.TreeRun;
-		if (current != null && current.result == TaskResult.Succes && (current.Status == TaskProgression.NotStarted || current.Status == TaskProgression.Running))
+		if (current != null && current.result == TaskResult.Succes && current.Status == TaskProgression.Running)
 		{
 			// A task's result is Succes until something sets it: one halted mid-way ends cancelled, as the game's abort
 			// ends it (no reward or sound of a task done, no next task predicted from it).
@@ -281,10 +301,10 @@ internal static class StoppedBehaviour
 		{
 			letGo |= LetGo(labor, labor.CurrentTask);
 		}
-		if (!halted && !letGo && current != null)
+		if (!halted && !letGo && current != null && current.Worker != null)
 		{
-			// The task's own ending did not run: what was held until the end of its work (the game's reservations) is
-			// let go of as its ending would have.
+			// The task's own ending did not run (a task whose goal's EndWork ran has no worker left): what was held
+			// until the end of its work (the game's reservations) is let go of as its ending would have.
 			labor.signal.WorkEnded.Invoke();
 		}
 		// The halt's endings may have queued a next task (a prediction): any next task but the kept order is let go of.
@@ -313,6 +333,7 @@ internal static class StoppedBehaviour
 		labor.TreeRun = labor.Tree.Spawn();
 		labor.ErrorHappened = false;
 		labor.enabled = true;
+		spawned = true;
 		Errors.Remove(labor);
 		Seen.Remove(labor);
 		if (order == null)

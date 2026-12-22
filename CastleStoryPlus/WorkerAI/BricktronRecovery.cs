@@ -441,17 +441,21 @@ internal sealed class BricktronRecovery : MonoBehaviour
 	// Host: drops the worker's current task whatever it is stuck in. The behaviour tree of a worker is halted and made
 	// again, as the game makes it when it starts (the unit's decisions begin afresh), through StoppedBehaviour.Restart:
 	// the task ends as the game ends one, its goal and the worker's reservations are let go, and what the worker carries
-	// stays in its hands. keepOrder: the worker's queued task (a player's order) is kept, and becomes its task at once;
-	// the orders queued behind it stay either way. A worker whose behaviour has stopped is left to StoppedBehaviour's
+	// stays in its hands. keepOrder: the worker's queued task is kept, and becomes its task at once (a queued player's
+	// order is kept either way); the orders queued behind it stay either way. A bricktron the player steers by hand is
+	// left alone. A worker whose behaviour has stopped is left to StoppedBehaviour's
 	// watch, which starts it again with its own wait between starts. True when the task was dropped.
 	internal static bool ForceFree(Labor labor, string why, bool keepOrder)
 	{
 		Task task = (labor != null) ? labor.CurrentTask : null;
-		if (task == null || labor.IsNullOrReleased() || labor.IsPhasedOut || labor.Operable != null || labor.Tree == null || StoppedBehaviour.WillRevive(labor))
+		if (task == null || labor.IsNullOrReleased() || labor.IsPhasedOut || labor.Operable != null || labor.Tree == null || StoppedBehaviour.WillRevive(labor) || StoppedBehaviour.Possessed(labor))
 		{
 			return false;
 		}
-		Task order = keepOrder ? labor.PendingTask : null;
+		// A player's order queued behind the task is kept also when the drop was not for it (it came in after the cancel).
+		Task pending = labor.PendingTask;
+		bool playersOrder = pending != null && pending.InitialPackage != null && pending.InitialPackage.DecisionSource == Labor.DecisionSource.User;
+		Task order = (keepOrder || playersOrder) ? pending : null;
 		Cancelled.Remove(labor);
 		StoppedBehaviour.Restart(labor, order, true);
 		Forced++;
