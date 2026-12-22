@@ -168,12 +168,12 @@ internal sealed class DesyncProtection : MonoBehaviour
 			{
 				client.UnregisterHandler(ToClients);
 			}
-			client.RegisterHandler(ToClients, msg => Received(msg, HostVoter));
+			client.RegisterHandler(ToClients, ModMessages.Guard("DesyncProtection", msg => Received(msg, HostVoter)));
 		}
 		if (NetworkServer.active)
 		{
 			NetworkServer.UnregisterHandler(ToHost);
-			NetworkServer.RegisterHandler(ToHost, msg => Received(msg, msg.conn.connectionId));
+			NetworkServer.RegisterHandler(ToHost, ModMessages.Guard("DesyncProtection", msg => Received(msg, msg.conn.connectionId)));
 		}
 		_active = true;
 		_nextCheck = Time.realtimeSinceStartup + Math.Max(_interval.Value, 5f);

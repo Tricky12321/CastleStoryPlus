@@ -98,6 +98,7 @@ public class SettingScopeTests
 	[TestCase(Features.SignalLeakLog)]
 	[TestCase(Features.LeaveGameGuard)]
 	[TestCase(Features.EditorCameraSave)]
+	[TestCase(Features.HostSettings)]
 	public void FeaturesOfThePlayersOwnViewAndMachineArePersonal(string feature)
 	{
 		Assert.That(SettingScope.IsPersonal(SettingScope.FeaturesSection, feature), Is.True);

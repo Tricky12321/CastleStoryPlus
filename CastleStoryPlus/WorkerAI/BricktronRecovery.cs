@@ -203,6 +203,11 @@ internal sealed class BricktronRecovery : MonoBehaviour
 		{
 			return "Not connected to a host.";
 		}
+		// A host without the mod (or before it said its version) has no handler: the message would cost it the rest of the packet.
+		if (!Multiplayer.PeerMessages.HostKnows(ResetMessage))
+		{
+			return "The host does not have Castle Story Plus (or has not said its version yet): your bricktrons were not reset.";
+		}
 		// UNet drops the message when the client is not connected (its error goes to Unity's log only, not BepInEx's).
 		if (!client.Send(ResetMessage, new ResetNetMessage()))
 		{

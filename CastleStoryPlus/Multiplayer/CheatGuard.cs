@@ -46,6 +46,10 @@ internal static class CheatGuard
 
 	private static float _nextWarning;
 
+	// The host: the connections that have had message 207, so a player who connects gets it at once (it says the host's
+	// edition and last message number, which the player waits for before it sends the host anything of the mod's).
+	private static readonly HashSet<NetworkConnection> Told = new HashSet<NetworkConnection>();
+
 	private sealed class CheatsMessage : MessageBase
 	{
 		public bool Allowed;
@@ -167,13 +171,42 @@ internal static class CheatGuard
 			{
 				client.UnregisterHandler(SyncMessage);
 			}
-			client.RegisterHandler(SyncMessage, Received);
+			client.RegisterHandler(SyncMessage, ModMessages.Guard("CheatGuard", Received));
 		}
-		if (NetworkServer.active && Neo.IsMultiplayer && (_changed || Time.unscaledTime >= _nextBroadcast))
+		if (!NetworkServer.active || !Neo.IsMultiplayer)
+		{
+			Told.Clear();
+			return;
+		}
+		if (_changed || Time.unscaledTime >= _nextBroadcast)
 		{
 			_changed = false;
 			_nextBroadcast = Time.unscaledTime + BroadcastSeconds;
 			NetworkServer.SendToAll(SyncMessage, new CheatsMessage { Allowed = _hostAllows || !Plugin.IsEnabled(Features.CheatGuard) });
+			Told.Clear();
+			MarkTold(false);
+		}
+		else
+		{
+			MarkTold(true);
+		}
+	}
+
+	// Every connection is noted as told; with send, one not noted yet gets message 207 now (a player who just connected).
+	private static void MarkTold(bool send)
+	{
+		for (int i = 0; i < NetworkServer.connections.Count; i++)
+		{
+			NetworkConnection connection = NetworkServer.connections[i];
+			if (connection == null || !connection.isConnected || !Told.Add(connection))
+			{
+				continue;
+			}
+			// The host's own client (a local connection) shares the host's game.
+			if (send && connection.hostId != -1)
+			{
+				connection.Send(SyncMessage, new CheatsMessage { Allowed = _hostAllows || !Plugin.IsEnabled(Features.CheatGuard) });
+			}
 		}
 	}
 

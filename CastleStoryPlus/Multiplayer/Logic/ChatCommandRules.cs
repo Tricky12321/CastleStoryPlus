@@ -28,7 +28,7 @@ internal struct ChatCommand
 	internal bool Valid;
 }
 
-// The chat commands of the lobby and the game (/teams, /team N, /kick NAME, /pause, /stats), read from a message and
+// The chat commands of the lobby and the game (/teams, /team N, /kick NAME or #N, /pause, /stats), read from a message and
 // the names and teams they act on. Pure. /teams and /team are multiplayer-plus's (see CREDITS.md).
 internal static class ChatCommandRules
 {
@@ -76,39 +76,76 @@ internal static class ChatCommandRules
 		return teams;
 	}
 
-	// The index of the name a /kick means: an exact match (any case), else the one name that starts with it, else the
-	// one that contains it. -1: no such name; -2: several fit.
+	// The index of the name a /kick means: an exact match (any case), else "#N" (the N-th name, from 1: the number the
+	// host is shown when several names fit), else the one name that starts with it, else the one that contains it.
+	// -1: no such name; -2: several fit (Fitting lists them).
 	internal static int FindName(IList<string> names, string typed)
 	{
-		if (names == null || string.IsNullOrEmpty(typed))
+		List<int> fitting = Fitting(names, typed);
+		if (fitting.Count == 0)
 		{
 			return -1;
 		}
-		for (int pass = 0; pass < 3; pass++)
+		return (fitting.Count == 1) ? fitting[0] : -2;
+	}
+
+	// The indexes of the names that fit what was typed, at the first step that finds any (see FindName).
+	internal static List<int> Fitting(IList<string> names, string typed)
+	{
+		List<int> found = new List<int>();
+		if (names == null || string.IsNullOrEmpty(typed))
 		{
-			int found = -1;
+			return found;
+		}
+		for (int pass = 0; pass < 4; pass++)
+		{
+			if (pass == 1)
+			{
+				int number = Number(typed);
+				if (number >= 1 && number <= names.Count)
+				{
+					found.Add(number - 1);
+					return found;
+				}
+				continue;
+			}
 			for (int i = 0; i < names.Count; i++)
 			{
 				string name = names[i] ?? string.Empty;
 				bool fits = (pass == 0) ? string.Equals(name, typed, StringComparison.OrdinalIgnoreCase)
-					: (pass == 1) ? name.StartsWith(typed, StringComparison.OrdinalIgnoreCase)
+					: (pass == 2) ? name.StartsWith(typed, StringComparison.OrdinalIgnoreCase)
 					: name.IndexOf(typed, StringComparison.OrdinalIgnoreCase) >= 0;
-				if (!fits)
+				if (fits)
 				{
-					continue;
+					found.Add(i);
 				}
-				if (found >= 0)
-				{
-					found = -2;
-					break;
-				}
-				found = i;
 			}
-			if (found != -1)
+			if (found.Count > 0)
 			{
 				return found;
 			}
 		}
-		return -1;
+		return found;
+	}
+
+	// The answer when several names fit: each with the number /kick #N takes.
+	internal static string Several(IList<string> names, List<int> fitting, string typed)
+	{
+		List<string> listed = new List<string>();
+		foreach (int i in fitting)
+		{
+			listed.Add("#" + (i + 1) + " " + names[i]);
+		}
+		return "More than one player fits \"" + typed + "\": " + string.Join(", ", listed.ToArray()) + ". Type /kick #N with the number of the one you mean.";
+	}
+
+	// "#3": 3; anything else: 0.
+	private static int Number(string typed)
+	{
+		if (typed.Length < 2 || typed[0] != '#')
+		{
+			return 0;
+		}
+		return int.TryParse(typed.Substring(1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int number) ? number : 0;
 	}
 }

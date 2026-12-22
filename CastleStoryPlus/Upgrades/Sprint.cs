@@ -300,7 +300,8 @@ internal sealed class Sprint : MonoBehaviour
 		if (command != null && command.Units.Count > 0)
 		{
 			NetworkClient client = (UNetManager.instance != null) ? UNetManager.instance.LocalNetworkClient : null;
-			if (client != null)
+			// Only to a host that has a handler for it (a vanilla host would lose the rest of the packet).
+			if (client != null && Multiplayer.PeerMessages.HostKnows(CommandMessage))
 			{
 				client.Send(CommandMessage, command);
 			}

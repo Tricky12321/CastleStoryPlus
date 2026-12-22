@@ -101,7 +101,7 @@ internal sealed class NetworkWatch : MonoBehaviour
 			if (!_serverHandler)
 			{
 				_serverHandler = true;
-				NetworkServer.RegisterHandler(Message, HostReceived);
+				NetworkServer.RegisterHandler(Message, ModMessages.Guard("NetworkWatch", HostReceived));
 			}
 			if (now >= _nextBeat)
 			{
@@ -130,7 +130,7 @@ internal sealed class NetworkWatch : MonoBehaviour
 			{
 				client.UnregisterHandler(Message);
 			}
-			client.RegisterHandler(Message, ClientReceived);
+			client.RegisterHandler(Message, ModMessages.Guard("NetworkWatch", ClientReceived));
 		}
 		if (now >= _nextBeat && PeerMessages.HostKnows(Message))
 		{

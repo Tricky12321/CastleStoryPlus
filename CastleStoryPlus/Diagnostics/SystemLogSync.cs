@@ -152,7 +152,8 @@ internal static class SystemLogSync
 			return;
 		}
 		NetworkClient client = (UNetManager.instance != null) ? UNetManager.instance.LocalNetworkClient : null;
-		if (client == null || !client.isConnected)
+		// Only to a host that has a handler for it (0.11.4 on; an older host would lose the rest of the packet).
+		if (client == null || !client.isConnected || !Multiplayer.PeerMessages.HostKnows(RequestMessage))
 		{
 			return;
 		}

@@ -23,6 +23,22 @@ internal static class VersionRules
 		return parts.Length >= 2 && Leading(parts[0], out major) && Leading(parts[1], out minor);
 	}
 
+	// The patch number of a version text ("0.11.4" 4, "v0.11.4-beta" 4); 0 when there is none.
+	internal static int Patch(string version)
+	{
+		if (string.IsNullOrEmpty(version))
+		{
+			return 0;
+		}
+		string text = version.Trim();
+		if (text.Length > 0 && (text[0] == 'v' || text[0] == 'V'))
+		{
+			text = text.Substring(1);
+		}
+		string[] parts = text.Split('.');
+		return (parts.Length >= 3 && Leading(parts[2], out int patch)) ? patch : 0;
+	}
+
 	// Whether two versions are of one release (same major and minor). A version that cannot be read is not held against
 	// the other: no warning for what cannot be judged.
 	internal static bool SameRelease(string a, string b)

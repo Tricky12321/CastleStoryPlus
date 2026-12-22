@@ -42,4 +42,13 @@ public class VersionRulesTests
 		Assert.That(minor, Is.EqualTo(14));
 		Assert.That(VersionRules.TryRelease("a.b", out _, out _), Is.False);
 	}
+	[Test]
+	public void ThePatchNumberIsRead()
+	{
+		Assert.That(VersionRules.Patch("0.11.4"), Is.EqualTo(4));
+		Assert.That(VersionRules.Patch("v0.11.5-beta"), Is.EqualTo(5));
+		Assert.That(VersionRules.Patch("0.11"), Is.EqualTo(0));
+		Assert.That(VersionRules.Patch(null), Is.EqualTo(0));
+		Assert.That(VersionRules.Patch("dev"), Is.EqualTo(0));
+	}
 }

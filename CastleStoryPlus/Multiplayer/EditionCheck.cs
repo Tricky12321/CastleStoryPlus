@@ -146,7 +146,7 @@ internal static class EditionCheck
 			_hostClient = client;
 			_hostSameRelease = VersionRules.SameRelease(hostVersion, Plugin.Version);
 			_settingsClient = sendsSettings ? client : null;
-			PeerMessages.HostSaid(client, hostLast);
+			PeerMessages.HostSaid(client, hostVersion, hostLast);
 			if (!_hostSameRelease)
 			{
 				// Not a reason to leave: the editions are the same, so the game plays; the host's settings may not reach this player.
@@ -180,7 +180,7 @@ internal static class EditionCheck
 		if (!_registered)
 		{
 			_registered = true;
-			NetworkServer.RegisterHandler(RefusedMessage, Refused);
+			NetworkServer.RegisterHandler(RefusedMessage, ModMessages.Guard("EditionCheck", Refused));
 		}
 	}
 

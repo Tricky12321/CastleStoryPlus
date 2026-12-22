@@ -1,8 +1,11 @@
+using System;
+using System.Collections.Generic;
 using Brix.Engine;
 using Brix.Game;
 using Brix.Network;
 using CastleStoryPlus.Core;
 using CastleStoryPlus.Multiplayer;
+using UnityEngine;
 using UnityEngine.Networking;
 
 namespace CastleStoryPlus.Horde;
@@ -16,7 +19,8 @@ namespace CastleStoryPlus.Horde;
 // another), and the host sends the list to everyone with its other settings (HordeSync), so every machine's stock
 // counters follow and a player who joins later gets it. A client sends only to a host that has a handler for the
 // message (PeerMessages.HostKnows). The choice is for the game being played, not saved with
-// the world or the config: a new game starts with everyone sharing.
+// the world or the config: a new game starts with everyone sharing. A client's choice goes when its connection does,
+// so a player who later gets the same faction id starts sharing as everyone does.
 // The toggle shows only with shared storage on and an allied player in the game.
 [Feature(Features.SharedStorage, Features.SharedStorageInfo)]
 internal static class StorageSharing
@@ -24,6 +28,11 @@ internal static class StorageSharing
 	private const short ShareMessage = 222;
 
 	private static bool _warnedHost;
+
+	// The host: the faction id each client's connection keeps to itself.
+	private static readonly Dictionary<NetworkConnection, int> ByConnection = new Dictionary<NetworkConnection, int>();
+
+	private static readonly List<NetworkConnection> Gone = new List<NetworkConnection>();
 
 	private sealed class ShareNetMessage : MessageBase
 	{
@@ -45,6 +54,7 @@ internal static class StorageSharing
 		GameSession.OnLeave(() =>
 		{
 			HordeSettings.OptedOutFactions.Clear();
+			ByConnection.Clear();
 			_warnedHost = false;
 		});
 		GameSession.OnLevelReady(() =>
@@ -52,9 +62,10 @@ internal static class StorageSharing
 			if (NetworkServer.active)
 			{
 				NetworkServer.UnregisterHandler(ShareMessage);
-				NetworkServer.RegisterHandler(ShareMessage, Received);
+				NetworkServer.RegisterHandler(ShareMessage, ModMessages.Guard("StorageSharing", Received));
 			}
 		});
+		Plugin.Root.AddComponent<StorageSharingDriver>();
 		GameUi.GameMenuItems.Extend((GameUi.GameMenuModel menu) =>
 		{
 			GameUi.UiSection section = menu.Settings.SectionAfter("settings", "sharedStorage", () => "Shared storage");
@@ -138,9 +149,69 @@ internal static class StorageSharing
 	{
 		ShareNetMessage message = netMsg.ReadMessage<ShareNetMessage>();
 		Faction team = NetworkServer.active ? ConnectionTeams.TeamOf(netMsg.conn) : null;
-		if (team != null)
+		if (team == null)
 		{
-			Set(team, message.Share);
+			return;
+		}
+		Set(team, message.Share);
+		if (message.Share)
+		{
+			ByConnection.Remove(netMsg.conn);
+		}
+		else
+		{
+			ByConnection[netMsg.conn] = team.ID;
+		}
+	}
+
+	// The host, now and then: the choice of a client that is gone is taken off the list.
+	internal static void HostTick()
+	{
+		if (ByConnection.Count == 0)
+		{
+			return;
+		}
+		if (!NetworkServer.active)
+		{
+			ByConnection.Clear();
+			return;
+		}
+		foreach (KeyValuePair<NetworkConnection, int> pair in ByConnection)
+		{
+			if (pair.Key == null || !pair.Key.isConnected || !NetworkServer.connections.Contains(pair.Key))
+			{
+				Gone.Add(pair.Key);
+			}
+		}
+		foreach (NetworkConnection connection in Gone)
+		{
+			int faction = ByConnection[connection];
+			ByConnection.Remove(connection);
+			if (HordeSettings.OptedOutFactions.Remove(faction))
+			{
+				Plugin.Log.LogInfo("StorageSharing: the player of faction " + faction + " left; its storage is shared again for whoever takes it");
+				SharedStorage.RefreshCounters();
+			}
+		}
+		Gone.Clear();
+	}
+}
+
+internal sealed class StorageSharingDriver : MonoBehaviour
+{
+	private void Update()
+	{
+		if (Time.frameCount % 60 != 0)
+		{
+			return;
+		}
+		try
+		{
+			StorageSharing.HostTick();
+		}
+		catch (Exception ex)
+		{
+			Plugin.Log.LogWarning("StorageSharing: " + ex.Message);
 		}
 	}
 }

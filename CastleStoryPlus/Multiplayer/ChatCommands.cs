@@ -81,6 +81,35 @@ internal static class ChatCommands
 		to.connectionToClient.SendWriter(writer, 0);
 	}
 
+	// The host's answer to a game command, in the chat of the player who typed it only: the game's chat call of the
+	// host's own player, sent to that player's connection (shown as a line of the host's).
+	internal static void Reply(User to, string text)
+	{
+		if (to == null)
+		{
+			return;
+		}
+		User host = User.LocalUser;
+		if (to == host || to.connectionToClient == null)
+		{
+			Local(text);
+			return;
+		}
+		NetworkIdentity identity = (host != null) ? host.GetComponent<NetworkIdentity>() : null;
+		if (identity == null)
+		{
+			return;
+		}
+		NetworkWriter writer = new NetworkWriter();
+		writer.StartMessage(2);
+		writer.WritePackedUInt32((uint)User.kRpcRpcNewChatMessage);
+		writer.Write(identity.netId);
+		writer.Write(host.gameObject);
+		writer.Write(Colour("Castle Story Plus: " + text));
+		writer.FinishMessage();
+		to.connectionToClient.SendWriter(writer, 0);
+	}
+
 	// A line only this player's own chat shows (the host's reply to itself).
 	internal static void Local(string text)
 	{
