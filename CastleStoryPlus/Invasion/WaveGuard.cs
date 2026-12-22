@@ -1,16 +1,26 @@
 using System.Collections.Generic;
+using Brix.Engine;
+using Brix.Lua;
+using Brix.Network;
 using CastleStoryPlus.Core;
 using MoonSharp.Interpreter;
+using UnityEngine;
+using UnityEngine.Networking;
 
 namespace CastleStoryPlus.Invasion;
 
 // Invasion (#283): a wave that cannot be made no longer stops every wave after it. The invasion script's NextWave makes
 // the wave first and only then starts the next wave's timer; when making the wave threw, the expired timer stayed, so
 // NextWave ran (and threw) again on every slow update: the countdown stood at 0:00 in red, no enemy came and no wave was
-// ever counted. Now the host calls NextWave through pcall, and when it fails (or stops with an error pcall cannot catch,
-// noticed on the next slow update) the next wave's timer is started all the same, the wave number moves on and the
-// players get the new time. The error goes to the log once per kind, with the wave and the preset's wave settings, so
-// the cause can be found. A wave that is made as usual is not touched.
+// ever counted. Now the host calls NextWave through pcall. When it fails (or stops with an error pcall cannot catch,
+// noticed on the next slow update) before the next wave's timer was made, the same wave is tried again after the
+// preset's wave time (Scouting's extra time included): its number, size and enemy level stay, so a failed wave neither
+// counts as survived nor moves the game towards its victory wave. The players get the new time in any case. Every failed
+// wave is a warning in the log; the first of each reason in a game is an error in the log and a line in the host's chat.
+// A wave that is made as usual is not touched.
+// Watchdog (host): the wave timer ran out more than WatchdogSeconds ago and the invasion's wave check has not run since
+// (an earlier update handler threw, or the invasion's set-up failed before it connected its update): that is logged
+// once a game with what to look for, as no wave can come then whatever this guard does.
 [Feature]
 internal static class WaveGuard
 {
@@ -19,52 +29,111 @@ internal static class WaveGuard
 	// The game's waves come every 10 minutes when the preset's own time cannot be read.
 	internal const int FallbackSeconds = 600;
 
-	private const int MaxLogged = 5;
+	internal const float WatchdogSeconds = 5f;
 
-	private static readonly HashSet<string> Logged = new HashSet<string>();
+	private const int MaxReasons = 10;
+
+	private static readonly HashSet<string> Reported = new HashSet<string>();
+
+	// The host's invasion script (it says so as it loads), for the watchdog and the developer tools.
+	internal static Script InvasionScript { get; private set; }
+
+	// When the invasion's wave check last ran (real time), and how often in this game.
+	internal static float LastCheck { get; private set; } = -1f;
+
+	internal static int Checks { get; private set; }
+
+	internal static int Failures { get; private set; }
+
+	internal static string LastFailure { get; private set; }
+
+	private static bool _watchdogReported;
 
 	private static void Enable()
 	{
-		// CastleStoryPlus.WaveFailed(wave, reason, duration): a wave could not be made.
+		Plugin.Root.AddComponent<WaveGuardDriver>();
+		GameSession.OnLevelReady(NewGame);
+		GameSession.OnLeave(() =>
+		{
+			InvasionScript = null;
+			NewGame();
+		});
+		// CastleStoryPlus.WaveScript(): the invasion script is loaded (only a script of the game's, with its update hooks).
+		LuaInjection.AddFunction("WaveScript", (ScriptExecutionContext context, CallbackArguments args) =>
+		{
+			Script script = context.OwnerScript;
+			if (script != null && !script.Globals.Get("hk_SlowUpdate").IsNil())
+			{
+				InvasionScript = script;
+			}
+			return DynValue.Void;
+		});
+		// CastleStoryPlus.WaveTick(): the invasion's wave check runs (once a slow update, host).
+		LuaInjection.AddFunction("WaveTick", (ScriptExecutionContext context, CallbackArguments args) =>
+		{
+			LastCheck = Time.unscaledTime;
+			Checks++;
+			return DynValue.Void;
+		});
+		// CastleStoryPlus.WaveFailed(wave, reason, timed): a wave could not be made; timed: the next wave's timer had been
+		// made before it failed.
 		LuaInjection.AddFunction("WaveFailed", (ScriptExecutionContext context, CallbackArguments args) =>
 		{
 			string wave = (args.Count > 0) ? args[0].ToPrintString() : "?";
 			string reason = (args.Count > 1) ? args[1].ToPrintString() : "unknown";
-			string duration = (args.Count > 2) ? args[2].ToPrintString() : "?";
-			Report(wave, reason, duration);
+			bool timed = args.Count > 2 && args[2].CastToBool();
+			Report(wave, reason, timed);
 			return DynValue.Void;
 		});
 		LuaInjection.AddPatch(null, File, "function _InvasionTrack()\n", LuaInjection.Mode.InsertBefore,
 			"---Castle Story Plus (WaveGuard, #283): a wave that could not be made does not stop the waves after it\n"
 			+ "cspWaveStarting = nil\n"
+			+ "if CastleStoryPlus ~= nil and CastleStoryPlus.WaveScript ~= nil then\n"
+			+ "    CastleStoryPlus.WaveScript()\n"
+			+ "end\n"
 			+ "\n"
-			+ "function cspWaveFailed(failedTimer, reason)\n"
-			+ "    if Registry.waveTimer ~= failedTimer then\n"
-			+ "        return\n"
-			+ "    end\n"
-			+ "    if CastleStoryPlus ~= nil and CastleStoryPlus.WaveFailed ~= nil then\n"
-			+ "        CastleStoryPlus.WaveFailed(Registry.waveNumber, tostring(reason), sv_Settings.waveDuration)\n"
-			+ "    end\n"
+			+ "---The time to the next wave, as NextWave gives it (the preset's wave time, Scouting's extra time)\n"
+			+ "function cspWaveSeconds()\n"
 			+ "    local seconds = tonumber(sv_Settings.waveDuration)\n"
 			+ "    if seconds == nil or seconds <= 0 then\n"
 			+ "        seconds = " + FallbackSeconds + "\n"
 			+ "    end\n"
-			+ "    Registry.waveTimer = Timer.New(seconds)\n"
-			+ "    Registry.waveTimer:Start()\n"
-			+ "    Registry.waveNumber = (tonumber(Registry.waveNumber) or 1) + 1\n"
+			+ "    if CastleStoryPlus ~= nil and CastleStoryPlus.WaveTimeFactor ~= nil then\n"
+			+ "        local factor = tonumber(CastleStoryPlus.WaveTimeFactor())\n"
+			+ "        if factor ~= nil and factor > 0 then\n"
+			+ "            seconds = seconds * factor\n"
+			+ "        end\n"
+			+ "    end\n"
+			+ "    return seconds\n"
+			+ "end\n"
+			+ "\n"
+			+ "---The wave failed: before the next wave's timer was made, the same wave comes again after the wave time (its\n"
+			+ "---number, size and level stay); the players get the time either way\n"
+			+ "function cspWaveFailed(failedTimer, reason)\n"
+			+ "    local timed = Registry.waveTimer ~= failedTimer\n"
+			+ "    if CastleStoryPlus ~= nil and CastleStoryPlus.WaveFailed ~= nil then\n"
+			+ "        CastleStoryPlus.WaveFailed(Registry.waveNumber, tostring(reason), timed)\n"
+			+ "    end\n"
+			+ "    if not timed then\n"
+			+ "        Registry.waveTimer = Timer.New(cspWaveSeconds())\n"
+			+ "        Registry.waveTimer:Start()\n"
+			+ "    end\n"
 			+ "    if IsServer() then\n"
-			+ "        _SendWaveTime(true)\n"
+			+ "        pcall(_SendWaveTime, true)\n"
 			+ "    end\n"
 			+ "end\n"
 			+ "\n");
-		// The last NextWave stopped with an error pcall does not catch (one of the game's own objects threw): its expired
-		// timer is still the one in force, the next wave is timed now.
+		// The last NextWave stopped with an error pcall does not catch (one of the game's own objects threw): it is
+		// handled now, on the next slow update.
 		LuaInjection.AddPatch(null, File, "function _InvasionTrack()\n", LuaInjection.Mode.InsertAfter,
-			"    ---Castle Story Plus (WaveGuard): the last wave stopped with an error, the next one is timed\n"
+			"    ---Castle Story Plus (WaveGuard): the wave check runs; the last wave stopped with an error, the next one is timed\n"
+			+ "    if CastleStoryPlus ~= nil and CastleStoryPlus.WaveTick ~= nil then\n"
+			+ "        CastleStoryPlus.WaveTick()\n"
+			+ "    end\n"
 			+ "    if cspWaveStarting ~= nil then\n"
 			+ "        local cspFailed = cspWaveStarting\n"
 			+ "        cspWaveStarting = nil\n"
-			+ "        cspWaveFailed(cspFailed, \"the wave stopped with an error of the game (see the log above)\")\n"
+			+ "        cspWaveFailed(cspFailed, \"the wave stopped with an error of the game (see the error before this one in the log)\")\n"
 			+ "    end\n");
 		LuaInjection.AddPatch(null, File, "            NextWave()\n", LuaInjection.Mode.Replace,
 			"            ---Castle Story Plus (WaveGuard): the next wave is timed even when this one cannot be made\n"
@@ -77,13 +146,128 @@ internal static class WaveGuard
 			+ "            end\n");
 	}
 
-	private static void Report(string wave, string reason, string duration)
+	private static void NewGame()
 	{
-		string key = reason ?? string.Empty;
-		if (Logged.Count >= MaxLogged || !Logged.Add(key))
+		Reported.Clear();
+		LastCheck = -1f;
+		Checks = 0;
+		Failures = 0;
+		LastFailure = null;
+		_watchdogReported = false;
+	}
+
+	private static void Report(string wave, string reason, bool timed)
+	{
+		Failures++;
+		LastFailure = "wave " + wave + ": " + reason;
+		string next = timed ? "the next wave is timed as usual" : "the same wave is tried again at the next wave's time";
+		Plugin.Log.LogWarning("WaveGuard: wave " + wave + " could not be made (" + reason + "); " + next);
+		if (Reported.Count >= MaxReasons || !Reported.Add(reason ?? string.Empty))
 		{
 			return;
 		}
-		Plugin.Log.LogError("WaveGuard: wave " + wave + " could not be made (" + reason + "); the next wave is timed anyway (preset wave time " + duration + " s)");
+		Plugin.Log.LogError("WaveGuard: wave " + wave + " could not be made: " + reason + " (logged once a game; please report it with this log, #283)");
+		Notice("wave " + wave + " could not be made (" + Shorten(reason) + "); " + next + ". Please report it with the game's log.");
+	}
+
+	// A line in this player's chat (the host's).
+	internal static void Notice(string text)
+	{
+		try
+		{
+			GameSignals.Invoke(UNetManager.LobbyNewChatMessage, "Castle Story Plus: " + text);
+		}
+		catch (System.Exception ex)
+		{
+			Plugin.Log.LogWarning("WaveGuard: could not show the notice in the chat: " + ex.Message);
+		}
+	}
+
+	private static string Shorten(string text)
+	{
+		if (string.IsNullOrEmpty(text))
+		{
+			return "unknown";
+		}
+		return (text.Length > 120) ? text.Substring(0, 120) + "..." : text;
+	}
+
+	// Host, once a second: the timer ran out and the wave check has not run since.
+	internal static void Watch(float now, ref float overdueSince)
+	{
+		Script script = InvasionScript;
+		if (script == null || !NetworkServer.active || _watchdogReported || Time.timeScale <= 0f)
+		{
+			overdueSince = -1f;
+			return;
+		}
+		LuaTimer timer = WaveTimer(script);
+		bool overdue = timer != null && timer._running && timer._initialized && LuaTimer.clr_RemainingSeconds(timer) <= 0f;
+		if (!overdue)
+		{
+			overdueSince = -1f;
+			return;
+		}
+		if (overdueSince < 0f)
+		{
+			overdueSince = now;
+			return;
+		}
+		if (now - overdueSince < WatchdogSeconds || (LastCheck >= 0f && now - LastCheck < WatchdogSeconds))
+		{
+			return;
+		}
+		_watchdogReported = true;
+		string last = (LastCheck < 0f) ? "it has not run once in this game" : "it last ran " + Mathf.RoundToInt(now - LastCheck) + " s ago";
+		Plugin.Log.LogError("WaveGuard: the next wave is due since " + Mathf.RoundToInt(now - overdueSince) + " s, but the invasion's wave check does not run (" + last + "; " + LuaUpdateGuard.Errors + " update handler errors in this game). The invasion's set-up or another update handler failed: see the first Lua error in the log (#283).");
+		Notice("the next wave is due but the invasion's wave check does not run, so no wave can come. Please report it with the game's log.");
+	}
+
+	// The invasion's wave timer (Registry.waveTimer), or null.
+	internal static LuaTimer WaveTimer(Script script)
+	{
+		DynValue registry = script.Globals.Get("Registry");
+		if (registry.Type != DataType.Table)
+		{
+			return null;
+		}
+		DynValue timer = registry.Table.Get("waveTimer");
+		if (timer.Type != DataType.UserData)
+		{
+			return null;
+		}
+		try
+		{
+			return timer.ToObject<LuaTimer>();
+		}
+		catch (System.Exception)
+		{
+			return null;
+		}
+	}
+}
+
+internal sealed class WaveGuardDriver : MonoBehaviour
+{
+	private float _next;
+
+	private float _overdueSince = -1f;
+
+	private void Update()
+	{
+		float now = Time.unscaledTime;
+		if (now < _next)
+		{
+			return;
+		}
+		_next = now + 1f;
+		try
+		{
+			WaveGuard.Watch(now, ref _overdueSince);
+		}
+		catch (System.Exception ex)
+		{
+			Plugin.Log.LogWarning("WaveGuard: " + ex.Message);
+		}
 	}
 }

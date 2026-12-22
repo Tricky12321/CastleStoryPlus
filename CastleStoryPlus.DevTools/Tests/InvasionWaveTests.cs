@@ -40,13 +40,13 @@ internal static class InvasionWaveTests
 		yield break;
 	}
 
-	[GameTest("Invasion", "A wave whose spawning throws still times the next wave: new timer started, wave number moved on, time sent (#283)", NeedsHostGame = false, TimeoutSeconds = 30f)]
+	[GameTest("Invasion", "A wave whose spawning throws is tried again at the next wave's time: new timer started, same wave number, time sent (#283)", NeedsHostGame = false, TimeoutSeconds = 30f)]
 	private static IEnumerator FailedWaveTimesTheNext(TestContext t)
 	{
 		Script script = Load(t);
 		script.DoString("DoWaveSpawns = function() error('test: the wave could not be made') end");
 		Track(script);
-		Check(t, script, "a wave that threw a Lua error");
+		Check(t, script, "a wave that threw a Lua error", 1);
 		yield break;
 	}
 
@@ -65,7 +65,7 @@ internal static class InvasionWaveTests
 			t.Log("The first update stopped with " + ex.GetType().Name + " (expected when pcall does not catch it)");
 		}
 		Track(script);
-		Check(t, script, "a wave stopped by a CLR error");
+		Check(t, script, "a wave stopped by a CLR error", 1);
 		yield break;
 	}
 
@@ -77,8 +77,24 @@ internal static class InvasionWaveTests
 		Track(script);
 		Track(script);
 		t.Equal(1, (int)script.Globals.Get("cspTestSpawned").Number, "Waves spawned in two updates");
-		Check(t, script, "a wave made as usual");
+		Check(t, script, "a wave made as usual", 2);
 		yield break;
+	}
+
+	[GameTest("Invasion", "A Lua update handler that throws does not stop the handlers after it (LuaUpdateGuard, #283)", NeedsHostGame = false, TimeoutSeconds = 30f)]
+	private static IEnumerator ThrowingHandlerDoesNotStopOthers(TestContext t)
+	{
+		Brix.External.Signals.Signal signal = new Brix.External.Signals.Signal();
+		int before = 0;
+		int after = 0;
+		signal.Connect(() => before++);
+		signal.Connect(() => throw new InvalidOperationException("test: a broken update handler"));
+		signal.Connect(() => after++);
+		yield return t.Frames(1);
+		LuaUpdateGuard.Invoke(signal);
+		LuaUpdateGuard.Invoke(signal);
+		t.Equal(2, before, "Calls of the handler before the broken one");
+		t.Equal(2, after, "Calls of the handler after the broken one");
 	}
 
 	// One slow update of the invasion (the host's wave check).
@@ -87,7 +103,7 @@ internal static class InvasionWaveTests
 		script.Call(script.Globals.Get("_InvasionTrack"));
 	}
 
-	private static void Check(TestContext t, Script script, string what)
+	private static void Check(TestContext t, Script script, string what, int wave)
 	{
 		Table registry = script.Globals.Get("Registry").Table;
 		DynValue timer = registry.Get("waveTimer");
@@ -95,7 +111,8 @@ internal static class InvasionWaveTests
 		t.False(timer.Table.Get("old").CastToBool(), what + ": the expired timer is still the one in force (no next wave would ever come)");
 		t.True(timer.Table.Get("started").CastToBool(), what + ": the next wave's timer was not started");
 		t.True(timer.Table.Get("delay").Number > 0, what + ": the next wave's timer has no time");
-		t.Equal(2, (int)registry.Get("waveNumber").Number, what + ": wave number after the first wave");
+		// A failed wave is the same wave again (not survived, no step towards the victory wave); a made one moves on.
+		t.Equal(wave, (int)registry.Get("waveNumber").Number, what + ": wave number after the first wave's time");
 		t.True(script.Globals.Get("cspTestSent").CastToBool(), what + ": the new wave time was not sent to the players");
 	}
 

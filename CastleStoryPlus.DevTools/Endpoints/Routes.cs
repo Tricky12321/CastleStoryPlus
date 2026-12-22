@@ -45,6 +45,7 @@ internal static class Routes
 		QuitEndpoints.Add(routes);
 		RenderEndpoints.Add(routes);
 		DialogEndpoints.Add(routes);
+		WaveEndpoints.Add(routes);
 		MenuEndpoints.Add(routes);
 		TestEndpoints.Add(routes);
 		TestWorldEndpoints.Add(routes);
