@@ -109,7 +109,9 @@ internal static class NativeLobbyRows
 		return new string[] { LobbyRowRules.OnOffLabel(false), LobbyRowRules.OnOffLabel(true) };
 	}
 
-	// After the difficulty (map, mode, difficulty, ...), before the list's spacer.
+	// After the difficulty (map, mode, difficulty, ...), before the list's spacer. Runs before WaveSettingsRows and
+	// WaveInterval, which insert at the same place: their rows come above these.
+	[HarmonyPriority(Priority.High)]
 	private static void Postfix(BaseMapStarterMenu __instance, ref PanelList __result)
 	{
 		if (__result == null)
