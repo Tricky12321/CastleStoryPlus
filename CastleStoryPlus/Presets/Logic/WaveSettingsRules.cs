@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -292,10 +293,15 @@ internal static class WaveSettingsRules
 		return true;
 	}
 
-	// The name of a saved preset: "<base> (custom N)", the first N no preset has yet.
+	// The name of a saved preset: "<base> (custom N)", the first N no preset has yet. A base that is itself a saved preset
+	// loses its "(custom N)" first, so saving again gives "Normal (custom 2)", not "Normal (custom 1) (custom 1)".
 	internal static string NextName(string baseName, ICollection<string> taken)
 	{
-		string stem = string.IsNullOrEmpty(baseName) ? "Invasion" : baseName.Trim();
+		string stem = Regex.Replace((baseName ?? string.Empty).Trim(), @"(\s*\(custom \d+\))+$", string.Empty, RegexOptions.IgnoreCase).Trim();
+		if (stem.Length == 0)
+		{
+			stem = "Invasion";
+		}
 		for (int n = 1; ; n++)
 		{
 			string name = stem + " (custom " + n + ")";

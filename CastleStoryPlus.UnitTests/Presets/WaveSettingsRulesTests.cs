@@ -141,6 +141,9 @@ public class WaveSettingsRulesTests
 	{
 		Assert.That(NextName("Normal", new List<string>()), Is.EqualTo("Normal (custom 1)"));
 		Assert.That(NextName("Normal", new List<string> { "Normal (custom 1)", "Normal (custom 2)" }), Is.EqualTo("Normal (custom 3)"));
+		Assert.That(NextName("Normal (custom 1)", new List<string> { "Normal (custom 1)" }), Is.EqualTo("Normal (custom 2)"), "a saved preset saved again");
+		Assert.That(NextName("Normal (custom 1) (custom 1)", new List<string>()), Is.EqualTo("Normal (custom 1)"));
+		Assert.That(NextName("(custom 3)", new List<string>()), Is.EqualTo("Invasion (custom 1)"));
 		Assert.That(FileName("Normal (custom 1)", "abc"), Is.EqualTo("invasion_normal_custom_1_abc.json"));
 		Assert.That(FileName("!!!", "abc"), Is.EqualTo("invasion_custom_abc.json"));
 	}
