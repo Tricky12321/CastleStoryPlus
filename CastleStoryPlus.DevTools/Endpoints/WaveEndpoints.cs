@@ -39,7 +39,7 @@ internal static class WaveEndpoints
 	private static object Get(ApiRequest request)
 	{
 		Script script = WaveGuard.InvasionScript;
-		Dictionary<string, object> result = Obj("invasion", script != null, "checks", WaveGuard.Checks, "lastCheckSecondsAgo", (WaveGuard.LastCheck >= 0f) ? UnityEngine.Time.unscaledTime - WaveGuard.LastCheck : -1f, "failures", WaveGuard.Failures, "lastFailure", WaveGuard.LastFailure, "updateHandlerErrors", Core.LuaUpdateGuard.Errors);
+		Dictionary<string, object> result = Obj("invasion", script != null, "checks", WaveGuard.Checks, "lastCheckGameSecondsAgo", (WaveGuard.LastCheck >= 0f) ? UnityEngine.Time.time - WaveGuard.LastCheck : -1f, "failures", WaveGuard.Failures, "lastFailure", WaveGuard.LastFailure, "updateHandlerErrors", Core.LuaUpdateGuard.Errors);
 		if (script == null)
 		{
 			return result;

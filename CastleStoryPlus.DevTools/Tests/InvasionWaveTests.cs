@@ -69,6 +69,16 @@ internal static class InvasionWaveTests
 		yield break;
 	}
 
+	[GameTest("Invasion", "A wave that throws after its raid was made is not made again: the next wave is timed and the number moves on (#283)", NeedsHostGame = false, TimeoutSeconds = 30f)]
+	private static IEnumerator PartlyMadeWaveNotRepeated(TestContext t)
+	{
+		Script script = Load(t);
+		script.DoString("DoWaveSpawns = function() table.insert(cspTestRaids, { waveNumber = Registry.waveNumber }) error('test: failed after the raid') end");
+		Track(script);
+		Check(t, script, "a wave that failed after its raid", 2);
+		yield break;
+	}
+
 	[GameTest("Invasion", "A wave made as usual starts the next wave's timer once, as the game does (#283)", NeedsHostGame = false, TimeoutSeconds = 30f)]
 	private static IEnumerator NormalWaveUnchanged(TestContext t)
 	{
@@ -138,7 +148,9 @@ Math = { FloorToInt = math.floor }
 function IsServer() return true end
 function IsNilOrReleased(o) return o == nil end
 fy_Crystal = { GetAll = function(self) return {} end }
-fy_RaidProject = { CountOfFaction = function(self, faction) return 0 end }
+cspTestRaids = {}
+CorruptedFaction = 2
+fy_RaidProject = { CountOfFaction = function(self, faction) return 0 end, GetAllOfFaction = function(self, faction) return cspTestRaids end }
 fy_User = { localUser = { alliedFaction = 1 } }
 Faction = { spectator = 0 }
 ");

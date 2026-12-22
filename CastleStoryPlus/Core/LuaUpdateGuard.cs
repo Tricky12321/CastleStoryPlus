@@ -26,6 +26,15 @@ internal static class LuaUpdateGuard
 
 	internal static int Errors { get; private set; }
 
+	// Errors not logged (repeats, and new kinds past MaxReported) since the last summary, and the last of them.
+	private static int _unlisted;
+
+	private static string _lastUnlisted;
+
+	private static float _nextSummary;
+
+	private const float SummarySeconds = 60f;
+
 	private static void Enable()
 	{
 		GameSession.OnLevelReady(Reset);
@@ -84,8 +93,20 @@ internal static class LuaUpdateGuard
 		string reason = (ex is InterpreterException lua && !string.IsNullOrEmpty(lua.DecoratedMessage)) ? lua.DecoratedMessage : ex.GetType().Name + ": " + ex.Message;
 		if (Reported.Count >= MaxReported || !Reported.Add(reason))
 		{
+			_unlisted++;
+			_lastUnlisted = reason;
+			// Errors that keep coming are summed up once a minute (only on a frame with an error).
+			float now = UnityEngine.Time.unscaledTime;
+			if (now >= _nextSummary)
+			{
+				_nextSummary = now + SummarySeconds;
+				Plugin.Log.LogWarning("LuaUpdateGuard: " + _unlisted + " more Lua update handler errors since the last report (repeats of the errors above, or new kinds past " + MaxReported + "); the last: " + _lastUnlisted);
+				_unlisted = 0;
+			}
 			return;
 		}
+		// Its repeats are summed up a minute from now at the earliest.
+		_nextSummary = Math.Max(_nextSummary, UnityEngine.Time.unscaledTime + SummarySeconds);
 		Plugin.Log.LogError("LuaUpdateGuard: a Lua update handler failed (the other handlers still run; this error is logged once): " + reason);
 		try
 		{
@@ -102,5 +123,8 @@ internal static class LuaUpdateGuard
 	{
 		Reported.Clear();
 		Errors = 0;
+		_unlisted = 0;
+		_lastUnlisted = null;
+		_nextSummary = 0f;
 	}
 }

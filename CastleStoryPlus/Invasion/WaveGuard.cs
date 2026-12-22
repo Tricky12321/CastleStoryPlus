@@ -13,9 +13,10 @@ namespace CastleStoryPlus.Invasion;
 // the wave first and only then starts the next wave's timer; when making the wave threw, the expired timer stayed, so
 // NextWave ran (and threw) again on every slow update: the countdown stood at 0:00 in red, no enemy came and no wave was
 // ever counted. Now the host calls NextWave through pcall. When it fails (or stops with an error pcall cannot catch,
-// noticed on the next slow update) before the next wave's timer was made, the same wave is tried again after the
-// preset's wave time (Scouting's extra time included): its number, size and enemy level stay, so a failed wave neither
-// counts as survived nor moves the game towards its victory wave. The players get the new time in any case. Every failed
+// noticed on the next slow update) before the next wave's timer was made and before any of it was made (no raid of its
+// number), the same wave is tried again after the preset's wave time (Scouting's extra time included): its number, size
+// and enemy level stay, so a failed wave neither counts as survived nor moves the game towards its victory wave. When
+// part of it was made, that part is the wave (it is not made a second time) and the next one is timed as NextWave does. The players get the new time in any case. Every failed
 // wave is a warning in the log; the first of each reason in a game is an error in the log and a line in the host's chat.
 // A wave that is made as usual is not touched.
 // Watchdog (host): the wave timer ran out more than WatchdogSeconds ago and the invasion's wave check has not run since
@@ -38,7 +39,8 @@ internal static class WaveGuard
 	// The host's invasion script (it says so as it loads), for the watchdog and the developer tools.
 	internal static Script InvasionScript { get; private set; }
 
-	// When the invasion's wave check last ran (real time), and how often in this game.
+	// When the invasion's wave check last ran (game time, as the slow updates and the wave timer count), and how often in
+	// this game.
 	internal static float LastCheck { get; private set; } = -1f;
 
 	internal static int Checks { get; private set; }
@@ -71,12 +73,12 @@ internal static class WaveGuard
 		// CastleStoryPlus.WaveTick(): the invasion's wave check runs (once a slow update, host).
 		LuaInjection.AddFunction("WaveTick", (ScriptExecutionContext context, CallbackArguments args) =>
 		{
-			LastCheck = Time.unscaledTime;
+			LastCheck = Time.time;
 			Checks++;
 			return DynValue.Void;
 		});
-		// CastleStoryPlus.WaveFailed(wave, reason, timed): a wave could not be made; timed: the next wave's timer had been
-		// made before it failed.
+		// CastleStoryPlus.WaveFailed(wave, reason, timed): a wave could not be made; timed: part of it (a raid) or the next
+		// wave's timer had been made before it failed, so it counts as made.
 		LuaInjection.AddFunction("WaveFailed", (ScriptExecutionContext context, CallbackArguments args) =>
 		{
 			string wave = (args.Count > 0) ? args[0].ToPrintString() : "?";
@@ -107,16 +109,41 @@ internal static class WaveGuard
 			+ "    return seconds\n"
 			+ "end\n"
 			+ "\n"
-			+ "---The wave failed: before the next wave's timer was made, the same wave comes again after the wave time (its\n"
-			+ "---number, size and level stay); the players get the time either way\n"
+			+ "---Whether the wave already has a raid (it failed after part of it was made)\n"
+			+ "function cspWavePartlyMade(wave)\n"
+			+ "    if fy_RaidProject == nil or fy_RaidProject.GetAllOfFaction == nil or CorruptedFaction == nil then\n"
+			+ "        return false\n"
+			+ "    end\n"
+			+ "    local ok, raids = pcall(function() return fy_RaidProject:GetAllOfFaction(CorruptedFaction) end)\n"
+			+ "    if not ok or raids == nil then\n"
+			+ "        return false\n"
+			+ "    end\n"
+			+ "    for _, raid in pairs(raids) do\n"
+			+ "        if not IsNilOrReleased(raid) and raid.waveNumber == wave then\n"
+			+ "            return true\n"
+			+ "        end\n"
+			+ "    end\n"
+			+ "    return false\n"
+			+ "end\n"
+			+ "\n"
+			+ "---The wave failed before the next wave's timer was made: with nothing of it made, the same wave comes again after the\n"
+			+ "---wave time (its number, size and level stay); with part of it made (it has a raid), that part is the wave and the\n"
+			+ "---next one is timed as NextWave would have. The players get the time either way\n"
 			+ "function cspWaveFailed(failedTimer, reason)\n"
 			+ "    local timed = Registry.waveTimer ~= failedTimer\n"
+			+ "    local partly = (not timed) and cspWavePartlyMade(Registry.waveNumber)\n"
 			+ "    if CastleStoryPlus ~= nil and CastleStoryPlus.WaveFailed ~= nil then\n"
-			+ "        CastleStoryPlus.WaveFailed(Registry.waveNumber, tostring(reason), timed)\n"
+			+ "        CastleStoryPlus.WaveFailed(Registry.waveNumber, tostring(reason), timed or partly)\n"
 			+ "    end\n"
 			+ "    if not timed then\n"
 			+ "        Registry.waveTimer = Timer.New(cspWaveSeconds())\n"
 			+ "        Registry.waveTimer:Start()\n"
+			+ "        if partly then\n"
+			+ "            Registry.waveNumber = (tonumber(Registry.waveNumber) or 1) + 1\n"
+			+ "            if Registry.waveNumber == sv_Settings.victoryWaveNumber then\n"
+			+ "                pcall(DisplayWinDialog)\n"
+			+ "            end\n"
+			+ "        end\n"
 			+ "    end\n"
 			+ "    if IsServer() then\n"
 			+ "        pcall(_SendWaveTime, true)\n"
@@ -160,7 +187,7 @@ internal static class WaveGuard
 	{
 		Failures++;
 		LastFailure = "wave " + wave + ": " + reason;
-		string next = timed ? "the next wave is timed as usual" : "the same wave is tried again at the next wave's time";
+		string next = timed ? "what was made of it is the wave, the next wave is timed as usual" : "nothing of it was made, the same wave is tried again at the next wave's time";
 		Plugin.Log.LogWarning("WaveGuard: wave " + wave + " could not be made (" + reason + "); " + next);
 		if (Reported.Count >= MaxReasons || !Reported.Add(reason ?? string.Empty))
 		{
@@ -192,7 +219,7 @@ internal static class WaveGuard
 		return (text.Length > 120) ? text.Substring(0, 120) + "..." : text;
 	}
 
-	// Host, once a second: the timer ran out and the wave check has not run since.
+	// Host, once a second: the timer ran out and the wave check has not run since (now: game time).
 	internal static void Watch(float now, ref float overdueSince)
 	{
 		Script script = InvasionScript;
@@ -255,6 +282,8 @@ internal sealed class WaveGuardDriver : MonoBehaviour
 
 	private void Update()
 	{
+		// Looked at once a real second; judged in game time, as the game runs its slow updates (and the wave timer) on
+		// it: at a very low game speed or frame rate a slow update is far apart in real time and still on time.
 		float now = Time.unscaledTime;
 		if (now < _next)
 		{
@@ -263,7 +292,7 @@ internal sealed class WaveGuardDriver : MonoBehaviour
 		_next = now + 1f;
 		try
 		{
-			WaveGuard.Watch(now, ref _overdueSince);
+			WaveGuard.Watch(Time.time, ref _overdueSince);
 		}
 		catch (System.Exception ex)
 		{
