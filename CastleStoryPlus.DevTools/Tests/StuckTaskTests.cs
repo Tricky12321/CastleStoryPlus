@@ -1,12 +1,15 @@
 using System.Collections;
+using System.Collections.Generic;
 using Brix.Engine;
 using Brix.External.Factories;
 using Brix.Game;
 using Brix.Game.AI;
 using Brix.Game.Components;
-using Brix.Game.Network;
+using Brix.Game.Semantique;
+using Brix.Legacy;
 using CastleStoryPlus.Core;
 using CastleStoryPlus.DevTools.Building;
+using CastleStoryPlus.DevTools.Endpoints;
 using CastleStoryPlus.DevTools.Testing;
 using CastleStoryPlus.Diagnostics;
 using CastleStoryPlus.WorkerAI;
@@ -107,8 +110,9 @@ internal static class StuckTaskTests
 		return (task != null && task.Giver != null) ? task.Giver.GetComponent<Goal>() : null;
 	}
 
-	// A builder on a build task with stone blueprints and the stone bricks for them close by: it starts a task of a
-	// blueprint's goal (a task the goal counts the builder as the worker of).
+	// A builder on a build task with committed stone blueprints and the stone blocks for them in a stockpile (as
+	// TaskTests.WorkersBuildBlueprints): it starts a task of a blueprint's goal (a task the goal counts the builder as the
+	// worker of). Blueprints placed but not committed give no work, and loose blocks are not fetched for a build.
 	private static IEnumerator BuilderOnGoalTask(TestContext t, XYZ site, System.Action<Labor, Task> found)
 	{
 		if (!Plugin.IsEnabled(Features.StuckReset))
@@ -116,25 +120,38 @@ internal static class StuckTaskTests
 			t.Skip("StuckReset is off");
 		}
 		BuildProject build = Scenario.BuildProject(t, site);
+		Recepteur stockpile = null;
+		yield return Scenario.Building(t, TaskTests.Pallet, new XYZ(site.x - 3, site.y, site.z), build, made => stockpile = made.GetComponent<Recepteur>());
+		t.NotNull(stockpile, "The stockpile's storage");
+		foreach (GameObject block in Scenario.Items(t, FactoryBlocks.Stone_DoubleBrick, 6, stockpile.transform.position + Vector3.up))
+		{
+			stockpile.AddObject(block);
+		}
+		Labor worker = Scenario.Bricktron(t, Occupation.Type.Builder, new XYZ(site.x, site.y, site.z - 2));
+		yield return t.Frames(5);
+		List<XYZ> wall = new List<XYZ>();
 		for (int i = 0; i < 3; i++)
 		{
-			BlueprintPlacer.Result placed = BlueprintPlacer.Place(StoneBlueprint, new XYZ(site.x + 3, site.y, site.z - 1 + i), 0, build, force: false);
-			t.True(placed.Placed, "The blueprint: " + placed.Outcome + " " + placed.Detail);
-			Blueprint blueprint = placed.Blueprint;
-			t.Cleanup(() =>
-			{
-				if (blueprint != null && !blueprint.Released)
-				{
-					User.LocalUser.GetComponent<UNetBlueprint>().CmdDestroyBluePrint(blueprint.gameObject);
-				}
-			});
+			XYZ voxel = new XYZ(site.x + 3, site.y, site.z - 1 + i);
+			BlueprintPlacer.Result placed = BlueprintPlacer.Place(StoneBlueprint, voxel, 0, build, force: false);
+			t.True(placed.Placed, "The blueprint at " + voxel + ": " + placed.Outcome + " " + placed.Detail);
+			wall.Add(voxel);
 		}
-		Scenario.Items(t, FactoryBlocks.Stone_DoubleBrick, 6, new XYZ(site.x - 1, site.y, site.z).ToVector3());
-		Labor worker = Scenario.Bricktron(t, Occupation.Type.Builder, new XYZ(site.x - 3, site.y, site.z));
-		yield return t.Frames(5);
+		t.Cleanup(() =>
+		{
+			foreach (XYZ voxel in wall)
+			{
+				IBlockData block = Voxel.GetBlockData(voxel);
+				if (block != null && !block.IsNull && Voxel.IsBlock(voxel))
+				{
+					block.RootOrSelf.DeBlock();
+				}
+			}
+		});
+		ProjectEndpoints.Commit(build);
 		Scenario.Hire(build, worker);
 		// Started, not only taken (a task taken starts on the next tick): only a started task's halt runs its ending.
-		yield return t.UntilGame(() => GoalOf(worker.CurrentTask) != null && worker.CurrentTask.Worker == worker && worker.CurrentTask.TaskStartedTimestamp > 0f && worker.CurrentTask.Status == TaskProgression.Running, 30f, "the builder to start a task of a blueprint", 5f, () => t.Log(Describe(worker)));
+		yield return t.UntilGame(() => GoalOf(worker.CurrentTask) != null && worker.CurrentTask.Worker == worker && worker.CurrentTask.TaskStartedTimestamp > 0f && worker.CurrentTask.Status == TaskProgression.Running, 60f, "the builder to start a task of a blueprint", 5f, () => t.Log(Describe(worker)));
 		found(worker, worker.CurrentTask);
 	}
 
