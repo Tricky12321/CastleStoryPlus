@@ -5,6 +5,10 @@ All changes compared to the original Castle Story game. Every entry has one tag:
 
 ## Unreleased
 
+- [FIX] **Invasion: a wave that cannot be made no longer stops all later waves (#283):** the game made a wave and only then started the next wave's timer, so when making the wave failed the countdown stood at 0:00 in red, no enemy came and the same failure came back on every update for the rest of the game. The next wave is now timed whatever happens to this one, the wave number moves on, and the reason goes to the log once (`WaveGuard`). The wave targets no longer leave out a crystal whose owner is not known yet (a loaded game), and a missing Scouting factor no longer breaks the wave timer.
+- [FIX] **Game mode presets of your own (#283):** a preset's values go into the game mode one by one: a value the game mode cannot use (a list, an object, text where a number belongs) is left at the game mode's default with a warning in the log, instead of breaking the rest of the preset, and a number or true/false written in quotes is read as one. A player who does not have the host's own preset file loads with the game mode's defaults instead of failing (`PresetValues`).
+- [FIX] **New game screen and lobby: no stray "Next wave starts in:" rows (#283):** the hidden heading of the "Game" settings and the strength line of a single player game were shown again by the game's own layout, with the label's placeholder text. They stay hidden where they do not apply.
+
 ## 0.12.0 — 2026-12-16
 
 - [ADD] **Contributions from Castle Story++ (by [PavloSEO](https://github.com/PavloSEO)):** the co-op, worker and look features of the Castle Story++ fork come into Castle Story Plus (the entries below). Each has its own switch in `[Features]` and a row in [Features](docs/Features.md) and [Editions](docs/Editions.md).
