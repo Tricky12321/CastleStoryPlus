@@ -101,15 +101,28 @@ internal sealed class CraftRoundRobin : MonoBehaviour
 		}
 		Waiting.Remove(labor);
 		RecipeInfo stalled = queue[0];
-		// The game's own "remove the first order": drops the work on it.
-		labor.RemoveRecipeAt(0);
-		queue = labor.QueuedRecipes;
-		List<RecipeInfo> turned = new List<RecipeInfo>(queue.Count + 1);
-		turned.AddRange(queue.GetRange(next - 1, queue.Count - (next - 1)));
-		turned.AddRange(queue.GetRange(0, next - 1));
-		turned.Add(stalled);
-		labor.state.SetRecipes(turned);
-		Plugin.Log.LogInfo("CraftRoundRobin: " + labor.name + " waits for ingredients of recipe " + stalled.id + ", recipe " + turned[0].id + " goes first");
+#if !ESSENTIALS
+		// The resource targets' marks of which orders are theirs go round with the queue.
+		WorkerAI.WorkshopTargets.BeforeTurn(labor);
+#endif
+		try
+		{
+			// The game's own "remove the first order": drops the work on it.
+			labor.RemoveRecipeAt(0);
+			queue = labor.QueuedRecipes;
+			List<RecipeInfo> turned = new List<RecipeInfo>(queue.Count + 1);
+			turned.AddRange(queue.GetRange(next - 1, queue.Count - (next - 1)));
+			turned.AddRange(queue.GetRange(0, next - 1));
+			turned.Add(stalled);
+			labor.state.SetRecipes(turned);
+		}
+		finally
+		{
+#if !ESSENTIALS
+			WorkerAI.WorkshopTargets.AfterTurn(labor, next);
+#endif
+		}
+		Plugin.Log.LogInfo("CraftRoundRobin: " + labor.name + " waits for ingredients of recipe " + stalled.id + ", recipe " + labor.QueuedRecipes[0].id + " goes first");
 	}
 
 	// Whether the workshop and the team's stockpiles hold every ingredient of the recipe.

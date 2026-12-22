@@ -60,7 +60,13 @@ internal static class WorkshopTargetsTests
 		yield return Block(t, made => station = made);
 		CraftingLabor labor = station.craftingLabor;
 		int kind = ResourcePriority.IndexOf("planks");
-		t.Cleanup(() => labor.ClearOrderQueue());
+		Faction faction = Faction.GetFaction(station.gameObject);
+		t.Cleanup(() =>
+		{
+			labor.ClearOrderQueue();
+			// The player's removal left planks to the player for 10 minutes: not for the tests after this one.
+			WorkshopTargets.UnsnoozeForTest(faction, kind);
+		});
 		labor.ClearOrderQueue();
 		PlayerQueues(station);
 		WorkshopTargets.QueueForTest(labor, CookBook.Planks, kind, 2);

@@ -91,6 +91,7 @@ internal sealed class AutoTasks : MonoBehaviour
 			Deleted.Clear();
 			Snoozed.Clear();
 			NoneUntil.Clear();
+			Loaded.Clear();
 		});
 		Plugin.Root.AddComponent<AutoTasks>();
 	}
@@ -253,6 +254,12 @@ internal sealed class AutoTasks : MonoBehaviour
 				Snoozed[key] = Time.time + SnoozeSeconds;
 				Plugin.Log.LogInfo("AutoTasks: " + faction.name + ": the player deleted the " + name + " task; not set up again for " + (int)(SnoozeSeconds / 60f) + " min");
 			}
+			else
+			{
+				// Taken away empty by the game (or changed into the player's): set up again elsewhere after a while,
+				// not at once every round.
+				Snoozed[key] = Time.time + EmptySeconds;
+			}
 			own = null;
 		}
 		Deleted.Remove(key);
@@ -408,9 +415,17 @@ internal sealed class AutoTasks : MonoBehaviour
 [HarmonyPatch(typeof(UNetGroupe), nameof(UNetGroupe.CmdDelete))]
 internal static class AutoTasksDeletePatch
 {
+	// Never in the way of the game's own delete.
 	private static void Prefix(GameObject instance)
 	{
-		AutoTasks.Deleting(instance);
+		try
+		{
+			AutoTasks.Deleting(instance);
+		}
+		catch (Exception ex)
+		{
+			Plugin.Log.LogWarning("AutoTasks: " + ex.Message);
+		}
 	}
 }
 

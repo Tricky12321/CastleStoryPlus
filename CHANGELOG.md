@@ -5,7 +5,7 @@ All changes compared to the original Castle Story game. Every entry has one tag:
 
 ## Unreleased
 
-- [FIX] **Workshop auto-queue keeps its hands off the player's orders (`ResourceTargets`):** every order of a workshop queue is now marked as the targets' or the player's, and the mark follows the queue (an order added, taken off, done). Before, only a count per recipe was kept: taking orders off (enough in stock, a workshop out of the auto queue, spreading over a new workshop) removed the last orders of that recipe, which could be the player's, and a finished order of the player's counted as one of the targets'.
+- [FIX] **Workshop auto-queue keeps its hands off the player's orders (`ResourceTargets`):** every order of a workshop queue is now marked as the targets' or the player's, and the mark follows the queue (an order added, taken off, done, a looping queue turned round by `CraftRoundRobin`). Before, only a count per recipe was kept: taking orders off (enough in stock, a workshop out of the auto queue, spreading over a new workshop) removed the last orders of that recipe, which could be the player's, and a finished order of the player's counted as one of the targets'.
 - [FIX] **Spreading orders over a free workshop no longer loses them (`ResourceTargets`):** a workshop with a full queue is not taken as free, only as many orders move as it has room for, and what it does not take goes back. Before, the orders were taken off first and lost when the free workshop had no room, and the busiest workshop was halved every 5 seconds.
 - [FIX] **A stock at its goal no longer has an order queued and taken off every few seconds (`ResourceTargets`):** workshops that stopped at the goal start again when the stock is under the minimum or a tenth (at least 1) under the goal.
 - [FIX] **Resource targets switched on mid-game see the workshops already built (`ResourceTargets`),** and orders finished while the switch was off no longer make the targets leave that resource to the player for 10 minutes.
@@ -16,7 +16,7 @@ All changes compared to the original Castle Story game. Every entry has one tag:
 - [FIX] **Team stock without a home crystal (`ResourceTargets`, `CraftLoopLimit`):** an ally's storage no longer counts at any distance for a team that has no home crystal.
 - [FIX] **Stockpile filter and "keep empty" (`StockpileFilter`):** a stockpile kept empty shows no resource lit, and lighting one makes it take only that resource; steel is in the list.
 - [FIX] **Owner colours switched off (`OwnerTint`):** the storages get their own look back and lose their banners at once; the storages are gone through once a second instead of every frame or two.
-- [FIX] **Furnace fuel on a client (`Metallurgy`):** a furnace not set shows the host's `[Metallurgy] DefaultFuel`, not the client's own.
+- [FIX] **Furnace fuel on a client (`Metallurgy`):** a furnace not set shows the host's `[Metallurgy] DefaultFuel`, not the client's own (also for furnaces built during the game).
 - [CHANGE] **One-time setting migrations also reset deliberate values (noted, not changed):** `[Workers] ScarcityBoostMovedToOff` turned `ScarcityBoost` off in every config, also where the player had switched it on, and `[Horde] DefaultsMovedToGame` set `PerPlayerStrength` 0.5 and `SeparateColours` on back to the game's own also where the player had chosen them; a player who wants them sets them again once (the migrations run only once).
 
 ## 0.12.0 — 2026-12-16

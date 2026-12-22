@@ -89,10 +89,19 @@ internal sealed class WorkshopTargets : MonoBehaviour
 		FindLabors();
 	}
 
-	// Switched on again: the workshops built meanwhile were not seen starting.
+	// Switched on again: the workshops built meanwhile were not seen starting, and the queues changed unseen (orders
+	// done or taken off): the orders queued before are the player's now.
 	private static void Resume()
 	{
+		Queued.Clear();
 		FindLabors();
+	}
+
+	private static void Disable()
+	{
+		Queued.Clear();
+		_self = false;
+		_requeue = -1;
 	}
 
 	private static void FindLabors()
@@ -613,8 +622,8 @@ internal sealed class WorkshopTargets : MonoBehaviour
 	}
 
 	// An order is taken off the queue (WorkshopTargetsRemovePatch): its mark goes with it; one of ours taken off by the
-	// player leaves the kind to the player for a while. A looping queue is turned round by the mod's own workshop
-	// rules (CraftRoundRobin), not by the player.
+	// player leaves the kind to the player for a while (a looping queue turned round by CraftRoundRobin is not the
+	// player: BeforeTurn).
 	internal static void Removing(CraftingLabor labor, int index)
 	{
 		Marks marks = MarksOf(labor);
@@ -626,7 +635,7 @@ internal sealed class WorkshopTargets : MonoBehaviour
 		int id = marks.Ids[index];
 		marks.Ids.RemoveAt(index);
 		marks.Ours.RemoveAt(index);
-		if (ours && !_self && !labor.LoopRecipe)
+		if (ours && !_self)
 		{
 			Snooze(Faction.GetFaction(labor.gameObject), id, labor);
 		}
@@ -642,8 +651,14 @@ internal sealed class WorkshopTargets : MonoBehaviour
 		{
 			return;
 		}
-		// The game's List.Remove: the first order that is this recipe.
+		// The game's List.Remove: the first order that is this very recipe object; when the queue holds another object
+		// of the same recipe (read again from the synced ids), CraftFinishFix has the game take the first order of that
+		// recipe instead (its prefix may run before or after this one).
 		int at = labor.QueuedRecipes.IndexOf(recipe);
+		if (at < 0 && Plugin.IsEnabled(Features.CraftFinishFix))
+		{
+			at = marks.Ids.IndexOf(recipe.id);
+		}
 		if (at < 0 || at >= marks.Ids.Count)
 		{
 			return;
@@ -678,6 +693,61 @@ internal sealed class WorkshopTargets : MonoBehaviour
 			}
 		}
 		Queued.Remove(labor);
+	}
+
+	// A looping queue is turned round (CraftRoundRobin): its first order is taken off (RemoveRecipeAt) and the queue
+	// set again unseen, from order 'next' on, then the ones before it, then the first at the back. The marks are taken
+	// along the same way, so an order of ours stays ours.
+	internal static void BeforeTurn(CraftingLabor labor)
+	{
+		TurnIds.Clear();
+		TurnOurs.Clear();
+		Marks marks = MarksOf(labor);
+		if (marks != null)
+		{
+			TurnIds.AddRange(marks.Ids);
+			TurnOurs.AddRange(marks.Ours);
+			_self = true;
+		}
+	}
+
+	internal static void AfterTurn(CraftingLabor labor, int next)
+	{
+		_self = false;
+		if (TurnIds.Count == 0 || labor == null || !Queued.TryGetValue(labor, out Marks marks))
+		{
+			TurnIds.Clear();
+			TurnOurs.Clear();
+			return;
+		}
+		marks.Ids.Clear();
+		marks.Ours.Clear();
+		for (int i = next; i < TurnIds.Count; i++)
+		{
+			marks.Ids.Add(TurnIds[i]);
+			marks.Ours.Add(TurnOurs[i]);
+		}
+		for (int i = 1; i < next && i < TurnIds.Count; i++)
+		{
+			marks.Ids.Add(TurnIds[i]);
+			marks.Ours.Add(TurnOurs[i]);
+		}
+		marks.Ids.Add(TurnIds[0]);
+		marks.Ours.Add(TurnOurs[0]);
+		TurnIds.Clear();
+		TurnOurs.Clear();
+		// Should the queue be other than expected, the marks are made good by their counts.
+		MarksOf(labor);
+	}
+
+	private static readonly List<int> TurnIds = new List<int>();
+
+	private static readonly List<bool> TurnOurs = new List<bool>();
+
+	// For the in-game tests: a kind's snooze taken away again.
+	internal static void UnsnoozeForTest(Faction faction, int kind)
+	{
+		Snoozed.Remove(new KeyValuePair<Faction, int>(faction, kind));
 	}
 
 	// For the in-game tests: orders of ours queued, taken off, and how many of the queue are ours.

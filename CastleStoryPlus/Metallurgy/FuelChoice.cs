@@ -55,6 +55,8 @@ internal static class FuelChoice
 			_hostDefault = FuelMode.Auto;
 		});
 		_default.SettingChanged += (object sender, System.EventArgs args) => DefaultChanged();
+		GameSession.OnLeave(Fresh.Clear);
+		Plugin.Root.AddComponent<FuelChoiceDriver>();
 		NetworkBehaviour.RegisterCommandDelegate(typeof(UNetProjectCmd), SetFuelHash, InvokeSetFuel);
 		GameUi.GameMenuItems.Extend(AddToMenu);
 		Multiplayer.ObjectExtras.Register(new Multiplayer.ObjectExtras.Channel
@@ -121,6 +123,44 @@ internal static class FuelChoice
 			}
 		}
 		return furnaces;
+	}
+
+	// Host, a default that is not Auto: workshops that started (FuelChoiceFreshPatch), until they are spawned. A furnace
+	// built later goes to the players too, so a player who had no furnace yet learns the host's default.
+	private static readonly List<CraftingLabor> Fresh = new List<CraftingLabor>();
+
+	internal static void Started(CraftingLabor labor)
+	{
+		if (NetworkServer.active && LocalDefault() != FuelMode.Auto && labor != null && !Fresh.Contains(labor))
+		{
+			Fresh.Add(labor);
+		}
+	}
+
+	// Every couple of seconds (FuelChoiceDriver): the furnaces among them that are spawned now are sent.
+	internal static void SendFresh()
+	{
+		for (int i = Fresh.Count - 1; i >= 0; i--)
+		{
+			CraftingLabor labor = Fresh[i];
+			// Gone, or back in the pool unspawned.
+			if (labor == null || !NetworkServer.active || !labor.gameObject.activeInHierarchy)
+			{
+				Fresh.RemoveAt(i);
+				continue;
+			}
+			NetworkIdentity identity = labor.GetComponent<NetworkIdentity>();
+			if (identity == null || identity.netId.IsEmpty())
+			{
+				continue;
+			}
+			Fresh.RemoveAt(i);
+			CraftingStation station = labor.GetComponent<CraftingStation>();
+			if (station != null && station.inventory != null && station.inventory.needsHeat && station.state != null)
+			{
+				Multiplayer.ObjectExtras.MarkDirty(Channel, station.state);
+			}
+		}
 	}
 
 	// The host's default changed: every furnace's data goes to the players again.
@@ -313,5 +353,40 @@ internal static class FuelChoiceSave
 			Readable = true,
 			Writable = true
 		});
+	}
+}
+
+// A workshop that starts: FuelChoice sends a furnace built during the game (with a default that is not Auto).
+[Feature(Features.Metallurgy, Features.MetallurgyInfo)]
+[HarmonyPatch(typeof(CraftingLabor), nameof(CraftingLabor.Initialize))]
+internal static class FuelChoiceFreshPatch
+{
+	private static void Postfix(CraftingLabor __instance)
+	{
+		FuelChoice.Started(__instance);
+	}
+}
+
+internal sealed class FuelChoiceDriver : MonoBehaviour
+{
+	private const float Seconds = 2f;
+
+	private float _at;
+
+	private void Update()
+	{
+		if (Time.unscaledTime < _at)
+		{
+			return;
+		}
+		_at = Time.unscaledTime + Seconds;
+		try
+		{
+			FuelChoice.SendFresh();
+		}
+		catch (System.Exception ex)
+		{
+			Plugin.Log.LogWarning("FuelChoice: " + ex.Message);
+		}
 	}
 }
