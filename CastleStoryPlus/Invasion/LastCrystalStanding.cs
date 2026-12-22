@@ -22,7 +22,7 @@ internal static class LastCrystalStanding
 			"---Castle Story Plus (LastCrystalStanding): whether a player's crystal other than the one exploding still stands\n"
 			+ "function cspCrystalStanding(exploding)\n"
 			+ "    for _, crystal in pairs(fy_Crystal:GetAll()) do\n"
-			+ "        if crystal ~= exploding and not IsNilOrReleased(crystal) and crystal.faction ~= nil and crystal.faction:HasOwner() and crystal.hp > 0 then\n"
+			+ "        if crystal ~= exploding and not IsNilOrReleased(crystal) and crystal.faction ~= nil and crystal.faction:HasOwner() and (crystal.hp or 1) > 0 then\n"
 			+ "            return true\n"
 			+ "        end\n"
 			+ "    end\n"

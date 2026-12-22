@@ -23,17 +23,24 @@ internal static class WaveInterval
 
 	internal static int Chosen = DefaultMinutes;
 
+	// The player picked a time on this row in this session (WaveSettings keeps it as its waves row's value).
+	internal static bool ChosenByPlayer;
+
 	private const string Invasion = "invasion";
 
 	private static void Enable()
 	{
-		LuaInjection.AddFunction("WaveIntervalMinutes", (ScriptExecutionContext context, CallbackArguments args) => DynValue.NewNumber(Chosen));
+		// With WaveSettings on, its "Waves every" row (the preset's own time unless the player picks another) is the one in
+		// force: nothing is set here.
+		LuaInjection.AddFunction("WaveIntervalMinutes", (ScriptExecutionContext context, CallbackArguments args) => ReplacedByWaveSettings ? DynValue.Nil : DynValue.NewNumber(Chosen));
 		// A new world only (sv_OnNewLevelLoaded), on the host, before the first wave's timer is made.
 		LuaInjection.AddPatch(Features.WaveInterval, "Gamemodes/invasion/serverside.lua", "SetSaveData(\"invasion\", \"doneInit\", true)", LuaInjection.Mode.InsertBefore,
 			"local wavesEvery = CastleStoryPlus.WaveIntervalMinutes() if wavesEvery ~= nil and wavesEvery > 0 then sv_Settings.waveDuration = wavesEvery * 60 end\n  ");
 	}
 
-	// After the difficulty (map, mode, difficulty, ...).
+	// After the difficulty (map, mode, difficulty, ...). Runs after NativeLobbyRows and WaveSettingsRows, which insert at
+	// the same place: this row is right under the difficulty.
+	[HarmonyPriority(Priority.Low)]
 	private static void Postfix(BaseMapStarterMenu __instance, ref PanelList __result)
 	{
 		if (__result == null)
@@ -46,9 +53,12 @@ internal static class WaveInterval
 		__result.Insert(System.Math.Min(3, __result.Count), dropdown);
 	}
 
+	// WaveSettings has the preset's wave time among its rows.
+	private static bool ReplacedByWaveSettings => Plugin.IsEnabled(Features.WaveSettings);
+
 	private static bool Shown(BaseMapStarterMenu menu)
 	{
-		return menu.DisplayedMap != null && menu.DisplayedMode != null && menu.DisplayedMode.codename == Invasion
+		return !ReplacedByWaveSettings && menu.DisplayedMap != null && menu.DisplayedMode != null && menu.DisplayedMode.codename == Invasion
 			&& menu.IsNewGame && !menu.IsExistingAsset && !menu.IsWorldEditorMenu && !menu.IsCreditIslandMenu && menu.IsNotMultiplayerOrIsHost;
 	}
 
@@ -78,6 +88,7 @@ internal static class WaveInterval
 		panel._dropdown.onValueChanged.AddListener((int chosen) =>
 		{
 			Chosen = Minutes[chosen];
+			ChosenByPlayer = true;
 			panel._valueLabel.text = Label(Chosen);
 			MenuSound.PlaySound(menu.SoundPrefix, MenuSound.Suffix.Select);
 		});
