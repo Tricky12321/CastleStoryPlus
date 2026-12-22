@@ -79,11 +79,28 @@ public static class TargetRules
 	}
 
 	// Whether the workshops are filling the stock: as long as it is under its goal (the maximum, or the minimum when
-	// there is none), as in a settlement game, so they make up to the maximum and stop there. was: kept for callers.
+	// there is none), as in a settlement game, so they make up to the maximum and stop there. Once stopped at the goal
+	// (was: false) they start again when the stock is under the minimum or has dropped a step (Restart) below the goal:
+	// a stock at its goal that a worker takes one from does not queue an order, take it off and queue it again every few
+	// seconds.
 	public static bool Filling(bool was, int stock, int min, int max)
 	{
 		int goal = Goal(min, max);
-		return goal > 0 && stock < goal;
+		if (goal <= 0)
+		{
+			return false;
+		}
+		if (was || (min > 0 && stock < min))
+		{
+			return stock < goal;
+		}
+		return stock < goal - Restart(goal);
+	}
+
+	// How far under its goal a stopped stock drops before the workshops fill it again: a tenth of the goal, at least 1.
+	public static int Restart(int goal)
+	{
+		return Math.Max(1, goal / 10);
 	}
 
 	// Orders of a recipe that makes batch at once for that many.

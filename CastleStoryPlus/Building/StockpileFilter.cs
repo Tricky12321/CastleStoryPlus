@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using Brix.Game;
 using Brix.Game.AI;
 using Brix.Game.Components;
+using Brix.Game.Network;
 using Brix.Game.Semantique;
 using Brix.UI.GameSelector;
 using CastleStoryPlus.Core;
@@ -49,7 +50,9 @@ internal static class StockpileFilter
 					new Kind { Name = "Glass", Resource = Adjectif.glass },
 					new Kind { Name = "Cogs", Resource = Adjectif.cog },
 					new Kind { Name = "Fabric", Resource = Adjectif.fabric },
-					new Kind { Name = "Rope", Resource = Adjectif.rope }
+					new Kind { Name = "Rope", Resource = Adjectif.rope },
+					// Metallurgy's steel ingots (the game's terracotta).
+					new Kind { Name = "Steel", Resource = Adjectif.terracotta }
 				};
 			}
 			return _kinds;
@@ -100,9 +103,10 @@ internal static class StockpileFilter
 		return null;
 	}
 
+	// "Keep empty" (the game's wheel, Recepteur.ExcludeAll) takes nothing, whatever the exclusions.
 	internal static bool Takes(Recepteur recepteur, int kind)
 	{
-		return recepteur != null && !recepteur.IsExcluding(Kinds[kind].Resource);
+		return recepteur != null && !recepteur.ExcludeAll && !recepteur.IsExcluding(Kinds[kind].Resource);
 	}
 
 	// The resource let in or left out, here and, through the game's commands, on the host and the other players.
@@ -113,6 +117,17 @@ internal static class StockpileFilter
 			return;
 		}
 		Ressource resource = Kinds[kind].Resource;
+		// A stockpile kept empty: the resource let in is the only one it takes (the game's "accept only", which also
+		// ends "keep empty"; adding or taking off exclusions alone left it empty).
+		if (recepteur.ExcludeAll)
+		{
+			UNetProjectCmd cmd = User.LocalUser.GetComponent<UNetProjectCmd>();
+			if (cmd != null)
+			{
+				cmd.CallCmdStockpileAcceptOnly(recepteur.gameObject, resource.GetType().ToString());
+			}
+			return;
+		}
 		if (recepteur.IsExcluding(resource))
 		{
 			recepteur.RemoveExclusion(resource);

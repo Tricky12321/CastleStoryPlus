@@ -301,6 +301,31 @@ internal static class ResourceTargets
 		return counts;
 	}
 
+	// Tasks gone (deleted, or back in the pool for another task) or not asked about for a while are forgotten, so the
+	// list does not grow with every task of a long game.
+	internal static void Prune()
+	{
+		if (Yields.Count == 0)
+		{
+			return;
+		}
+		Stale.Clear();
+		foreach (KeyValuePair<Project, KeyValuePair<float, int[]>> entry in Yields)
+		{
+			if (entry.Key == null || !entry.Key.IsStillAlive || Time.time - entry.Value.Key > YieldSeconds * 4f)
+			{
+				Stale.Add(entry.Key);
+			}
+		}
+		foreach (Project project in Stale)
+		{
+			Yields.Remove(project);
+		}
+		Stale.Clear();
+	}
+
+	private static readonly List<Project> Stale = new List<Project>();
+
 	internal static void Set(Faction faction, int kind, int min, int max)
 	{
 		if (faction == null || kind < 0 || kind >= ResourcePriority.Kinds.Length)

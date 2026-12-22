@@ -789,7 +789,8 @@ internal static class ResourcePriorityWorkshopList
 }
 
 // Saves: an extra "resourcePriorities" property on the faction ("stone:5,wood:1", only what is off neutral), and
-// "resourceTargets" for the targets.
+// "resourceTargets" for the targets (also added by ResourceTargetsSave, so the targets are saved with this feature
+// off, and kept with the targets switched off).
 [Feature(Features.ResourcePriority, Features.ResourcePriorityInfo)]
 [HarmonyPatch(typeof(DefaultGameContractResolver), nameof(DefaultGameContractResolver.GenerateDefaultMonoBehaviourContract))]
 internal static class ResourcePrioritySave
@@ -797,7 +798,7 @@ internal static class ResourcePrioritySave
 	private const string Property = "resourcePriorities";
 
 	// ResourceTargets: "auto;wood:10-30,rawIron:50-0".
-	private const string Targets = "resourceTargets";
+	internal const string Targets = "resourceTargets";
 
 	private class PriorityProvider : IValueProvider
 	{
@@ -812,7 +813,7 @@ internal static class ResourcePrioritySave
 		}
 	}
 
-	private class TargetProvider : IValueProvider
+	internal class TargetProvider : IValueProvider
 	{
 		public object GetValue(object target)
 		{
@@ -835,7 +836,7 @@ internal static class ResourcePrioritySave
 		Add(__result, Targets, new TargetProvider());
 	}
 
-	private static void Add(JsonObjectContract contract, string name, IValueProvider provider)
+	internal static void Add(JsonObjectContract contract, string name, IValueProvider provider)
 	{
 		if (contract.Properties.Contains(name))
 		{
@@ -851,6 +852,21 @@ internal static class ResourcePrioritySave
 			Readable = true,
 			Writable = true
 		});
+	}
+}
+
+// ... and the targets with the targets' own switch: with ResourcePriority off they were not saved.
+[Feature(Features.ResourceTargets, Features.ResourceTargetsInfo)]
+[HarmonyPatch(typeof(DefaultGameContractResolver), nameof(DefaultGameContractResolver.GenerateDefaultMonoBehaviourContract))]
+internal static class ResourceTargetsSave
+{
+	private static void Postfix(Type objectType, JsonObjectContract __result)
+	{
+		if (objectType != typeof(Faction) || __result == null)
+		{
+			return;
+		}
+		ResourcePrioritySave.Add(__result, ResourcePrioritySave.Targets, new ResourcePrioritySave.TargetProvider());
 	}
 }
 

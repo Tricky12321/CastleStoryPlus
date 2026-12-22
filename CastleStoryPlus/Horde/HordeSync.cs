@@ -83,6 +83,7 @@ internal static class HordeSync
 
 	internal static void Update()
 	{
+		SharedStorage.Watch();
 		NetworkClient client = (UNetManager.instance != null) ? UNetManager.instance.LocalNetworkClient : null;
 		if (client == null)
 		{
