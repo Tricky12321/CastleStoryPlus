@@ -5,6 +5,8 @@ All changes compared to the original Castle Story game. Every entry has one tag:
 
 ## Unreleased
 
+## 0.12.1 — 2026-12-22
+
 - [FIX] **Workshop auto-queue keeps its hands off the player's orders (`ResourceTargets`):** every order of a workshop queue is now marked as the targets' or the player's, and the mark follows the queue (an order added, taken off, done, a looping queue turned round by `CraftRoundRobin`). Before, only a count per recipe was kept: taking orders off (enough in stock, a workshop out of the auto queue, spreading over a new workshop) removed the last orders of that recipe, which could be the player's, and a finished order of the player's counted as one of the targets'.
 - [FIX] **Spreading orders over a free workshop no longer loses them (`ResourceTargets`):** a workshop with a full queue is not taken as free, only as many orders move as it has room for, and what it does not take goes back. Before, the orders were taken off first and lost when the free workshop had no room, and the busiest workshop was halved every 5 seconds.
 - [FIX] **A stock at its goal no longer has an order queued and taken off every few seconds (`ResourceTargets`):** workshops that stopped at the goal start again when the stock is under the minimum or a tenth (at least 1) under the goal.
