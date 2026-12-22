@@ -18,7 +18,8 @@ namespace CastleStoryPlus.Multiplayer;
 // sections, keys and features; the [Features] switches among them), cut into messages of a packet each
 // (SettingsPacket), and again whenever the host changes one while the game runs. A client that has no whole table some
 // seconds after asking (a piece was lost) asks again (SettingsRetry). The [Features] HostSettings switch itself is each
-// player's own; with it off the driver only keeps message 207 going.
+// player's own. A host that switches it off leaves the marker out of its message 207, and its clients go back to their
+// own values; switched on again, the marker is back and they ask again.
 // The client puts the host's values into its config entries in memory, so every feature reads them as its own and a
 // feature the host has off is switched off (FeatureToggle), and keeps its own values aside. They are never written to
 // the client's config file: while the host's values are in, a save of the file writes the client's own (HostSettingsSave),
@@ -151,6 +152,7 @@ internal static class HostSettings
 		_hooked = false;
 		Leave();
 		HostOff();
+		CheatGuard.SendSoon();
 	}
 
 	// Switched on again in the session: Enable() does not run again, so the change hook Disable() took off is put back
@@ -162,6 +164,10 @@ internal static class HostSettings
 			_hooked = true;
 			Plugin.Cfg.SettingChanged += Changed;
 		}
+		// Nothing was sent while off: the players that asked before get the whole table again, and message 207 says at
+		// once that this host sends its settings again.
+		MarkDirty();
+		CheatGuard.SendSoon();
 	}
 
 	// Whether the value is the host's to set now: a client in a game whose host sent its settings, and a value that is
@@ -202,12 +208,8 @@ internal static class HostSettings
 
 	internal static void Update()
 	{
-		// Message 207 says the host's edition and that it sends its settings: with CheatGuard off it still goes.
-		if (!Plugin.IsEnabled(Features.CheatGuard))
-		{
-			CheatGuard.Link();
-		}
-		// The driver keeps running with the feature off (for message 207 above): then nothing is asked, answered or kept.
+		// Switched off: nothing is asked or answered, and a client plays by its own values. The host keeps who asked, so
+		// switched on again it sends them the table (Resume).
 		if (!Plugin.IsEnabled(Features.HostSettings))
 		{
 			if (_client != null || _host != null || Own.Count > 0)
@@ -238,8 +240,15 @@ internal static class HostSettings
 				}
 				client.RegisterHandler(Message, ModMessages.Guard("HostSettings", Received));
 			}
+			// The host's message 207 no longer says it sends its settings (it switched the feature off): this player's own
+			// values are back, and the table is asked for again once the host says it sends it.
+			if ((_asked || _host != null) && !EditionCheck.HostSendsSettings)
+			{
+				Plugin.Log.LogInfo("HostSettings: the host no longer sends its settings");
+				Leave();
+			}
 			// Only a host that said it answers: an older one has no handler for the request.
-			if (!_asked && client.isConnected && EditionCheck.HostSendsSettings)
+			else if (!_asked && client.isConnected && EditionCheck.HostSendsSettings)
 			{
 				_asked = true;
 				_askedAt = Time.unscaledTime;
@@ -509,19 +518,28 @@ internal static class HostSettings
 		_dirtyAt = Time.unscaledTime + ChangeDelay;
 	}
 
-	// The host stops sending: nobody gets a table or a change (the handler stays, so a request still finds one).
+	// The host stops sending: nobody gets a table or a change (the handler stays, so a request still finds one). Who
+	// asked is kept while the server runs, so the table goes to them again when the feature is switched back on; when
+	// the server stops, it goes, and the handler with it (a new server has none).
 	private static void HostOff()
 	{
 		_dirty = false;
-		Subscribers.Clear();
 		Outbox.Clear();
+		if (!NetworkServer.active)
+		{
+			_serverHandler = false;
+			Subscribers.Clear();
+		}
+		else if (Subscribers.Count > 0)
+		{
+			Subscribers.RemoveWhere((int id) => Connection(id) == null);
+		}
 	}
 
 	private static void HostUpdate()
 	{
 		if (!NetworkServer.active)
 		{
-			_serverHandler = false;
 			HostOff();
 			return;
 		}

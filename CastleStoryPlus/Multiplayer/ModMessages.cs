@@ -65,6 +65,9 @@ internal static class ModMessages
 				}
 			}
 		}
+		// Message 207 (the host's edition and last message number, which every client waits for before it sends the host
+		// anything of the mod's): its handler and the host's broadcast, whatever features are on.
+		CheatGuard.Link();
 	}
 
 	private static void Ignore(NetworkMessage message)

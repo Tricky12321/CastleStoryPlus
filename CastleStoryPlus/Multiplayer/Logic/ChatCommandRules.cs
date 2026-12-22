@@ -76,8 +76,9 @@ internal static class ChatCommandRules
 		return teams;
 	}
 
-	// The index of the name a /kick means: an exact match (any case), else "#N" (the N-th name, from 1: the number the
-	// host is shown when several names fit), else the one name that starts with it, else the one that contains it.
+	// The index of the name a /kick means: an exact match (any case), else "#N NAME" (the N-th name, from 1: the number
+	// the host is shown when several names fit, with the name again, so a list that changed meanwhile never hits another
+	// player), else the one name that starts with it, else the one that contains it.
 	// -1: no such name; -2: several fit (Fitting lists them).
 	internal static int FindName(IList<string> names, string typed)
 	{
@@ -101,8 +102,8 @@ internal static class ChatCommandRules
 		{
 			if (pass == 1)
 			{
-				int number = Number(typed);
-				if (number >= 1 && number <= names.Count)
+				int number = Number(typed, out string name);
+				if (number >= 1 && number <= names.Count && string.Equals(names[number - 1] ?? string.Empty, name, StringComparison.OrdinalIgnoreCase))
 				{
 					found.Add(number - 1);
 					return found;
@@ -136,16 +137,19 @@ internal static class ChatCommandRules
 		{
 			listed.Add("#" + (i + 1) + " " + names[i]);
 		}
-		return "More than one player fits \"" + typed + "\": " + string.Join(", ", listed.ToArray()) + ". Type /kick #N with the number of the one you mean.";
+		return "More than one player fits \"" + typed + "\": " + string.Join(", ", listed.ToArray()) + ". Type /kick #N NAME with the number and name of the one you mean (for example /kick " + listed[0] + ").";
 	}
 
-	// "#3": 3; anything else: 0.
-	private static int Number(string typed)
+	// "#3 Bob": 3 and "Bob"; anything else: 0.
+	private static int Number(string typed, out string name)
 	{
-		if (typed.Length < 2 || typed[0] != '#')
+		name = string.Empty;
+		int space = typed.IndexOf(' ');
+		if (typed.Length < 2 || typed[0] != '#' || space < 2)
 		{
 			return 0;
 		}
-		return int.TryParse(typed.Substring(1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int number) ? number : 0;
+		name = typed.Substring(space + 1).Trim();
+		return int.TryParse(typed.Substring(1, space - 1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int number) ? number : 0;
 	}
 }

@@ -19,8 +19,10 @@ namespace CastleStoryPlus.Horde;
 // another), and the host sends the list to everyone with its other settings (HordeSync), so every machine's stock
 // counters follow and a player who joins later gets it. A client sends only to a host that has a handler for the
 // message (PeerMessages.HostKnows). The choice is for the game being played, not saved with
-// the world or the config: a new game starts with everyone sharing. A client's choice goes when its connection does,
-// so a player who later gets the same faction id starts sharing as everyone does.
+// the world or the config: a new game starts with everyone sharing. The host notes who kept a faction's storage (its
+// own player, or a client's connection); when a client's connection goes and nobody else on that faction (another
+// co-op player, or the host's own player) kept it, the faction shares again, so a player who later gets the same
+// faction id starts sharing as everyone does.
 // The toggle shows only with shared storage on and an allied player in the game.
 [Feature(Features.SharedStorage, Features.SharedStorageInfo)]
 internal static class StorageSharing
@@ -29,8 +31,10 @@ internal static class StorageSharing
 
 	private static bool _warnedHost;
 
-	// The host: the faction id each client's connection keeps to itself.
+	// The host: the faction id each client's connection keeps to itself, and the one the host's own player keeps (-1: none).
 	private static readonly Dictionary<NetworkConnection, int> ByConnection = new Dictionary<NetworkConnection, int>();
+
+	private static int _hostKeeps = -1;
 
 	private static readonly List<NetworkConnection> Gone = new List<NetworkConnection>();
 
@@ -55,6 +59,7 @@ internal static class StorageSharing
 		{
 			HordeSettings.OptedOutFactions.Clear();
 			ByConnection.Clear();
+			_hostKeeps = -1;
 			_warnedHost = false;
 		});
 		GameSession.OnLevelReady(() =>
@@ -116,6 +121,7 @@ internal static class StorageSharing
 			if (NetworkServer.active)
 			{
 				Set(local.faction, value);
+				Note(null, local.faction.ID, value);
 				return;
 			}
 			NetworkClient client = (UNetManager.instance != null) ? UNetManager.instance.LocalNetworkClient : null;
@@ -154,14 +160,41 @@ internal static class StorageSharing
 			return;
 		}
 		Set(team, message.Share);
-		if (message.Share)
+		Note(netMsg.conn, team.ID, message.Share);
+	}
+
+	// The host: who keeps a faction's storage (connection null: the host's own player). A faction that shares again
+	// shares for every player on it, so nobody is noted for it any more.
+	private static void Note(NetworkConnection connection, int faction, bool share)
+	{
+		if (!share)
 		{
-			ByConnection.Remove(netMsg.conn);
+			if (connection == null)
+			{
+				_hostKeeps = faction;
+			}
+			else
+			{
+				ByConnection[connection] = faction;
+			}
+			return;
 		}
-		else
+		if (_hostKeeps == faction)
 		{
-			ByConnection[netMsg.conn] = team.ID;
+			_hostKeeps = -1;
 		}
+		foreach (KeyValuePair<NetworkConnection, int> pair in ByConnection)
+		{
+			if (pair.Value == faction)
+			{
+				Gone.Add(pair.Key);
+			}
+		}
+		foreach (NetworkConnection gone in Gone)
+		{
+			ByConnection.Remove(gone);
+		}
+		Gone.Clear();
 	}
 
 	// The host, now and then: the choice of a client that is gone is taken off the list.
@@ -178,7 +211,7 @@ internal static class StorageSharing
 		}
 		foreach (KeyValuePair<NetworkConnection, int> pair in ByConnection)
 		{
-			if (pair.Key == null || !pair.Key.isConnected || !NetworkServer.connections.Contains(pair.Key))
+			if (!pair.Key.isConnected || !NetworkServer.connections.Contains(pair.Key))
 			{
 				Gone.Add(pair.Key);
 			}
@@ -187,6 +220,11 @@ internal static class StorageSharing
 		{
 			int faction = ByConnection[connection];
 			ByConnection.Remove(connection);
+			// Another player on the faction (a co-op client, or the host's own player) still keeps it.
+			if (faction == _hostKeeps || ByConnection.ContainsValue(faction))
+			{
+				continue;
+			}
 			if (HordeSettings.OptedOutFactions.Remove(faction))
 			{
 				Plugin.Log.LogInfo("StorageSharing: the player of faction " + faction + " left; its storage is shared again for whoever takes it");

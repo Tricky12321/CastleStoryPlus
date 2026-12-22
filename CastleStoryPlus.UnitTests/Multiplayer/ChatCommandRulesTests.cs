@@ -96,14 +96,23 @@ public class ChatCommandRulesTests
 	}
 
 	[Test]
-	public void AHashAndANumberMeanThatPlayer()
+	public void AHashANumberAndTheNameMeanThatPlayer()
 	{
 		string[] names = { "Bob", "Alice", "Bob" };
-		Assert.That(ChatCommandRules.FindName(names, "#3"), Is.EqualTo(2));
-		Assert.That(ChatCommandRules.FindName(names, "#1"), Is.EqualTo(0));
-		Assert.That(ChatCommandRules.FindName(names, "#4"), Is.EqualTo(-1));
-		Assert.That(ChatCommandRules.FindName(names, "#0"), Is.EqualTo(-1));
+		Assert.That(ChatCommandRules.FindName(names, "#3 Bob"), Is.EqualTo(2));
+		Assert.That(ChatCommandRules.FindName(names, "#1 bob"), Is.EqualTo(0));
+		Assert.That(ChatCommandRules.FindName(names, "#4 Bob"), Is.EqualTo(-1));
+		Assert.That(ChatCommandRules.FindName(names, "#0 Bob"), Is.EqualTo(-1));
 		Assert.That(ChatCommandRules.FindName(names, "#"), Is.EqualTo(-1));
+	}
+
+	[Test]
+	public void ANumberWhoseNameChangedHitsNobody()
+	{
+		// The list changed since the host was shown "#2 Bob": the second player now is Alice.
+		string[] names = { "Bob", "Alice", "Bob" };
+		Assert.That(ChatCommandRules.FindName(names, "#2 Bob"), Is.EqualTo(-1));
+		Assert.That(ChatCommandRules.FindName(names, "#3"), Is.EqualTo(-1));
 	}
 
 	[Test]

@@ -64,7 +64,7 @@ internal sealed class RoadsSync : MonoBehaviour
 		{
 			client.UnregisterHandler(BonusMessage);
 		}
-		client.RegisterHandler(BonusMessage, Received);
+		client.RegisterHandler(BonusMessage, Multiplayer.ModMessages.Guard("RoadsSync", Received));
 	}
 
 	private void Update()

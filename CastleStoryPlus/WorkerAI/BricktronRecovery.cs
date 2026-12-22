@@ -70,7 +70,7 @@ internal sealed class BricktronRecovery : MonoBehaviour
 	{
 	}
 
-	private static readonly NetworkMessageDelegate ResetHandler = ResetReceived;
+	private static readonly NetworkMessageDelegate ResetHandler = Multiplayer.ModMessages.Guard("StuckReset", ResetReceived);
 
 	// The failed tasks in a row of one worker on one task area or goal.
 	private sealed class Run

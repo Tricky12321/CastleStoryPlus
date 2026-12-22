@@ -288,7 +288,7 @@ New blocks, new buildings and faster ways to build.
 | **New, multiplayer:** lobby chat commands `/teams` (the host: every player into a team of his own, in the lobby order) and `/team N` (a player moves himself into team N). The command is not shown to the other players. | `LobbyTeamCommands` |
 | **New, multiplayer:** heartbeat: every player and the host send a small message every 2 seconds; a player silent for 8 seconds is named in the chat (and again when it answers). | `NetworkWatch` |
 | **New:** match statistics for each team (enemies killed, bricktrons lost, harvested, dug, built, crafted, waves survived): a "Match" panel in the in-game menu, `/stats` in the chat, and the table for all when the game ends. The counts are not kept in a save: a loaded game counts from zero. | `MatchStats` |
-| **New, multiplayer:** the host's chat command `/kick NAME` puts a player out, in the lobby and in a game; when several players fit (two of one name too) the host is shown each with a number, and `/kick #N` takes that one. | `HostKick` |
+| **New, multiplayer:** the host's chat command `/kick NAME` puts a player out, in the lobby and in a game; when several players fit (two of one name too) the host is shown each with a number, and `/kick #N NAME` takes that one. | `HostKick` |
 
 ## Performance
 

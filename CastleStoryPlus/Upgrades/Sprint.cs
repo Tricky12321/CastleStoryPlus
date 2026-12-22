@@ -316,7 +316,7 @@ internal sealed class Sprint : MonoBehaviour
 		if (NetworkServer.active)
 		{
 			NetworkServer.UnregisterHandler(CommandMessage);
-			NetworkServer.RegisterHandler(CommandMessage, CommandReceived);
+			NetworkServer.RegisterHandler(CommandMessage, Multiplayer.ModMessages.Guard("Sprint", CommandReceived));
 		}
 		NetworkClient client = (UNetManager.instance != null) ? UNetManager.instance.LocalNetworkClient : null;
 		if (client == null)
@@ -327,7 +327,7 @@ internal sealed class Sprint : MonoBehaviour
 		{
 			client.UnregisterHandler(StartedMessage);
 		}
-		client.RegisterHandler(StartedMessage, StartedReceived);
+		client.RegisterHandler(StartedMessage, Multiplayer.ModMessages.Guard("Sprint", StartedReceived));
 	}
 
 	// Host: a client's key press. Only bricktrons of the sender's own team sprint.

@@ -79,7 +79,7 @@ internal static class WaveCountsSync
 		{
 			client.UnregisterHandler(WavesMessage);
 		}
-		client.RegisterHandler(WavesMessage, Received);
+		client.RegisterHandler(WavesMessage, Multiplayer.ModMessages.Guard("WaveCountsSync", Received));
 	}
 
 	// The host: its rows to the other players, when they changed or once in a while (for a player who joined).

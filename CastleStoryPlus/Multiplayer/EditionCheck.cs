@@ -17,7 +17,8 @@ namespace CastleStoryPlus.Multiplayer;
 // come after the setting, so an older client reads the setting and leaves the rest). A client of the other edition
 // leaves the lobby or game at once and says why in a window, and tells the host (message 215, sent only to a host that
 // sent its edition, so never to an older host that has no handler for it), whose chat then says why the player left.
-// A host from before 0.10.0 sends no edition: nothing is checked then (the log says so once). The same edition with
+// A host from before 0.10.0 sends no edition: nothing is checked then (the log says so once). The edition is judged on
+// the first message 207 of a connection; the later ones only update whether the host sends its settings. The same edition with
 // another release (major.minor, VersionRules) does not leave: the player gets one warning in the lobby chat and the log.
 internal static class EditionCheck
 {
@@ -93,7 +94,7 @@ internal static class EditionCheck
 			return;
 		}
 		NetworkClient client = (UNetManager.instance != null) ? UNetManager.instance.LocalNetworkClient : null;
-		if (client == null || client == _checked)
+		if (client == null)
 		{
 			return;
 		}
@@ -129,6 +130,15 @@ internal static class EditionCheck
 		catch (Exception ex)
 		{
 			Plugin.Log.LogWarning("EditionCheck: could not read the host's edition: " + ex.Message);
+		}
+		if (client == _checked)
+		{
+			// Judged already; only whether the host sends its settings can change (HostSettings switched on or off there).
+			if (client == _hostClient && hostEdition == Edition.Id)
+			{
+				_settingsClient = sendsSettings ? client : null;
+			}
+			return;
 		}
 		if (hostEdition == null)
 		{

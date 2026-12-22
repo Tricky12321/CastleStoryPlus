@@ -257,7 +257,7 @@ internal static class RackFilter
 			{
 				client.UnregisterHandler(SyncMessage);
 			}
-			client.RegisterHandler(SyncMessage, Received);
+			client.RegisterHandler(SyncMessage, Multiplayer.ModMessages.Guard("RackFilter", Received));
 		}
 		if (!NetworkServer.active || (!_changed && (Excluded.Count == 0 || Time.unscaledTime < _nextBroadcast)))
 		{

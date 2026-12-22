@@ -130,7 +130,7 @@ internal sealed class Rain : MonoBehaviour
 			{
 				client.UnregisterHandler(WeatherMessage);
 			}
-			client.RegisterHandler(WeatherMessage, Received);
+			client.RegisterHandler(WeatherMessage, Multiplayer.ModMessages.Guard("Rain", Received));
 		}
 		if (NetworkServer.active && Plugin.IsEnabled(Features.Rain) && !map.IsNewGame() && !string.IsNullOrEmpty(map.path))
 		{

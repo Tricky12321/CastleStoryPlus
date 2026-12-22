@@ -241,7 +241,7 @@ internal sealed class AchievementTracker : MonoBehaviour
 			{
 				client.UnregisterHandler(AchievementMessage);
 			}
-			client.RegisterHandler(AchievementMessage, Received);
+			client.RegisterHandler(AchievementMessage, Multiplayer.ModMessages.Guard("AchievementTracker", Received));
 		}
 	}
 
