@@ -163,6 +163,34 @@ internal static class LuaInjection
 		return code;
 	}
 
+	// The patches of a file whose anchor the file's code does not have, by owner ("core" for an always-on one), as
+	// ApplyPatches would skip them: a test checks that the game's scripts take every patch of the features that are on.
+	internal static List<string> MissingAnchors(string file, string code)
+	{
+		List<string> missing = new List<string>();
+		string normalized = file.Replace('\\', '/');
+		string patched = ApplyPatches(file, code);
+		string newline = (code != null && code.Contains("\r\n")) ? "\r\n" : "\n";
+		foreach (TextPatch patch in Patches)
+		{
+			if (!normalized.EndsWith(patch.File, StringComparison.OrdinalIgnoreCase))
+			{
+				continue;
+			}
+			if (patch.Owner != null && Plugin.LoadedFeatures.TryGetValue(patch.Owner, out bool on) && !on)
+			{
+				continue;
+			}
+			// A patch's own text is in the result once it was applied (a replaced or inserted block).
+			string text = patch.Text.Replace("\r\n", "\n").Replace("\n", newline);
+			if (patched == null || (text.Length > 0 && patched.IndexOf(text, StringComparison.Ordinal) < 0))
+			{
+				missing.Add(patch.Owner ?? "core");
+			}
+		}
+		return missing;
+	}
+
 	internal static string ResolveInPlugin(string name)
 	{
 		if (string.IsNullOrEmpty(name) || !Directory.Exists(PluginLuaDir))

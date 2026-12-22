@@ -444,6 +444,6 @@ internal static class ScoutingWaves
 		});
 		LuaInjection.AddPatch(Features.Upgrades, "Gamemodes/invasion/invasion.lua", "\t\tRegistry.waveTimer = Timer.New(sv_Settings.waveDuration)\n", LuaInjection.Mode.Replace,
 			"\t\t---Castle Story Plus (Upgrades, Scouting): more time between waves\n"
-			+ "\t\tRegistry.waveTimer = Timer.New(sv_Settings.waveDuration * CastleStoryPlus.WaveTimeFactor())\n");
+			+ "\t\tRegistry.waveTimer = Timer.New(sv_Settings.waveDuration * (CastleStoryPlus.WaveTimeFactor() or 1))\n");
 	}
 }
