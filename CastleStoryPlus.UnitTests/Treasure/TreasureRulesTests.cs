@@ -282,4 +282,71 @@ public class TreasureRulesTests
 		Assert.That(TreasureRules.RuinCoverage(100, 100, 1, new List<float>()), Is.EqualTo(0f));
 		Assert.That(TreasureRules.RuinCoverage(100, 100, 8, null), Is.EqualTo(0f));
 	}
+
+	// A straight route along z = 100 from x = from to x = to, one column a step.
+	private static List<int[]> Line(int from, int to)
+	{
+		List<int[]> route = new List<int[]>();
+		int step = (to >= from) ? 1 : -1;
+		for (int x = from; x != to + step; x += step)
+		{
+			route.Add(new[] { x, 100 });
+		}
+		return route;
+	}
+
+	private static bool Crosses(List<int[]> route, List<float> guarded)
+	{
+		return TreasureRules.RouteCrossesRuin(route, (int[] c) => c[0], (int[] c) => c[1], guarded);
+	}
+
+	[Test]
+	public void ARouteThroughARuinCrossesIt()
+	{
+		List<float> guarded = new List<float> { 100f, 10f, 100f };
+		Assert.That(Crosses(Line(60, 140), guarded), Is.True);
+		Assert.That(Crosses(Line(60, 80), guarded), Is.False);
+	}
+
+	[Test]
+	public void ARouteOutOfOrIntoItsOwnRuinDoesNotCrossIt()
+	{
+		List<float> guarded = new List<float> { 100f, 10f, 100f };
+		Assert.That(Crosses(Line(100, 60), guarded), Is.False);
+		Assert.That(Crosses(Line(60, 100), guarded), Is.False);
+		// Within the one ruin.
+		Assert.That(Crosses(Line(95, 105), guarded), Is.False);
+	}
+
+	[Test]
+	public void ARouteFromOneRuinThroughAnotherCrossesTheOther()
+	{
+		// Ruin A round x = 100, ruin B round x = 160: a start in A does not let the route through B.
+		List<float> guarded = new List<float> { 100f, 10f, 100f, 160f, 10f, 100f };
+		Assert.That(Crosses(Line(100, 200), guarded), Is.True);
+		Assert.That(Crosses(Line(200, 100), guarded), Is.True);
+		// From A into B: both ends' ruins, nothing in between.
+		Assert.That(Crosses(Line(100, 160), guarded), Is.False);
+		// From A out, past nothing.
+		Assert.That(Crosses(Line(100, 130), guarded), Is.False);
+	}
+
+	[Test]
+	public void ARouteThatLeavesItsRuinAndComesBackCrossesIt()
+	{
+		List<float> guarded = new List<float> { 100f, 10f, 100f };
+		List<int[]> route = Line(100, 120);
+		route.AddRange(Line(119, 80));
+		Assert.That(Crosses(route, guarded), Is.True);
+	}
+
+	[Test]
+	public void SameRuinNeedsOneChestForBoth()
+	{
+		List<float> guarded = new List<float> { 100f, 10f, 100f, 160f, 10f, 100f };
+		Assert.That(TreasureRules.SameRuin(95, 100, 105, 100, guarded), Is.True);
+		Assert.That(TreasureRules.SameRuin(100, 100, 160, 100, guarded), Is.False);
+		Assert.That(TreasureRules.SameRuin(100, 100, 130, 100, guarded), Is.False);
+		Assert.That(TreasureRules.SameRuin(100, 100, 100, 100, null), Is.False);
+	}
 }

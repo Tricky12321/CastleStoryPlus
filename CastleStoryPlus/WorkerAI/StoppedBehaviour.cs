@@ -152,7 +152,7 @@ internal static class StoppedBehaviour
 	}
 
 	// A bricktron the player steers by hand (the game's manual override switches its behaviour off).
-	private static bool Possessed(Labor labor)
+	internal static bool Possessed(Labor labor)
 	{
 		CharacterControllerOverride manual = labor.GetComponent<CharacterControllerOverride>();
 		return manual != null && manual.isPossessed;
@@ -203,7 +203,7 @@ internal static class StoppedBehaviour
 	// Host: starts the behaviour of a player's bricktron again when it has stopped. True when it had.
 	internal static bool Revive(Labor labor, string reason)
 	{
-		if (!Watched(labor))
+		if (!Watched(labor) || Possessed(labor))
 		{
 			return false;
 		}
@@ -233,62 +233,126 @@ internal static class StoppedBehaviour
 			+ (dump ? (" | " + FrozenUnitLog.Dump(labor)) : string.Empty));
 		try
 		{
-			Restart(labor);
+			Restart(labor, null, false);
 		}
 		catch (System.Exception ex)
 		{
 			Plugin.Log.LogWarning("StoppedBehaviour: " + labor.name + " could not be started again: " + ex.GetType().Name + ": " + ex.Message + "\n" + ex.StackTrace);
 			return false;
 		}
-		Errors.Remove(labor);
-		Seen.Remove(labor);
 		Revived++;
 		return true;
 	}
 
-	// A fresh behaviour tree in place of the stopped one, as the game makes it when the bricktron starts.
-	private static void Restart(Labor labor)
+	// A fresh behaviour tree in place of the old one, as the game makes it when the bricktron starts. The one restart of a
+	// bricktron's behaviour: Revive (a stopped tree) and BricktronRecovery.ForceFree (a task that ignores its cancel) both
+	// come here. The old tree is halted first, while the task still has its worker, so the task ends as the game ends one
+	// (Task.OnFinally: its goal's EndWork, its TaskEnded listeners, the mod's endings); what the halt did not let go of is
+	// let go of after it. keepOrder: a player's order queued as the next task that stays the next task (null: the next
+	// task is let go of too). keepQueued: the orders queued behind it and a fighter's stance stay (ForceFree); Revive lets
+	// go of everything.
+	internal static void Restart(Labor labor, Task keepOrder, bool keepQueued)
 	{
+		bool spawned = false;
+		try
+		{
+			LetGoAndRestart(labor, keepOrder, keepQueued, ref spawned);
+		}
+		finally
+		{
+			if (!spawned && labor.Tree != null)
+			{
+				// Something in the restart threw: the old tree may be halted already, so the bricktron gets its fresh
+				// tree all the same rather than none that runs.
+				labor.TreeRun = labor.Tree.Spawn();
+				labor.ErrorHappened = false;
+				labor.enabled = true;
+			}
+		}
+	}
+
+	private static void LetGoAndRestart(Labor labor, Task keepOrder, bool keepQueued, ref bool spawned)
+	{
+		Task current = labor.CurrentTask;
+		bool orderHadWorker = keepOrder != null && keepOrder.Worker != null;
+		bool halted = true;
 		NodeRun old = labor.TreeRun;
+		if (current != null && current.result == TaskResult.Succes && current.Status == TaskProgression.Running)
+		{
+			// A task's result is Succes until something sets it: one halted mid-way ends cancelled, as the game's abort
+			// ends it (no reward or sound of a task done, no next task predicted from it).
+			current.result = TaskResult.ProjectCancelledTask;
+		}
 		if (old != null)
 		{
-			// The old tree is ended as the game ends one: the endings of what ran in it run (a task hung mid-way lets go of
-			// its goal). A tree that ended on a failure has had its endings run already.
+			// A tree that ended on a failure has had its endings run already (Halt does nothing then).
 			try
 			{
 				old.Halt();
 			}
 			catch (System.Exception ex)
 			{
+				halted = false;
 				Plugin.Log.LogWarning("StoppedBehaviour: " + labor.name + ": the end of its old behaviour failed: " + ex.GetType().Name + ": " + ex.Message);
 			}
 		}
-		LetGo(labor.CurrentTask);
-		LetGo(labor.PendingTask);
+		bool letGo = LetGo(labor, current);
+		if (labor.CurrentTask != current)
+		{
+			letGo |= LetGo(labor, labor.CurrentTask);
+		}
+		if (!halted && !letGo && current != null && current.Worker != null)
+		{
+			// The task's own ending did not run (a task whose goal's EndWork ran has no worker left): what was held
+			// until the end of its work (the game's reservations) is let go of as its ending would have.
+			labor.signal.WorkEnded.Invoke();
+		}
+		// The halt's endings may have queued a next task (a prediction): any next task but the kept order is let go of.
+		Task pending = labor.PendingTask;
+		if (pending != null && pending != keepOrder)
+		{
+			LetGo(labor, pending);
+		}
+		// An order whose giver let go of it during the halt is gone.
+		Task order = (keepOrder != null && (!orderHadWorker || keepOrder.Worker != null)) ? keepOrder : null;
 		labor.CurrentTask = null;
-		labor.PendingTask = null;
-		labor.InstructionQueue.Clear();
-		labor.IconQueue.Clear();
-		// Also tells the overhead display that the queued orders' icons are gone.
+		labor.PendingTask = order;
+		if (!keepQueued)
+		{
+			labor.InstructionQueue.Clear();
+			labor.IconQueue.Clear();
+		}
+		// Also tells the overhead display that the dropped task's icon (and the queued orders' icons) are gone.
 		labor.CurrentIconKey = null;
 		BricktronRecovery.ReleaseHolds(labor);
 		labor.DelayBeforeAvailable = 0f;
-		labor.Activity = Activity.Idle;
+		if (!keepQueued || labor.Activity != Activity.Fighting)
+		{
+			labor.Activity = Activity.Idle;
+		}
 		labor.TreeRun = labor.Tree.Spawn();
 		labor.ErrorHappened = false;
 		labor.enabled = true;
-		// Its queued orders and tasks were let go of just now: a wait for an order is a wait for one it no longer has.
-		EndWait(labor, WaitsWithoutOrder(labor));
+		spawned = true;
+		Errors.Remove(labor);
+		Seen.Remove(labor);
+		if (order == null)
+		{
+			// Its queued orders and tasks were let go of just now: a wait for an order is a wait for one it no longer
+			// has. A kept order is still waited for.
+			EndWait(labor, WaitsWithoutOrder(labor));
+		}
 		LocomotionRecovery.ResetLegs(labor, "behaviour started again");
 	}
 
 	// A task the bricktron no longer works on: its goal no longer counts the bricktron as its worker. A task its goal has
 	// already let go of (Goal.UnassignWorker, also through the goal's EndWork when the task ended) has no worker left.
-	private static void LetGo(Task task)
+	// True when the goal let go of it here.
+	private static bool LetGo(Labor labor, Task task)
 	{
-		if (task == null || task.Worker == null || task.Giver == null)
+		if (task == null || task.Worker == null || task.Worker != labor || task.Giver == null)
 		{
-			return;
+			return false;
 		}
 		try
 		{
@@ -296,12 +360,21 @@ internal static class StoppedBehaviour
 			if (goal != null)
 			{
 				goal.UnassignWorker(task);
+				return true;
 			}
 		}
 		catch (System.Exception ex)
 		{
 			Plugin.Log.LogWarning("StoppedBehaviour: letting go of '" + task.Description + "' failed: " + ex.Message);
 		}
+		return false;
+	}
+
+	// Whether the bricktron's behaviour has stopped and this watch starts it again (with its wait between starts): other
+	// restarts leave it to the watch.
+	internal static bool WillRevive(Labor labor)
+	{
+		return Watched(labor) && Why(labor) != null;
 	}
 
 	// Host: a bricktron that waits for a player's order it no longer has stops waiting, as the end of the order would

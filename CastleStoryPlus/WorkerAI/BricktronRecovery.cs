@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Reflection;
 using Brix.Components;
 using Brix.Game;
 using Brix.Game.AI;
@@ -14,7 +13,6 @@ using CastleStoryPlus.Combat;
 using CastleStoryPlus.Core;
 using CastleStoryPlus.Upgrades;
 using HarmonyLib;
-using Motus.Behavior;
 using UnityEngine;
 using UnityEngine.Networking;
 
@@ -445,68 +443,28 @@ internal sealed class BricktronRecovery : MonoBehaviour
 		}
 	}
 
-	private static readonly FieldInfo TreeField = AccessTools.Field(typeof(Brix.Game.Components.Behavior), "Tree");
-
-	private static readonly FieldInfo TreeRunField = AccessTools.Field(typeof(Brix.Game.Components.Behavior), "TreeRun");
-
 	// Host: drops the worker's current task whatever it is stuck in. The behaviour tree of a worker is halted and made
-	// again, as the game makes it when it starts (the unit's decisions begin afresh), the task's goal and the worker's
-	// reservations are let go, and what the worker carries stays in its hands. keepOrder: the worker's queued task (a
-	// player's order) is kept, and becomes its task at once. True when the task was dropped.
+	// again, as the game makes it when it starts (the unit's decisions begin afresh), through StoppedBehaviour.Restart:
+	// the task ends as the game ends one, its goal and the worker's reservations are let go, and what the worker carries
+	// stays in its hands. keepOrder: the worker's queued task is kept, and becomes its task at once (a queued player's
+	// order is kept either way); the orders queued behind it stay either way. A bricktron the player steers by hand is
+	// left alone. A worker whose behaviour has stopped is left to StoppedBehaviour's
+	// watch, which starts it again with its own wait between starts. True when the task was dropped.
 	internal static bool ForceFree(Labor labor, string why, bool keepOrder)
 	{
 		Task task = (labor != null) ? labor.CurrentTask : null;
-		if (task == null || labor.IsNullOrReleased() || labor.IsPhasedOut || labor.Operable != null || TreeField == null || TreeRunField == null)
+		if (task == null || labor.IsNullOrReleased() || labor.IsPhasedOut || labor.Operable != null || labor.Tree == null || StoppedBehaviour.WillRevive(labor) || StoppedBehaviour.Possessed(labor))
 		{
 			return false;
 		}
-		Task order = keepOrder ? labor.PendingTask : null;
-		Goal goal = (task.Giver != null) ? task.Giver.GetComponent<Goal>() : null;
+		// A player's order queued behind the task is kept also when the drop was not for it (it came in after the cancel).
+		Task pending = labor.PendingTask;
+		bool playersOrder = pending != null && pending.InitialPackage != null && pending.InitialPackage.DecisionSource == Labor.DecisionSource.User;
+		Task order = (keepOrder || playersOrder) ? pending : null;
 		Cancelled.Remove(labor);
-		ReleaseHolds(labor);
-		if (goal != null)
-		{
-			goal.UnassignWorker(task);
-		}
-		if (!RestartBehaviour(labor))
-		{
-			return false;
-		}
-		if (labor.CurrentTask == task)
-		{
-			labor.CurrentTask = null;
-		}
-		labor.signal.WorkEnded.Invoke();
-		labor.PendingTask = order;
-		if (labor.Activity != Activity.Fighting)
-		{
-			labor.Activity = Activity.Idle;
-		}
-		labor.DelayBeforeAvailable = 0f;
+		StoppedBehaviour.Restart(labor, order, true);
 		Forced++;
-		Plugin.Log.LogInfo("BricktronRecovery: " + labor.name + " ignored the cancel of '" + task.Description + "' (" + why + "): task dropped by force, behaviour restarted" + (order != null ? ", its order goes on" : string.Empty));
-		return true;
-	}
-
-	// The worker's behaviour tree is halted and made again, as the game makes it when the unit starts, and switched on.
-	private static bool RestartBehaviour(Labor labor)
-	{
-		Node tree = (TreeField != null) ? TreeField.GetValue(labor) as Node : null;
-		NodeRun run = (TreeRunField != null) ? TreeRunField.GetValue(labor) as NodeRun : null;
-		if (tree == null)
-		{
-			return false;
-		}
-		try
-		{
-			run?.Halt();
-		}
-		catch (System.Exception ex)
-		{
-			Plugin.Log.LogWarning("BricktronRecovery: " + labor.name + "'s behaviour did not halt cleanly: " + ex.Message);
-		}
-		TreeRunField.SetValue(labor, tree.Spawn());
-		labor.enabled = true;
+		Plugin.Log.LogInfo("BricktronRecovery: " + labor.name + " ignored the cancel of '" + task.Description + "' (" + why + "): task dropped by force, behaviour restarted" + ((order != null && labor.PendingTask == order) ? ", its order goes on" : string.Empty));
 		return true;
 	}
 
@@ -543,9 +501,16 @@ internal sealed class BricktronRecovery : MonoBehaviour
 		}
 		foreach (Labor labor in due)
 		{
-			if (labor != null && Cancelled.TryGetValue(labor, out CancelWatch watch) && labor.CurrentTask == watch.Task)
+			try
 			{
-				ForceFree(labor, "still its task " + RecoveryRules.ResetGraceSeconds + " s after it was cancelled, standing still", false);
+				if (labor != null && Cancelled.TryGetValue(labor, out CancelWatch watch) && labor.CurrentTask == watch.Task)
+				{
+					ForceFree(labor, "still its task " + RecoveryRules.ResetGraceSeconds + " s after it was cancelled, standing still", false);
+				}
+			}
+			catch (System.Exception ex)
+			{
+				Plugin.Log.LogWarning("BricktronRecovery: dropping " + ((labor != null) ? labor.name : "a bricktron") + "'s task by force failed: " + ex.GetType().Name + ": " + ex.Message);
 			}
 			Cancelled.Remove(labor);
 		}

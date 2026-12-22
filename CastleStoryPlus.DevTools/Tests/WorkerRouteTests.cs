@@ -101,6 +101,9 @@ internal static class WorkerRouteTests
 		t.NotNull(stockpile, "The stockpile's storage");
 		Labor builder = Scenario.Bricktron(t, Occupation.Type.Builder, new XYZ(site.x, site.y, site.z - 2));
 		builder.Autonomy = AutonomyStatus.WaitForOrders;
+		// The world's own bricktrons (a builder on the base's cleanup task, one left idle by an earlier test) take or
+		// reserve the iron ingot below before the idle cleanup is asked about it.
+		Scenario.SidelineOthers(t);
 		GameObject chest = Brix.Transactions.Transactor.SpawnUNet(ObjetsDynamiques.Chest, Faction.DefaultNeutral, new XYZ(site.x + 3, site.y, site.z).ToVector3(), Quaternion.identity);
 		t.NotNull(chest, "The chest");
 		t.Cleanup(() => Scenario.Release(chest));
