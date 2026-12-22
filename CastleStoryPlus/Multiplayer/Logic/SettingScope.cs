@@ -68,7 +68,10 @@ internal static class SettingScope
 		// This machine leaving a game.
 		Features.LeaveGameGuard,
 		// How this player reaches the host: never switched under a running connection.
-		Features.SteamRelay
+		Features.SteamRelay,
+		// Whether this player takes the host's settings at all: a table cannot switch it off (that would drop the table
+		// while it is being put in).
+		Features.HostSettings
 	};
 
 	// Whether the value is the player's own. keyBinding: the value is a key (its type), whatever its name.

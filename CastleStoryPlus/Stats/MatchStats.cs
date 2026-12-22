@@ -22,7 +22,8 @@ namespace CastleStoryPlus.Stats;
 // it is open, /stats in the chat asks once and prints the table) and to everyone when the game is won or lost; a
 // player's game shows the last table it got. The counters and the idea are Better Than Castle's match statistics
 // (see CREDITS.md), kept to what is cheap to count. The waves survived come from the game's own count, which every
-// player has (WaveWarning reports it), so they need that feature on.
+// player has (WaveWarning reports it), so they need that feature on. The counters are not kept in a save: a loaded game
+// (also a multiplayer one) starts counting from zero when its level is ready, and the panel's button says so.
 [Feature(Features.MatchStats, Features.MatchStatsInfo)]
 internal static class MatchStats
 {
@@ -193,7 +194,7 @@ internal static class MatchStats
 		{
 			client.UnregisterHandler(Message);
 		}
-		client.RegisterHandler(Message, ClientReceived);
+		client.RegisterHandler(Message, ModMessages.Guard("MatchStats", ClientReceived));
 	}
 
 	// Called while a game runs in multiplayer so the handlers are in before the first message.
@@ -204,7 +205,7 @@ internal static class MatchStats
 			if (!_serverHandler)
 			{
 				_serverHandler = true;
-				NetworkServer.RegisterHandler(Message, HostReceived);
+				NetworkServer.RegisterHandler(Message, ModMessages.Guard("MatchStats", HostReceived));
 			}
 		}
 		else if (Neo.IsMultiplayer)

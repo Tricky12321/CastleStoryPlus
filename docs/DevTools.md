@@ -397,6 +397,8 @@ tools/run-multiplayer-tests.py --headless            # both players without wind
 
 Options: `--player`, `--root-src`, `--work` (results in `multiplayer-tests-<time>.json`, with both players' logs), `--keep`, `--hold`. The exit code is 0 when every check passed.
 
+`tools/run-wave-check.py` checks that Invasion waves are made (#283): for each horde strength (`--strengths`, default `1,1.5`; above 1 the wave also has a second front) it starts a test player on its own copy of a game root (`--port`, default 27895), sets the strength (`POST /api/wave/strength`, set back afterwards), starts a new Invasion world (`--map`, default Helix; `--preset`), closes the intro and makes the first wave with the invasion script's own NextWave (`POST /api/wave/next`). A strength passes when NextWave raised no error, the wave's raid has enemies, the wave number moved on, the next wave's timer runs, the wave check runs (`GET /api/wave`), and WaveGuard and LuaUpdateGuard logged nothing. The exit code is 0 when every strength passed.
+
 ## Claude Code (`CastleStoryPlus.Mcp`)
 
 `.mcp.json` at the repository root starts the built server:

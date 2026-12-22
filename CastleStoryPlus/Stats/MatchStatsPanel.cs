@@ -37,7 +37,7 @@ internal static class MatchStatsPanel
 			Label = () => "Match",
 			Icon = () => GameUiState.Icon(IconKeys.UI_Stats),
 			Selected = () => panel.IsOpen,
-			Tooltip = () => "The match so far: waves survived, enemies killed, bricktrons lost, what was built, dug and harvested (/stats in the chat prints it)",
+			Tooltip = () => "The match since this game started or was loaded (not kept in a save): waves survived, enemies killed, bricktrons lost, what was built, dug and harvested (/stats in the chat prints it)",
 			OnClick = (bool shift, bool ctrl) => panel.Toggle()
 		});
 	}

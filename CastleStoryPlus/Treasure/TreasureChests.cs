@@ -152,7 +152,7 @@ internal class TreasureChests : MonoBehaviour
 			{
 				client.UnregisterHandler(HintMessage);
 			}
-			client.RegisterHandler(HintMessage, HintReceived);
+			client.RegisterHandler(HintMessage, Multiplayer.ModMessages.Guard("TreasureChests", HintReceived));
 		}
 		Chests.Clear();
 		GuardedNow.Clear();

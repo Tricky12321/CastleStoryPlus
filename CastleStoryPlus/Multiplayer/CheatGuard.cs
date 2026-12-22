@@ -46,6 +46,10 @@ internal static class CheatGuard
 
 	private static float _nextWarning;
 
+	// The host: the connections that have had message 207, so a player who connects gets it at once (it says the host's
+	// edition and last message number, which the player waits for before it sends the host anything of the mod's).
+	private static readonly HashSet<NetworkConnection> Told = new HashSet<NetworkConnection>();
+
 	private sealed class CheatsMessage : MessageBase
 	{
 		public bool Allowed;
@@ -124,6 +128,12 @@ internal static class CheatGuard
 		_changed = true;
 	}
 
+	// The host: message 207 goes out on the next update (what it says changed, e.g. the HostSettings marker).
+	internal static void SendSoon()
+	{
+		_changed = true;
+	}
+
 	// A command refused while cheats are off: logged, at most every few seconds.
 	internal static void Refused(string what)
 	{
@@ -135,10 +145,9 @@ internal static class CheatGuard
 		Plugin.Log.LogWarning("CheatGuard: refused " + what + ": cheats are off in this multiplayer game");
 	}
 
-	// Every frame: the client's handler, the host's broadcast, and the editor mode switched off while cheats are off.
+	// Every frame: the editor mode switched off while cheats are off (the message itself: Link).
 	internal static void Update()
 	{
-		Link();
 		if (Architecte.editorMode && InputModeController.DefaultMode != InputMode.worldEditor && Restricted)
 		{
 			Architecte.editorMode = false;
@@ -147,9 +156,10 @@ internal static class CheatGuard
 		}
 	}
 
-	// The message itself: the client's handler and the host's broadcast. It also carries the host's edition and that
-	// the host sends its settings (EditionCheck, HostSettings), so it goes out and is read with this feature switched
-	// off as well (HostSettings calls this then); a host with the feature off says "allowed", as it refuses nothing.
+	// The message itself: the client's handler and the host's broadcast. It also carries the host's edition, last message
+	// number and that the host sends its settings (EditionCheck, PeerMessages, HostSettings), so it goes out and is read
+	// whatever features are on: ModMessages' driver, which always runs, calls this every frame. A host with this feature
+	// off says "allowed", as it refuses nothing.
 	internal static void Link()
 	{
 		EditionCheck.Update();
@@ -167,13 +177,42 @@ internal static class CheatGuard
 			{
 				client.UnregisterHandler(SyncMessage);
 			}
-			client.RegisterHandler(SyncMessage, Received);
+			client.RegisterHandler(SyncMessage, ModMessages.Guard("CheatGuard", Received));
 		}
-		if (NetworkServer.active && Neo.IsMultiplayer && (_changed || Time.unscaledTime >= _nextBroadcast))
+		if (!NetworkServer.active || !Neo.IsMultiplayer)
+		{
+			Told.Clear();
+			return;
+		}
+		if (_changed || Time.unscaledTime >= _nextBroadcast)
 		{
 			_changed = false;
 			_nextBroadcast = Time.unscaledTime + BroadcastSeconds;
 			NetworkServer.SendToAll(SyncMessage, new CheatsMessage { Allowed = _hostAllows || !Plugin.IsEnabled(Features.CheatGuard) });
+			Told.Clear();
+			MarkTold(false);
+		}
+		else
+		{
+			MarkTold(true);
+		}
+	}
+
+	// Every connection is noted as told; with send, one not noted yet gets message 207 now (a player who just connected).
+	private static void MarkTold(bool send)
+	{
+		for (int i = 0; i < NetworkServer.connections.Count; i++)
+		{
+			NetworkConnection connection = NetworkServer.connections[i];
+			if (connection == null || !connection.isConnected || !Told.Add(connection))
+			{
+				continue;
+			}
+			// The host's own client (a local connection) shares the host's game.
+			if (send && connection.hostId != -1)
+			{
+				connection.Send(SyncMessage, new CheatsMessage { Allowed = _hostAllows || !Plugin.IsEnabled(Features.CheatGuard) });
+			}
 		}
 	}
 
