@@ -108,32 +108,20 @@ internal static class TreasureRoutes
 
 	// Whether a route of the walker (the voxels' places, from its start to its end) leads through a guarded ruin it should
 	// go round (NavMeshRoutes asks: the navigation mesh's routes do not pay for the ruins, so such a route is left to
-	// the search that does). A route that starts or ends in a ruin may cross it, as the search's would.
+	// the search that does). A route that starts in a ruin may walk out of that ruin, and one that ends in one may walk
+	// into it, as the search's would; a ruin in between is a crossing (TreasureRules.RouteCrossesRuin).
 	internal static bool CrossesRuin(Navigation navigation, Location location, List<XYZ> route)
 	{
-		if (route == null || route.Count < 2 || !RoutesRound(navigation, location))
+		if (route == null || route.Count < 3 || !RoutesRound(navigation, location))
 		{
 			return false;
 		}
-		List<float> guarded = TreasureChests.GuardedPlaces;
-		if (InRuin(route[0], guarded) || InRuin(route[route.Count - 1], guarded))
-		{
-			return false;
-		}
-		for (int i = 1; i < route.Count - 1; i++)
-		{
-			if (InRuin(route[i], guarded))
-			{
-				return true;
-			}
-		}
-		return false;
+		return TreasureRules.RouteCrossesRuin(route, CellX, CellZ, TreasureChests.GuardedPlaces);
 	}
 
-	private static bool InRuin(XYZ cell, List<float> guarded)
-	{
-		return TreasureRules.RuinCoverage(cell.x, cell.z, 1, guarded) > 0f;
-	}
+	private static readonly Func<XYZ, int> CellX = (XYZ cell) => cell.x;
+
+	private static readonly Func<XYZ, int> CellZ = (XYZ cell) => cell.z;
 
 	// Each search starts with no weight function of an earlier search of the pooled request: the patches below and the
 	// others' (NoGoZonesSearch, EnemyForestCost) each wrap the function the ones before them left, so one left over

@@ -122,6 +122,9 @@ internal static int RoadEases;
 	{
 		Enabled = Plugin.Cfg.Bind("Pathfinding", "NavMeshRoutes", true, "Unity 6 port only, needs NavMeshExperiment: routes of the player's own units are found on Unity's navigation mesh (well under a millisecond, in one go) instead of the game's search over the voxel graph, and turned back into the voxels the walk needs. Enemies, and any route the mesh cannot give, keep the game's search.");
 		GameSession.OnLeave(Requests.Clear);
+#if !ESSENTIALS
+		GameSession.OnLeave(Crossings.Clear);
+#endif
 	}
 
 	private static void Disable()
@@ -264,6 +267,12 @@ internal static int RoadEases;
 		{
 			return new PathLink(origin);
 		}
+#if !ESSENTIALS
+		if (CrossedRuinLately(request, origin))
+		{
+			return Fail("crosses a guarded ruin");
+		}
+#endif
 		if (!FindGoals(request, graph, origin, source))
 		{
 			return null;
@@ -328,6 +337,7 @@ internal static int RoadEases;
 			// which pays for them, routes such a walk.
 			if (CrossesGuardedRuin(request, origin, end))
 			{
+				RememberCrossing(request, origin);
 				return Fail("crosses a guarded ruin");
 			}
 #endif
@@ -345,6 +355,40 @@ internal static int RoadEases;
 
 #if !ESSENTIALS
 	private static readonly List<XYZ> RouteCells = new List<XYZ>();
+
+	// The walks (from a place to a destination, across) whose mesh route crossed a guarded ruin, and until when that is
+	// taken as known: the same walk asked again (a worker's search repeated, several workers from one store) goes to the
+	// search that pays for the ruins at once, without the mesh query and route of its own. A wrong guess only costs that
+	// search, never the route.
+	private const float CrossingSeconds = 1f;
+
+	private const int MostCrossings = 256;
+
+	private static readonly Dictionary<long, float> Crossings = new Dictionary<long, float>();
+
+	private static long CrossingKey(TerrainPathNode origin, XYZ destination)
+	{
+		XYZ from = origin.RepresentativePosition;
+		return ((long)(ushort)from.x << 48) | ((long)(ushort)from.z << 32) | ((long)(ushort)destination.x << 16) | (ushort)destination.z;
+	}
+
+	private static bool CrossedRuinLately(SearchPathRequest request, TerrainPathNode origin)
+	{
+		if (Crossings.Count == 0 || !Crossings.TryGetValue(CrossingKey(origin, request.Destination), out float until))
+		{
+			return false;
+		}
+		return Time.time < until && Treasure.TreasureChests.Active && Treasure.TreasureChests.GuardedPlaces.Count != 0 && Treasure.TreasureRoutes.RoutesRound(request.Navigation, request.Location);
+	}
+
+	private static void RememberCrossing(SearchPathRequest request, TerrainPathNode origin)
+	{
+		if (Crossings.Count >= MostCrossings)
+		{
+			Crossings.Clear();
+		}
+		Crossings[CrossingKey(origin, request.Destination)] = Time.time + CrossingSeconds;
+	}
 
 	private static bool CrossesGuardedRuin(SearchPathRequest request, TerrainPathNode origin, int end)
 	{
