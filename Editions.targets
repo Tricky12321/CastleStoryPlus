@@ -28,7 +28,7 @@
     <Compile Remove="Economy/CraftLoopLimit.cs;Economy/DarkCrystalStockpileWheel.cs;Economy/DarkCrystals.cs;Economy/EnergyPatch.cs;Economy/QuarryDepth.cs;Economy/QuarryLimit.cs;Economy/WorkshopFetchRange.cs;Economy/WorkshopFetchRangeBlueprints.cs;Economy/WorkshopPriority.cs;Economy/WorkshopSetup.cs" />
     <Compile Remove="Invasion/SpawnDistance.cs;Invasion/CrystalsTogether.cs;Invasion/Logic/CrystalRingRules.cs;Invasion/HordeStrength.cs;Invasion/Logic/HordeStrengthRules.cs;Invasion/LastCrystalStanding.cs;Invasion/WaveTargets.cs" />
     <Compile Remove="Horde/HordeSync.cs;UI/HordeLobby.cs;Horde/SeparateColours.cs;Horde/WorldSettings.cs;UI/NativeLobbyRows.cs" />
-    <Compile Remove="Menus/AutoContinue.cs;Menus/ContinueButtonPatch.cs;Menus/DialogButtonsPatch.cs;Menus/SpeedKeys.cs;Menus/WaveInterval.cs" />
+    <Compile Remove="Menus/AutoContinue.cs;Menus/ContinueButtonPatch.cs;Menus/DialogButtonsPatch.cs;Menus/SpeedKeys.cs;Menus/WaveInterval.cs;Presets/WaveSettings.cs;Presets/Logic/WaveSettingsRules.cs;UI/WaveSettingsRows.cs" />
     <Compile Remove="Multiplayer/GameChat.cs;Multiplayer/MaxPlayers.cs;Multiplayer/SharedPause.cs;Multiplayer/Logic/PauseRules.cs;Horde/SharedStorage.cs;Horde/StorageSharing.cs;Multiplayer/ChatCommands.cs;Multiplayer/LobbyTeamCommands.cs;Multiplayer/Logic/ChatCommandRules.cs;Multiplayer/NetworkWatch.cs;Multiplayer/Logic/PeerWatch.cs;Multiplayer/HostKick.cs;Stats/**;Horde/SharedBuildings.cs" />
     <Compile Remove="Nature/SaplingArea.cs;Nature/Saplings.cs;Nature/TreeFarm.cs;Nature/TreeStumps.cs;Nature/WildPlants.cs;Nature/WornPaths.cs;Nature/WiderVision.cs" />
     <Compile Remove="Pathfinding/Ladders.cs;Pathfinding/NoGoZones.cs;Pathfinding/NoGoZonesSearch.cs;Pathfinding/NoGoZonesTool.cs;Pathfinding/Roads.cs;Pathfinding/RoadsSync.cs" />
@@ -53,7 +53,7 @@
 
   <!-- The developer tools: the in-game tests, endpoints and test worlds of Out features. -->
   <ItemGroup Condition="'$(Edition)' == 'Essentials' And '$(MSBuildProjectName)' == 'CastleStoryPlus.DevTools'">
-    <Compile Remove="Tests/AchievementTests.cs;Tests/BaseJobsTests.cs;Tests/CoalStockpileTests.cs;Tests/ConsolidationTests.cs;Tests/DemolishTests.cs;Tests/DirectTaskTests.cs;Tests/DropKitTests.cs;Tests/GuardianSoundTests.cs;Tests/KitBundleTests.cs;Tests/KitSetCombinerTests.cs;Tests/NoGoZoneTests.cs;Tests/ResourcePriorityTests.cs;Tests/RoadTests.cs;Tests/RoofItemTests.cs;Tests/SavedContentTests.cs;Tests/SprintTests.cs;Tests/TreasureTests.cs;Tests/TreeFarmPlacementTests.cs;Tests/WeatherTests.cs;Tests/WorkerFearTests.cs;Tests/WorkshopTargetsTests.cs" />
+    <Compile Remove="Tests/AchievementTests.cs;Tests/BaseJobsTests.cs;Tests/CoalStockpileTests.cs;Tests/ConsolidationTests.cs;Tests/DemolishTests.cs;Tests/DirectTaskTests.cs;Tests/DropKitTests.cs;Tests/GuardianSoundTests.cs;Tests/KitBundleTests.cs;Tests/KitSetCombinerTests.cs;Tests/NoGoZoneTests.cs;Tests/ResourcePriorityTests.cs;Tests/RoadTests.cs;Tests/RoofItemTests.cs;Tests/SavedContentTests.cs;Tests/SprintTests.cs;Tests/TreasureTests.cs;Tests/TreeFarmPlacementTests.cs;Tests/WaveSettingsTests.cs;Tests/WeatherTests.cs;Tests/WorkerFearTests.cs;Tests/WorkshopTargetsTests.cs" />
     <Compile Remove="Endpoints/AchievementEndpoints.cs;Endpoints/NoGoEndpoints.cs;Endpoints/RandomWorldEndpoints.cs;Endpoints/SpawnEndpoints.cs;Endpoints/TargetEndpoints.cs;Endpoints/TreasureEndpoints.cs;Endpoints/WeatherEndpoints.cs;Worlds/PhotoStudio.cs" />
   </ItemGroup>
 

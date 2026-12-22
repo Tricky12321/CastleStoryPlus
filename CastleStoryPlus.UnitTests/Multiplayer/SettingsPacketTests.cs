@@ -132,4 +132,26 @@ public class SettingsPacketTests
 		Assert.That(whole, Is.Null);
 		Assert.That(new SettingsAssembler().Add(1, 0, 1, null, out _), Is.False);
 	}
+	[Test]
+	public void AnUnfinishedTableIsWaiting()
+	{
+		SettingsAssembler assembler = new SettingsAssembler();
+		Assert.That(assembler.Waiting, Is.False);
+		assembler.Add(1, 0, 2, new byte[] { 1 }, out _);
+		Assert.That(assembler.Waiting, Is.True);
+		assembler.Add(1, 1, 2, new byte[] { 2 }, out _);
+		Assert.That(assembler.Waiting, Is.False);
+	}
+
+	[TestCase(false, false, 9f, 0f, 0, false)]
+	[TestCase(false, false, 10f, 0f, 0, true)]
+	[TestCase(true, false, 60f, 60f, 0, false)]
+	[TestCase(true, true, 60f, 3f, 0, false)]
+	[TestCase(true, true, 60f, 10f, 0, true)]
+	[TestCase(false, true, 5f, 30f, 0, false)]
+	[TestCase(false, false, 60f, 0f, SettingsRetry.MaxRetries, false)]
+	public void AClientAsksAgainWhenNoWholeTableCame(bool haveTable, bool waiting, float sinceAsked, float sinceLastPiece, int retries, bool ask)
+	{
+		Assert.That(SettingsRetry.AskAgain(haveTable, waiting, sinceAsked, sinceLastPiece, retries), Is.EqualTo(ask));
+	}
 }

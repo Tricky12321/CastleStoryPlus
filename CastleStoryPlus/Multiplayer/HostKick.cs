@@ -7,7 +7,8 @@ using UnityEngine.Networking;
 namespace CastleStoryPlus.Multiplayer;
 
 // The host's chat command /kick NAME, in the lobby and in a game: it puts the player out of the game (the name may be
-// a start or a part of it, any case; two that fit are refused). The lobby uses the game's own kick; in a game the
+// a start or a part of it, any case). When several fit (two players of one name too) none is kicked and the host is
+// shown each with a number, which /kick #N takes. The lobby uses the game's own kick; in a game the
 // player's connection is closed by the host. Only the host's own player can use it. Better Than Castle has a kick
 // button in its connection list (see CREDITS.md); the chat command needs no window of its own.
 [Feature(Features.HostKick, Features.HostKickInfo)]
@@ -40,13 +41,13 @@ internal static class HostKick
 				names.Add(player.playerName);
 			}
 		}
-		int at = ChatCommandRules.FindName(names, command.Argument);
-		if (at < 0)
+		List<int> fitting = ChatCommandRules.Fitting(names, command.Argument);
+		if (fitting.Count != 1)
 		{
-			ChatCommands.Reply(sender, Why(at, command.Argument));
+			ChatCommands.Reply(sender, Why(names, fitting, command.Argument));
 			return true;
 		}
-		UNetManager.instance.KickPlayer(others[at]);
+		UNetManager.instance.KickPlayer(others[fitting[0]]);
 		return true;
 	}
 
@@ -58,7 +59,8 @@ internal static class HostKick
 		}
 		if (!senderIsHost)
 		{
-			// Said to nobody else: a player's /kick does nothing but is not shown to the others either.
+			// Said to nobody else: a player's /kick does nothing and is not shown to the others; the player is told why.
+			ChatCommands.Reply(sender, "Only the host can kick a player.");
 			return true;
 		}
 		if (!command.Valid)
@@ -76,21 +78,21 @@ internal static class HostKick
 				names.Add(user.ScreenName);
 			}
 		}
-		int at = ChatCommandRules.FindName(names, command.Argument);
-		if (at < 0)
+		List<int> fitting = ChatCommandRules.Fitting(names, command.Argument);
+		if (fitting.Count != 1)
 		{
-			ChatCommands.Local(Why(at, command.Argument));
+			ChatCommands.Local(Why(names, fitting, command.Argument));
 			return true;
 		}
-		User target = others[at];
+		User target = others[fitting[0]];
 		string name = target.ScreenName;
 		sender.CallRpcNewChatMessage(sender.gameObject, ChatCommands.Colour(name + " was kicked from the game."));
 		UNetManager.instance.SafeDisconnectConnection(target.connectionToClient);
 		return true;
 	}
 
-	private static string Why(int found, string typed)
+	private static string Why(List<string> names, List<int> fitting, string typed)
 	{
-		return (found == -2) ? "More than one player fits \"" + typed + "\": type more of the name." : "No player \"" + typed + "\".";
+		return (fitting.Count > 1) ? ChatCommandRules.Several(names, fitting, typed) : "No player \"" + typed + "\".";
 	}
 }

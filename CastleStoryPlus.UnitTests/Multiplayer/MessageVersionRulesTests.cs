@@ -8,7 +8,7 @@ public class MessageVersionRulesTests
 {
 	[TestCase((short)63)]
 	[TestCase((short)199)]
-	[TestCase((short)226)]
+	[TestCase((short)227)]
 	public void OtherNumbersAreNotTheMods(short message)
 	{
 		Assert.That(MessageVersionRules.IsMods(message), Is.False);
@@ -26,6 +26,8 @@ public class MessageVersionRulesTests
 	[TestCase(224, (short)224, true)]
 	[TestCase(224, (short)225, false)]
 	[TestCase(225, (short)225, true)]
+	[TestCase(225, (short)226, false)]
+	[TestCase(226, (short)226, true)]
 	public void APlayerReadsUpToTheLastNumberItSaid(int peerLast, short message, bool knows)
 	{
 		Assert.That(MessageVersionRules.Knows(peerLast, message), Is.EqualTo(knows));
@@ -46,5 +48,45 @@ public class MessageVersionRulesTests
 		{
 			Assert.That(MessageVersionRules.Knows(ModMessageRange.Last, id), Is.True, "message " + id);
 		}
+	}
+	[TestCase("0.10.0", 0, 215)]
+	[TestCase("0.10.3", 0, 215)]
+	[TestCase("0.11.0", 0, 216)]
+	[TestCase("0.11.2", 0, 216)]
+	[TestCase("0.11.3", 0, 216)]
+	[TestCase("0.11.4", 0, 218)]
+	[TestCase("v0.11.5-beta", 0, 218)]
+	[TestCase("dev", 0, 215)]
+	[TestCase(null, 0, 215)]
+	[TestCase("0.12.0", 225, 225)]
+	[TestCase("0.11.4", 223, 223)]
+	public void AHostThatSaidNoNumberIsJudgedByItsVersion(string version, int said, int last)
+	{
+		Assert.That(MessageVersionRules.HostLast(version, said), Is.EqualTo(last));
+	}
+
+	[TestCase((short)203)]
+	[TestCase((short)212)]
+	[TestCase((short)214)]
+	[TestCase((short)217)]
+	[TestCase((short)219)]
+	public void AHostNotHeardFromReadsNoneOfTheMods(short message)
+	{
+		Assert.That(MessageVersionRules.HostKnows(false, ModMessageRange.Last, message), Is.False);
+	}
+
+	[Test]
+	public void AnOlderHostIsSentOnlyWhatItsReleaseReads()
+	{
+		int v010 = MessageVersionRules.HostLast("0.10.0", 0);
+		Assert.That(MessageVersionRules.HostKnows(true, v010, 212), Is.True);
+		Assert.That(MessageVersionRules.HostKnows(true, v010, 214), Is.True);
+		Assert.That(MessageVersionRules.HostKnows(true, v010, 217), Is.False);
+		int v0112 = MessageVersionRules.HostLast("0.11.2", 0);
+		Assert.That(MessageVersionRules.HostKnows(true, v0112, 217), Is.False);
+		int v0115 = MessageVersionRules.HostLast("0.11.5", 0);
+		Assert.That(MessageVersionRules.HostKnows(true, v0115, 217), Is.True);
+		Assert.That(MessageVersionRules.HostKnows(true, v0115, 219), Is.False);
+		Assert.That(MessageVersionRules.HostKnows(true, ModMessageRange.Last, 63), Is.False);
 	}
 }

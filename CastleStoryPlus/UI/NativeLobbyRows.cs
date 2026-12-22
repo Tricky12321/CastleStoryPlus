@@ -109,7 +109,9 @@ internal static class NativeLobbyRows
 		return new string[] { LobbyRowRules.OnOffLabel(false), LobbyRowRules.OnOffLabel(true) };
 	}
 
-	// After the difficulty (map, mode, difficulty, ...), before the list's spacer.
+	// After the difficulty (map, mode, difficulty, ...), before the list's spacer. Runs before WaveSettingsRows and
+	// WaveInterval, which insert at the same place: their rows come above these.
+	[HarmonyPriority(Priority.High)]
 	private static void Postfix(BaseMapStarterMenu __instance, ref PanelList __result)
 	{
 		if (__result == null)
@@ -122,7 +124,7 @@ internal static class NativeLobbyRows
 		foreach (SettingScopeRules.Group group in new SettingScopeRules.Group[] { SettingScopeRules.Group.Game, SettingScopeRules.Group.Enemies })
 		{
 			SettingScopeRules.Group current = group;
-			entries.Add(LabelPanel.New((LabelPanelComponent panel) => RefreshHeading(menu, current, panel), (LabelPanelComponent panel) => RefreshHeading(menu, current, panel)));
+			entries.Add(Label((LabelPanelComponent panel) => RefreshHeading(menu, current, panel)));
 			foreach (Row row in Rows)
 			{
 				if (SettingScopeRules.GroupOf(row.Setting) != group)
@@ -135,7 +137,7 @@ internal static class NativeLobbyRows
 			}
 			if (group == SettingScopeRules.Group.Enemies)
 			{
-				entries.Add(LabelPanel.New((LabelPanelComponent panel) => RefreshStrengthNow(menu, panel), (LabelPanelComponent panel) => RefreshStrengthNow(menu, panel)));
+				entries.Add(Label((LabelPanelComponent panel) => RefreshStrengthNow(menu, panel)));
 			}
 		}
 		int at = Math.Min(3, __result.Count);
@@ -143,6 +145,15 @@ internal static class NativeLobbyRows
 		{
 			__result.Insert(at++, entry);
 		}
+	}
+
+	// A label of the list (a group's heading, the strength line) that shows only when refresh says so. The game's label
+	// panel has a layout widget that shows the panel again on every refresh, after the panel's own refresh hid it, so a
+	// hidden heading came back with the label's placeholder text ("Next wave starts in:", #283). The panel's widgets are
+	// left out: the refresh sets the text, colour and alignment itself.
+	private static BasePanel Label(Action<LabelPanelComponent> refresh)
+	{
+		return (BasePanel)LabelPanel.New(refresh, refresh).IgnoreWidgets();
 	}
 
 	// The picked game mode, whether the game is a hosted one and whether the lobby lets several factions in, for the scope

@@ -180,7 +180,7 @@ internal static class TaskCrewSize
 			{
 				client.UnregisterHandler(SyncMessage);
 			}
-			client.RegisterHandler(SyncMessage, Received);
+			client.RegisterHandler(SyncMessage, Multiplayer.ModMessages.Guard("TaskCrewSize", Received));
 		}
 		if (!NetworkServer.active)
 		{

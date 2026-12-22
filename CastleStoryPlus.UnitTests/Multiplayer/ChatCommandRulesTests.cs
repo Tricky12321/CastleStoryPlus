@@ -83,4 +83,42 @@ public class ChatCommandRulesTests
 		Assert.That(ChatCommandRules.FindName(names, ""), Is.EqualTo(-1));
 		Assert.That(ChatCommandRules.FindName(null, "a"), Is.EqualTo(-1));
 	}
+	[Test]
+	public void TwoPlayersOfOneNameAreListedWithNumbers()
+	{
+		string[] names = { "Bob", "Alice", "bob" };
+		Assert.That(ChatCommandRules.FindName(names, "bob"), Is.EqualTo(-2));
+		Assert.That(ChatCommandRules.Fitting(names, "bob"), Is.EqualTo(new[] { 0, 2 }));
+		string text = ChatCommandRules.Several(names, ChatCommandRules.Fitting(names, "bob"), "bob");
+		Assert.That(text, Does.Contain("#1 Bob"));
+		Assert.That(text, Does.Contain("#3 bob"));
+		Assert.That(text, Does.Not.Contain("Alice"));
+	}
+
+	[Test]
+	public void AHashANumberAndTheNameMeanThatPlayer()
+	{
+		string[] names = { "Bob", "Alice", "Bob" };
+		Assert.That(ChatCommandRules.FindName(names, "#3 Bob"), Is.EqualTo(2));
+		Assert.That(ChatCommandRules.FindName(names, "#1 bob"), Is.EqualTo(0));
+		Assert.That(ChatCommandRules.FindName(names, "#4 Bob"), Is.EqualTo(-1));
+		Assert.That(ChatCommandRules.FindName(names, "#0 Bob"), Is.EqualTo(-1));
+		Assert.That(ChatCommandRules.FindName(names, "#"), Is.EqualTo(-1));
+	}
+
+	[Test]
+	public void ANumberWhoseNameChangedHitsNobody()
+	{
+		// The list changed since the host was shown "#2 Bob": the second player now is Alice.
+		string[] names = { "Bob", "Alice", "Bob" };
+		Assert.That(ChatCommandRules.FindName(names, "#2 Bob"), Is.EqualTo(-1));
+		Assert.That(ChatCommandRules.FindName(names, "#3"), Is.EqualTo(-1));
+	}
+
+	[Test]
+	public void ANameThatIsAHashAndANumberWinsOverTheNumber()
+	{
+		string[] names = { "Bob", "#1" };
+		Assert.That(ChatCommandRules.FindName(names, "#1"), Is.EqualTo(1));
+	}
 }

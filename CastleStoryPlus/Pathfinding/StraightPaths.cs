@@ -146,13 +146,14 @@ internal static class StraightPaths
 		return Lines.Count > 0 && Lines.ContainsKey(node);
 	}
 
-	// Pulls the route tight into Pulled/PulledLines; false when nothing changed.
-	internal static bool Pull(List<PathBranch> branches, TestTerrainLod lod, Func<XYZ, bool> presenceTest, GameObject walker)
+	// Pulls the route tight into Pulled/PulledLines; false when nothing changed. destination: where the route leads (the
+	// route search's place; null: not known).
+	internal static bool Pull(List<PathBranch> branches, TestTerrainLod lod, Func<XYZ, bool> presenceTest, GameObject walker, Location destination)
 	{
 		_walker = walker;
 #if !ESSENTIALS
 		_zones = NoGoZonesOf(walker);
-		_ruins = GuardedRuinsOf(walker);
+		_ruins = GuardedRuinsOf(walker, destination);
 #endif
 		Pulled.Clear();
 		PulledLines.Clear();
@@ -376,13 +377,15 @@ internal static class StraightPaths
 		return (navigation != null) ? NoGoZones.MapFor(navigation.faction) : null;
 	}
 
-	// The guarded treasure chests (x, y, z three by three) when the walker's route goes round their ruins, or null.
+	// The guarded treasure chests (x, y, z three by three) when the walker's route goes round their ruins, or null. The
+	// route's destination counts as for the route search (a walk to an enemy is a fight and goes straight); null: not
+	// known.
 	private static List<float> _ruins;
 
-	private static List<float> GuardedRuinsOf(GameObject walker)
+	private static List<float> GuardedRuinsOf(GameObject walker, Location destination)
 	{
 		Navigation navigation = (walker != null) ? walker.GetComponent<Navigation>() : null;
-		return Treasure.TreasureRoutes.RoutesRound(navigation, null) ? Treasure.TreasureChests.GuardedPlaces : null;
+		return Treasure.TreasureRoutes.RoutesRound(navigation, destination) ? Treasure.TreasureChests.GuardedPlaces : null;
 	}
 
 	private static bool InRuin(XYZ cell)
@@ -423,7 +426,7 @@ internal static class StraightPaths
 		_walker = walker;
 #if !ESSENTIALS
 		_zones = NoGoZonesOf(walker);
-		_ruins = GuardedRuinsOf(walker);
+		_ruins = GuardedRuinsOf(walker, null);
 #endif
 		TestTerrainLod lod = (TestPathfinding.Instance != null) ? TestPathfinding.Instance.terrainLod : null;
 		if (lod == null)
@@ -597,7 +600,7 @@ internal static class StraightPathsConvertPatch
 		}
 		long started = Stopwatch.GetTimestamp();
 		StraightPaths.Routes++;
-		bool pulled = StraightPaths.Pull(branches, __instance.terrainLod, __instance.presenceTest, (__instance.transform != null) ? __instance.transform.gameObject : null);
+		bool pulled = StraightPaths.Pull(branches, __instance.terrainLod, __instance.presenceTest, (__instance.transform != null) ? __instance.transform.gameObject : null, __instance.destinationLocation);
 		if (StraightPaths.Watched != null && __instance.transform == StraightPaths.Watched)
 		{
 			List<PathBranch> route = pulled ? StraightPaths.Pulled : branches;

@@ -11,7 +11,9 @@ namespace CastleStoryPlus.Multiplayer;
 // reaches an older player: a message with no handler there makes its network layer throw the rest of the packet away,
 // the game's own messages with it, and the players' games drift apart.
 // - The host says its last message number in its message 207 (EditionCheck); a client sends the host a message only when
-//   the host said a number at or above it (HostKnows). A host that said nothing is an older one.
+//   the host said a number at or above it (HostKnows). A host that sent its edition but no number is an older release,
+//   judged by its version (MessageVersionRules.HostLast); a host that sent no message 207 with its edition (vanilla, a
+//   release before 0.10.0, or before its first one arrived) is sent none of the mod's messages.
 // - A client answers that by saying its own version and last number to the host (message 224), once per connection and
 //   only to a host that said its number (an older host has no handler for 224). The host keeps the number per
 //   connection and sends its messages through Send/SendToAll, which leave out a connection that does not know the
@@ -57,11 +59,11 @@ internal static class PeerMessages
 		Plugin.Root.AddComponent<PeerMessagesDriver>();
 	}
 
-	// A client, from the host's message 207: the host's last message number (0: the host did not say it).
-	internal static void HostSaid(NetworkClient client, int last)
+	// A client, from the host's message 207: the host's version and last message number (0: the host did not say it).
+	internal static void HostSaid(NetworkClient client, string version, int last)
 	{
 		_hostClient = client;
-		_hostLast = last;
+		_hostLast = MessageVersionRules.HostLast(version, last);
 		TellHost();
 	}
 
@@ -87,13 +89,16 @@ internal static class PeerMessages
 		}
 	}
 
-	// A client: whether its host has a handler for the message (false before the host's first message 207, and for a host
-	// that did not say its last number, beyond what every release reads).
+	// A client: whether its host has a handler for the message (false before the host's first message 207 and for a host
+	// that sends none; for an older host, what its release reads). The host itself reads every message of this release.
 	internal static bool HostKnows(short message)
 	{
+		if (NetworkServer.active)
+		{
+			return MessageVersionRules.IsMods(message);
+		}
 		NetworkClient client = (UNetManager.instance != null) ? UNetManager.instance.LocalNetworkClient : null;
-		int last = (client != null && client == _hostClient) ? _hostLast : 0;
-		return MessageVersionRules.Knows(last, message);
+		return MessageVersionRules.HostKnows(client != null && client == _hostClient, _hostLast, message);
 	}
 
 	// The host: whether the connection's player has a handler for the message.
@@ -150,7 +155,7 @@ internal static class PeerMessages
 		if (!_server)
 		{
 			_server = true;
-			NetworkServer.RegisterHandler(Message, Received);
+			NetworkServer.RegisterHandler(Message, ModMessages.Guard("PeerMessages", Received));
 		}
 		if (Lasts.Count > 0 && Time.frameCount % 120 == 0)
 		{

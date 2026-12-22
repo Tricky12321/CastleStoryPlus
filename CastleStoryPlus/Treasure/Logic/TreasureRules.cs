@@ -211,6 +211,67 @@ internal static class TreasureRules
 		return 0f;
 	}
 
+	// Whether one column (its middle at whole coordinates) lies in the route keep-out of the guarded chest at index (a
+	// multiple of 3 in guarded), as RuinCoverage counts a column.
+	private static bool InRuin(int x, int z, List<float> guarded, int index)
+	{
+		float r = KeepOutRadius + RouteMargin;
+		float dx = x - guarded[index];
+		float dz = z - guarded[index + 2];
+		return dx * dx + dz * dz <= r * r;
+	}
+
+	// Whether two columns lie in the route keep-out of one and the same guarded chest.
+	public static bool SameRuin(int x1, int z1, int x2, int z2, List<float> guarded)
+	{
+		if (guarded == null)
+		{
+			return false;
+		}
+		for (int i = 0; i + 2 < guarded.Count; i += 3)
+		{
+			if (InRuin(x1, z1, guarded, i) && InRuin(x2, z2, guarded, i))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// Whether a route (its columns from start to end, read through x and z) leads through a guarded ruin it should go
+	// round (NavMeshRoutes, #273). A route that starts in a ruin may walk out of that ruin, and one that ends in a ruin
+	// may walk into it, as the weighted search's would; any other column of the route in a ruin (another ruin on the
+	// way, or the start's ruin entered again) is a crossing.
+	public static bool RouteCrossesRuin<T>(List<T> route, Func<T, int> x, Func<T, int> z, List<float> guarded)
+	{
+		if (route == null || route.Count < 3 || guarded == null || guarded.Count < 3)
+		{
+			return false;
+		}
+		int sx = x(route[0]);
+		int sz = z(route[0]);
+		int ex = x(route[route.Count - 1]);
+		int ez = z(route[route.Count - 1]);
+		int lo = 1;
+		while (lo < route.Count - 1 && SameRuin(sx, sz, x(route[lo]), z(route[lo]), guarded))
+		{
+			lo++;
+		}
+		int hi = route.Count - 2;
+		while (hi >= lo && SameRuin(ex, ez, x(route[hi]), z(route[hi]), guarded))
+		{
+			hi--;
+		}
+		for (int i = lo; i <= hi; i++)
+		{
+			if (RuinCoverage(x(route[i]), z(route[i]), 1, guarded) > 0f)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	// Whether a bricktron by a guarded chest is on its way to it: its walk ends within HintReach of the chest (across).
 	public static bool HeadsForChest(bool walking, float tx, float tz, float cx, float cz)
 	{

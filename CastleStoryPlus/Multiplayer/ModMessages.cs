@@ -1,11 +1,12 @@
 using System;
+using System.Collections.Generic;
 using CastleStoryPlus.Core;
 using UnityEngine;
 using UnityEngine.Networking;
 
 namespace CastleStoryPlus.Multiplayer;
 
-// The mod's network messages are numbered 200 to 225 (the game's own end at 63). A message that reaches a player with
+// The mod's network messages are numbered 200 to 226 (the game's own end at 63). A message that reaches a player with
 // no handler for its number makes UNet stop reading the packet and throw the rest of it away, and other messages (the
 // game's own among them) were in it. So every client gets a handler that ignores the message as soon as it connects
 // (before the level loads), whatever features are on; a feature that wants its message registers its own handler
@@ -64,10 +65,36 @@ internal static class ModMessages
 				}
 			}
 		}
+		// Message 207 (the host's edition and last message number, which every client waits for before it sends the host
+		// anything of the mod's): its handler and the host's broadcast, whatever features are on.
+		CheatGuard.Link();
 	}
 
 	private static void Ignore(NetworkMessage message)
 	{
+	}
+
+	// The features whose handler has thrown, so the log says it once per feature.
+	private static readonly HashSet<string> Thrown = new HashSet<string>();
+
+	// A mod message's handler that cannot throw into UNet: an exception there makes UNet stop reading the packet, and the
+	// messages after it in the same packet (the game's own among them) are lost. Logged once per feature.
+	internal static NetworkMessageDelegate Guard(string feature, NetworkMessageDelegate handler)
+	{
+		return (NetworkMessage message) =>
+		{
+			try
+			{
+				handler(message);
+			}
+			catch (Exception ex)
+			{
+				if (Thrown.Add(feature))
+				{
+					Plugin.Log.LogWarning(feature + ": message " + ((message != null) ? message.msgType.ToString() : "?") + " could not be read: " + ex);
+				}
+			}
+		};
 	}
 }
 

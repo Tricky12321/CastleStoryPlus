@@ -288,6 +288,7 @@ switched off on the host no edition is sent either.
 | `WarlockSummons` | In (borderline) | Bug fix (#161): a wave is over only when its summons are dead |
 | `WaveDirection` | Out | A new information display |
 | `WaveInterval` | Out | A new game setting |
+| `WaveSettings` | Out | New game settings: the preset's wave settings in the lobby, presets of your own |
 | `WaveWarning` | Out | New warnings |
 | `WiderVision` | Out | Balance: units see further |
 | `WildPlants` | Out | New world behaviour |

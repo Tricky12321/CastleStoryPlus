@@ -479,6 +479,10 @@ internal static class Features
 
 	public const string WaveIntervalInfo = "A new Invasion world can have its enemy waves come every 5, 10 (default), 15, 20 or 30 minutes, chosen under the difficulty on the new game screen; saved with the world.";
 
+	public const string WaveSettings = "WaveSettings";
+
+	public const string WaveSettingsInfo = "New Invasion worlds: the preset's wave settings as rows on the new game screen and in the lobby (starting workers, knights and archers, the first wave's extra time, the time between waves, the first wave's size, the growth per wave, its multiplier and randomness), each starting at the picked preset's value; \"Save as preset\" keeps them as a preset of your own. The host chooses, the other players see the host's values. Replaces the \"Waves every\" row of WaveInterval while on.";
+
 	public const string CraftLoopLimit = "CraftLoopLimit";
 
 	public const string CraftLoopLimitInfo = "A workshop's looping queue can loop until a stock limit per product (\"-  20  +\" on every recipe row): a recipe waits while the stockpiles hold enough of what it makes and starts again when the stock drops.";
