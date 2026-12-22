@@ -23,6 +23,9 @@ internal static class WaveInterval
 
 	internal static int Chosen = DefaultMinutes;
 
+	// The player picked a time on this row in this session (WaveSettings keeps it as its waves row's value).
+	internal static bool ChosenByPlayer;
+
 	private const string Invasion = "invasion";
 
 	private static void Enable()
@@ -35,7 +38,9 @@ internal static class WaveInterval
 			"local wavesEvery = CastleStoryPlus.WaveIntervalMinutes() if wavesEvery ~= nil and wavesEvery > 0 then sv_Settings.waveDuration = wavesEvery * 60 end\n  ");
 	}
 
-	// After the difficulty (map, mode, difficulty, ...).
+	// After the difficulty (map, mode, difficulty, ...). Runs after NativeLobbyRows and WaveSettingsRows, which insert at
+	// the same place: this row is right under the difficulty.
+	[HarmonyPriority(Priority.Low)]
 	private static void Postfix(BaseMapStarterMenu __instance, ref PanelList __result)
 	{
 		if (__result == null)
@@ -83,6 +88,7 @@ internal static class WaveInterval
 		panel._dropdown.onValueChanged.AddListener((int chosen) =>
 		{
 			Chosen = Minutes[chosen];
+			ChosenByPlayer = true;
 			panel._valueLabel.text = Label(Chosen);
 			MenuSound.PlaySound(menu.SoundPrefix, MenuSound.Suffix.Select);
 		});

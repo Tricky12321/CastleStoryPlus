@@ -111,6 +111,32 @@ public class WaveSettingsRulesTests
 	}
 
 	[Test]
+	public void AWorldStartsWithAtLeastOneBricktron()
+	{
+		Dictionary<string, double> values = new Dictionary<string, double> { { "startingWorkersCount", 1 }, { "startingKnightCount", 0 }, { "startingArcherCount", 0 } };
+		Assert.That(Allowed(Find("startingWorkersCount"), 0, values), Is.False);
+		Assert.That(Allowed(Find("startingKnightCount"), 0, values), Is.True);
+		values["startingArcherCount"] = 2;
+		Assert.That(Allowed(Find("startingWorkersCount"), 0, values), Is.True);
+		Dictionary<string, double> none = new Dictionary<string, double> { { "startingWorkersCount", 0 }, { "startingKnightCount", 0 }, { "startingArcherCount", 0 } };
+		Assert.That(Sanitize(none), Is.EquivalentTo(new[] { "startingWorkersCount" }));
+		Assert.That(none["startingWorkersCount"], Is.EqualTo(1));
+	}
+
+	[Test]
+	public void TheGrowthsRandomnessIsNeverMoreThanTheGrowth()
+	{
+		Dictionary<string, double> values = new Dictionary<string, double> { { "additionalWaveBudget", 2 }, { "waveBudgetMultiplier", 1.5 }, { "waveBudgetRandom", 2 } };
+		Assert.That(Allowed(Find("waveBudgetRandom"), 3, values), Is.True);
+		Assert.That(Allowed(Find("waveBudgetRandom"), 4, values), Is.False);
+		Assert.That(Allowed(Find("additionalWaveBudget"), 1, values), Is.False, "1 x 1.5 is less than the randomness 2");
+		Assert.That(Allowed(Find("waveBudgetMultiplier"), 0.5, values), Is.False);
+		values["waveBudgetRandom"] = 10;
+		Assert.That(Sanitize(values), Does.Contain("waveBudgetRandom"));
+		Assert.That(values["waveBudgetRandom"], Is.EqualTo(3));
+	}
+
+	[Test]
 	public void ASavedPresetGetsTheFirstFreeName()
 	{
 		Assert.That(NextName("Normal", new List<string>()), Is.EqualTo("Normal (custom 1)"));

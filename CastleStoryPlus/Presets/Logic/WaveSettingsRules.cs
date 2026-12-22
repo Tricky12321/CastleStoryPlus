@@ -182,6 +182,73 @@ internal static class WaveSettingsRules
 		return values;
 	}
 
+	private const string Workers = "startingWorkersCount";
+
+	private const string Knights = "startingKnightCount";
+
+	private const string Archers = "startingArcherCount";
+
+	private const string Growth = "additionalWaveBudget";
+
+	private const string Multiplier = "waveBudgetMultiplier";
+
+	private const string Randomness = "waveBudgetRandom";
+
+	// Whether a row may offer the value with the other values as they are: a world starts with at least one bricktron,
+	// and the randomness of the growth is never more than the growth (a wave never shrinks the budget: the game adds
+	// growth x multiplier +/- randomness after every wave).
+	internal static bool Allowed(Setting setting, double value, IDictionary<string, double> values)
+	{
+		double Get(string key)
+		{
+			return (values != null && values.TryGetValue(key, out double v)) ? v : Find(key).Default;
+		}
+		switch (setting.Key)
+		{
+			case Workers:
+				return value > 0 || Get(Knights) + Get(Archers) > 0;
+			case Knights:
+				return value > 0 || Get(Workers) + Get(Archers) > 0;
+			case Archers:
+				return value > 0 || Get(Workers) + Get(Knights) > 0;
+			case Randomness:
+				return value <= 0 || value <= Get(Growth) * Get(Multiplier) + 0.0001;
+			case Growth:
+				return Get(Randomness) <= 0 || value * Get(Multiplier) + 0.0001 >= Get(Randomness);
+			case Multiplier:
+				return Get(Randomness) <= 0 || Get(Growth) * value + 0.0001 >= Get(Randomness);
+			default:
+				return true;
+		}
+	}
+
+	// The values made safe to start a world with (a preset of its own may hold anything): at least one starting worker
+	// when there would be no bricktron, the randomness at most the growth. The keys changed are returned.
+	internal static List<string> Sanitize(IDictionary<string, double> values)
+	{
+		List<string> changed = new List<string>();
+		if (values == null)
+		{
+			return changed;
+		}
+		double workers = values.TryGetValue(Workers, out double w) ? w : Find(Workers).Default;
+		double knights = values.TryGetValue(Knights, out double k) ? k : Find(Knights).Default;
+		double archers = values.TryGetValue(Archers, out double a) ? a : Find(Archers).Default;
+		if (workers + knights + archers <= 0)
+		{
+			values[Workers] = 1;
+			changed.Add(Workers);
+		}
+		double growth = values.TryGetValue(Growth, out double g) ? g : Find(Growth).Default;
+		double multiplier = values.TryGetValue(Multiplier, out double m) ? m : Find(Multiplier).Default;
+		if (values.TryGetValue(Randomness, out double random) && random > Math.Max(0, growth * multiplier))
+		{
+			values[Randomness] = Math.Max(0, growth * multiplier);
+			changed.Add(Randomness);
+		}
+		return changed;
+	}
+
 	// The host's values for the other players: "ws1" and key=value pairs, numbers in the invariant culture.
 	internal static string Pack(IDictionary<string, double> values)
 	{

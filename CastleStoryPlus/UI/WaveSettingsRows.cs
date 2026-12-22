@@ -21,6 +21,10 @@ namespace CastleStoryPlus.UI;
 [HarmonyPatch(typeof(BaseMapStarterMenu), "Footer", MethodType.Getter)]
 internal static class WaveSettingsRows
 {
+	// The footer's own rows (map, mode, preset) first, then WaveInterval's "Waves every", this group, then the game and
+	// enemy settings (NativeLobbyRows): each inserts at the same place, so the one that runs last is on top (the random
+	// world's rows, at normal priority, come between "Waves every" and this group).
+	[HarmonyPriority(Priority.HigherThanNormal)]
 	private static void Postfix(BaseMapStarterMenu __instance, ref PanelList __result)
 	{
 		if (__result == null)
@@ -99,7 +103,17 @@ internal static class WaveSettingsRows
 		bool editable = Editable(menu);
 		double presetValue = WaveSettingsRules.PresetValue(setting, WaveSettings.SettingsOf(preset));
 		double current = WaveSettings.Current(setting, preset);
-		double[] options = WaveSettingsRules.Options(setting, presetValue, current);
+		// Only the values that make a world that can start with the other rows as they are (and the value now).
+		IDictionary<string, double> values = WaveSettings.IsClient ? WaveSettings.HostValues : WaveSettings.Values(preset);
+		List<double> allowed = new List<double>();
+		foreach (double option in WaveSettingsRules.Options(setting, presetValue, current))
+		{
+			if (Math.Abs(option - current) < 0.0001 || WaveSettingsRules.Allowed(setting, option, values))
+			{
+				allowed.Add(option);
+			}
+		}
+		double[] options = allowed.ToArray();
 		int index = WaveSettingsRules.IndexOf(options, current);
 		panel._keyLabel.text = setting.Label;
 		panel._keyLabel.color = BaseMenu.Colors.Black;

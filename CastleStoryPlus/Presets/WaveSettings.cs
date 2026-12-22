@@ -36,6 +36,15 @@ internal static class WaveSettings
 
 	private static string _choicesFor;
 
+	// The preset the rows last showed (the lobby's), the one the host's values are sent for.
+	private static Asset_GamemodePreset _rowsPreset;
+
+	private static Asset_GamemodePreset _sentPreset;
+
+	private static bool _dirty = true;
+
+	private const string WaveDuration = "waveDuration";
+
 	private static NetworkClient _client;
 
 	private static float _nextBroadcast;
@@ -65,7 +74,15 @@ internal static class WaveSettings
 	private static void Enable()
 	{
 		Plugin.Root.AddComponent<WaveSettingsDriver>();
-		GameSession.OnLevelReady(() => _nextBroadcast = 0f);
+		// A started game keeps what it was set up with; the next lobby starts from its preset again.
+		GameSession.OnLevelReady(() =>
+		{
+			Choices.Clear();
+			_choicesFor = null;
+			_rowsPreset = null;
+			_sentPreset = null;
+			_dirty = true;
+		});
 	}
 
 	// A client of a multiplayer game: it shows the host's values.
@@ -74,16 +91,43 @@ internal static class WaveSettings
 	// The choices made so far start again when another preset is picked.
 	internal static void Follow(Asset_GamemodePreset preset)
 	{
+		_rowsPreset = preset;
 		string codename = (preset != null) ? preset.codename : null;
 		if (codename != _choicesFor)
 		{
 			_choicesFor = codename;
-			if (Choices.Count > 0)
-			{
-				Choices.Clear();
-				_nextBroadcast = 0f;
-			}
+			Choices.Clear();
+			_dirty = true;
 		}
+	}
+
+	// "Waves every" picked on WaveInterval's row in this session (before this feature was on, or with it off for a while):
+	// it stays the wave time until the waves row is changed.
+	private static bool WaveIntervalTime(out double seconds)
+	{
+		seconds = Menus.WaveInterval.Chosen * 60;
+		return Menus.WaveInterval.ChosenByPlayer;
+	}
+
+	// The choices in force for the preset: the player's, and the time WaveInterval's row picked. Null for none.
+	private static Dictionary<string, double> InForce(Asset_GamemodePreset preset)
+	{
+		Dictionary<string, double> choices = ChoicesFor(preset);
+		if (!WaveIntervalTime(out double seconds) || (choices != null && choices.ContainsKey(WaveDuration)))
+		{
+			return choices;
+		}
+		Dictionary<string, double> result = (choices != null) ? new Dictionary<string, double>(choices) : new Dictionary<string, double>();
+		result[WaveDuration] = seconds;
+		return result;
+	}
+
+	// The values in force for the preset, made safe to start a world with (WaveSettingsRules.Sanitize).
+	internal static Dictionary<string, double> Values(Asset_GamemodePreset preset)
+	{
+		Dictionary<string, double> values = WaveSettingsRules.Effective(SettingsOf(preset), InForce(preset));
+		WaveSettingsRules.Sanitize(values);
+		return values;
 	}
 
 	internal static IDictionary<string, object> SettingsOf(Asset_GamemodePreset preset)
@@ -107,7 +151,15 @@ internal static class WaveSettings
 			return (HostValues != null && HostValues.TryGetValue(setting.Key, out double host)) ? host : WaveSettingsRules.PresetValue(setting, SettingsOf(preset));
 		}
 		Follow(preset);
-		return Choices.TryGetValue(setting.Key, out double chosen) ? chosen : WaveSettingsRules.PresetValue(setting, SettingsOf(preset));
+		if (Choices.TryGetValue(setting.Key, out double chosen))
+		{
+			return chosen;
+		}
+		if (setting.Key == WaveDuration && WaveIntervalTime(out double seconds))
+		{
+			return seconds;
+		}
+		return WaveSettingsRules.PresetValue(setting, SettingsOf(preset));
 	}
 
 	internal static void Choose(WaveSettingsRules.Setting setting, Asset_GamemodePreset preset, double value)
@@ -122,7 +174,12 @@ internal static class WaveSettings
 		{
 			Choices[setting.Key] = value;
 		}
-		_nextBroadcast = 0f;
+		if (setting.Key == WaveDuration)
+		{
+			// The waves row has the wave time from now on.
+			Menus.WaveInterval.ChosenByPlayer = false;
+		}
+		_dirty = true;
 		Plugin.Log.LogInfo("WaveSettings: " + setting.Key + " " + value + " (preset " + presetValue + ")");
 	}
 
@@ -143,15 +200,29 @@ internal static class WaveSettings
 	// world with the preset they were made for.
 	internal static void ApplyTo(Table settings, Asset_GamemodePreset preset)
 	{
-		if (settings == null || Choices.Count == 0 || preset == null || preset.codename != _choicesFor)
+		if (settings == null || preset == null)
 		{
 			return;
 		}
-		foreach (KeyValuePair<string, double> choice in Choices)
+		Dictionary<string, double> choices = InForce(preset);
+		Dictionary<string, double> values = WaveSettingsRules.Effective(SettingsOf(preset), choices);
+		List<string> changed = WaveSettingsRules.Sanitize(values);
+		if ((choices == null || choices.Count == 0) && changed.Count == 0)
 		{
-			settings[choice.Key] = choice.Value;
+			return;
 		}
-		Plugin.Log.LogInfo("WaveSettings: the new world starts with " + WaveSettingsRules.Pack(Choices));
+		foreach (KeyValuePair<string, double> value in values)
+		{
+			if ((choices != null && choices.ContainsKey(value.Key)) || changed.Contains(value.Key))
+			{
+				settings[value.Key] = value.Value;
+			}
+		}
+		if (changed.Count > 0)
+		{
+			Plugin.Log.LogWarning("WaveSettings: made safe to start with: " + string.Join(", ", changed.ToArray()) + " (at least one starting bricktron, randomness at most the growth)");
+		}
+		Plugin.Log.LogInfo("WaveSettings: the new world starts with " + WaveSettingsRules.Pack(values));
 	}
 
 	// Saves the values in force as a new preset of the players' own and returns it (null when it could not be written).
@@ -162,7 +233,7 @@ internal static class WaveSettings
 			return null;
 		}
 		IDictionary<string, object> baseSettings = SettingsOf(basePreset);
-		Dictionary<string, double> values = WaveSettingsRules.Effective(baseSettings, ChoicesFor(basePreset));
+		Dictionary<string, double> values = Values(basePreset);
 		List<string> taken = new List<string>();
 		foreach (Asset_GamemodePreset preset in AssetDispensary.presets.SendQuery(WaveSettingsRules.Gamemode))
 		{
@@ -218,18 +289,23 @@ internal static class WaveSettings
 		{
 			return;
 		}
-		if (GameParam.instance == null || !IsInvasion(GameParam.Gamemode))
+		// The lobby only: a started game keeps the settings it was set up with.
+		if (GameParam.instance == null || GameSignals.Count(GameSignals.LevelReady) > 0 || !IsInvasion(GameParam.Gamemode))
 		{
 			return;
 		}
-		Asset_GamemodePreset preset = GameParam.Preset;
-		string text = WaveSettingsRules.Pack(WaveSettingsRules.Effective(SettingsOf(preset), ChoicesFor(preset)));
-		if (text != _sent || Time.unscaledTime >= _nextBroadcast)
+		// The preset the rows show (the lobby's own, GameParam.Preset, before the rows were ever shown).
+		Asset_GamemodePreset preset = _rowsPreset ?? GameParam.Preset;
+		float now = Time.unscaledTime;
+		if (!_dirty && preset == _sentPreset && now < _nextBroadcast)
 		{
-			_sent = text;
-			_nextBroadcast = Time.unscaledTime + BroadcastSeconds;
-			PeerMessages.SendToAll(Message, new ValuesNetMessage { Text = text });
+			return;
 		}
+		_dirty = false;
+		_sentPreset = preset;
+		_nextBroadcast = now + BroadcastSeconds;
+		_sent = WaveSettingsRules.Pack(Values(preset));
+		PeerMessages.SendToAll(Message, new ValuesNetMessage { Text = _sent });
 	}
 
 	private static void Received(NetworkMessage netMsg)
