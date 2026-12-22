@@ -100,7 +100,7 @@ internal static class TeamStock
 	}
 
 	// Whether the team's stock includes this stockpile or rack: its own, and with shared storage an ally's within the
-	// reach its workers go for one ([Horde] SharedStorageRange, from the team's home crystal).
+	// reach its workers go for one ([Horde] SharedStorageRange, from the team's home crystal; none without one).
 	internal static bool Owns(Faction faction, GameObject go)
 	{
 		return Owns(faction, go, null, true);
@@ -122,7 +122,9 @@ internal static class TeamStock
 		{
 			home = HomeCrystal.Of(faction);
 		}
-		return home == null || Horde.SharedStorageRules.InReach(Vector3.Distance(home.transform.position, go.transform.position), Horde.HordeSettings.SharedStorageRange);
+		// No home crystal (lost, or none yet): no reach to measure from, so an ally's storage does not count (it did,
+		// however far across the map).
+		return home != null && Horde.SharedStorageRules.InReach(Vector3.Distance(home.transform.position, go.transform.position), Horde.HordeSettings.SharedStorageRange);
 #else
 		return owner == faction;
 #endif

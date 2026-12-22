@@ -17,8 +17,8 @@ namespace CastleStoryPlus.Metallurgy;
 // A furnace's fuel: Auto (coal first, as before), Coal only or Crystal only (FuelRules), set per furnace in a row at
 // the bottom of its menu. Kept per workshop, saved with it (an extra "fuelMode" property) and synced to multiplayer
 // clients in a mod message of its own (ObjectExtras, so a player of another release never misreads the workshop's
-// sync data); clients send changes to the host. A furnace not set has [Metallurgy]
-// DefaultFuel.
+// sync data); clients send changes to the host. A furnace not set has the host's [Metallurgy] DefaultFuel (sent to
+// the players with the furnaces' data).
 internal static class FuelChoice
 {
 	private const int SetFuelHash = 1129595241;
@@ -42,22 +42,52 @@ internal static class FuelChoice
 
 	private static ConfigEntry<FuelMode> _default;
 
+	// A client: the host's default (sent with each furnace's data; a host whose default is not Auto sends every
+	// furnace), Auto until told otherwise. The host's default is what its furnaces burn, not the client's own setting.
+	private static FuelMode _hostDefault = FuelMode.Auto;
+
 	internal static void Enable()
 	{
 		_default = Plugin.Cfg.Bind("Metallurgy", "DefaultFuel", FuelMode.Auto, new ConfigDescription("What a furnace burns unless set in its own menu: Auto (coal first, then orange crystal), Coal (coal only) or Crystal (orange crystal only)."));
-		GameSession.OnLeave(Modes.Clear);
+		GameSession.OnLeave(() =>
+		{
+			Modes.Clear();
+			_hostDefault = FuelMode.Auto;
+		});
+		_default.SettingChanged += (object sender, System.EventArgs args) => DefaultChanged();
+		GameSession.OnLeave(Fresh.Clear);
+		Plugin.Root.AddComponent<FuelChoiceDriver>();
 		NetworkBehaviour.RegisterCommandDelegate(typeof(UNetProjectCmd), SetFuelHash, InvokeSetFuel);
 		GameUi.GameMenuItems.Extend(AddToMenu);
 		Multiplayer.ObjectExtras.Register(new Multiplayer.ObjectExtras.Channel
 		{
 			Id = Channel,
 			All = Owners,
-			Write = (NetworkBehaviour owner, NetworkWriter writer) => writer.WritePackedUInt32((uint)(Raw(owner as CraftingState) + 1)),
-			Read = (GameObject go, NetworkReader reader) => Set(go.GetComponent<CraftingState>(), (int)reader.ReadPackedUInt32() - 1)
+			Write = Write,
+			Read = Read
 		});
 	}
 
-	// The furnaces set to something else than the default.
+	// The furnace's own mode (+1, 0: the default), then the host's default (a player of an older release reads only the
+	// first).
+	private static void Write(NetworkBehaviour owner, NetworkWriter writer)
+	{
+		writer.WritePackedUInt32((uint)(Raw(owner as CraftingState) + 1));
+		writer.WritePackedUInt32((uint)LocalDefault());
+	}
+
+	private static void Read(GameObject go, NetworkReader reader)
+	{
+		int raw = (int)reader.ReadPackedUInt32() - 1;
+		if (reader.Position < reader.Length)
+		{
+			_hostDefault = FuelRules.FromRaw((int)reader.ReadPackedUInt32(), FuelMode.Auto);
+		}
+		Set(go.GetComponent<CraftingState>(), raw);
+	}
+
+	// The furnaces set to something else than the default, and with a default that is not Auto every furnace (the
+	// players learn the host's default with them).
 	private static IEnumerable<NetworkBehaviour> Owners()
 	{
 		List<NetworkBehaviour> owners = new List<NetworkBehaviour>();
@@ -68,7 +98,93 @@ internal static class FuelChoice
 				owners.Add(state);
 			}
 		}
+		if (LocalDefault() != FuelMode.Auto)
+		{
+			foreach (CraftingState state in Furnaces())
+			{
+				if (!Modes.ContainsKey(state))
+				{
+					owners.Add(state);
+				}
+			}
+		}
 		return owners;
+	}
+
+	private static List<CraftingState> Furnaces()
+	{
+		List<CraftingState> furnaces = new List<CraftingState>();
+		foreach (Recepteur recepteur in Live<Recepteur>.Active())
+		{
+			CraftingStation station = recepteur.GetComponent<CraftingStation>();
+			if (station != null && station.inventory != null && station.inventory.needsHeat && station.state != null)
+			{
+				furnaces.Add(station.state);
+			}
+		}
+		return furnaces;
+	}
+
+	// Host, a default that is not Auto: workshops that started (FuelChoiceFreshPatch), until they are spawned. A furnace
+	// built later goes to the players too, so a player who had no furnace yet learns the host's default.
+	private static readonly List<CraftingLabor> Fresh = new List<CraftingLabor>();
+
+	internal static void Started(CraftingLabor labor)
+	{
+		if (NetworkServer.active && LocalDefault() != FuelMode.Auto && labor != null && !Fresh.Contains(labor))
+		{
+			Fresh.Add(labor);
+		}
+	}
+
+	// Every couple of seconds (FuelChoiceDriver): the furnaces among them that are spawned now are sent.
+	internal static void SendFresh()
+	{
+		for (int i = Fresh.Count - 1; i >= 0; i--)
+		{
+			CraftingLabor labor = Fresh[i];
+			// Gone, or back in the pool unspawned.
+			if (labor == null || !NetworkServer.active || !labor.gameObject.activeInHierarchy)
+			{
+				Fresh.RemoveAt(i);
+				continue;
+			}
+			NetworkIdentity identity = labor.GetComponent<NetworkIdentity>();
+			if (identity == null || identity.netId.IsEmpty())
+			{
+				continue;
+			}
+			Fresh.RemoveAt(i);
+			CraftingStation station = labor.GetComponent<CraftingStation>();
+			if (station != null && station.inventory != null && station.inventory.needsHeat && station.state != null)
+			{
+				Multiplayer.ObjectExtras.MarkDirty(Channel, station.state);
+			}
+		}
+	}
+
+	// The host's default changed: every furnace's data goes to the players again.
+	private static void DefaultChanged()
+	{
+		if (!NetworkServer.active)
+		{
+			return;
+		}
+		foreach (CraftingState state in Furnaces())
+		{
+			Multiplayer.ObjectExtras.MarkDirty(Channel, state);
+		}
+	}
+
+	private static FuelMode LocalDefault()
+	{
+		return (_default != null) ? _default.Value : FuelMode.Auto;
+	}
+
+	// What a furnace not set burns: the host's default (on a client, the one the host sent).
+	private static FuelMode Default()
+	{
+		return (!NetworkServer.active && NetworkClient.active) ? _hostDefault : LocalDefault();
 	}
 
 	// The C# in-game menu: a "Fuel" row under the recipes of a furnace, the three modes side by side.
@@ -118,7 +234,7 @@ internal static class FuelChoice
 		{
 			return mode;
 		}
-		return (_default != null) ? _default.Value : FuelMode.Auto;
+		return Default();
 	}
 
 	// Of the workshop a recepteur belongs to (Auto for anything else).
@@ -237,5 +353,40 @@ internal static class FuelChoiceSave
 			Readable = true,
 			Writable = true
 		});
+	}
+}
+
+// A workshop that starts: FuelChoice sends a furnace built during the game (with a default that is not Auto).
+[Feature(Features.Metallurgy, Features.MetallurgyInfo)]
+[HarmonyPatch(typeof(CraftingLabor), nameof(CraftingLabor.Initialize))]
+internal static class FuelChoiceFreshPatch
+{
+	private static void Postfix(CraftingLabor __instance)
+	{
+		FuelChoice.Started(__instance);
+	}
+}
+
+internal sealed class FuelChoiceDriver : MonoBehaviour
+{
+	private const float Seconds = 2f;
+
+	private float _at;
+
+	private void Update()
+	{
+		if (Time.unscaledTime < _at)
+		{
+			return;
+		}
+		_at = Time.unscaledTime + Seconds;
+		try
+		{
+			FuelChoice.SendFresh();
+		}
+		catch (System.Exception ex)
+		{
+			Plugin.Log.LogWarning("FuelChoice: " + ex.Message);
+		}
 	}
 }

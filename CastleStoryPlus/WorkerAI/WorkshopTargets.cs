@@ -13,23 +13,33 @@ using UnityEngine.Networking;
 namespace CastleStoryPlus.WorkerAI;
 
 // Workshops that keep the targets on their own (ResourceTargets.Auto, the window's "queue recipes themselves"), on the
-// host, every few seconds, for the players' teams: a resource under its minimum gets its recipe queued at a workshop
-// of the team that can make it and has no such recipe queued, as many orders as bring the stock (with what is being
-// made and on its way) up to the maximum, as far as the queue has room; once the stock is there, the orders still
-// queued are taken off again. Only the orders queued here are taken off: they are counted per workshop and recipe
-// (not saved: after a load they are the player's), and a recipe the workshop is working on is left to finish. With
-// "priority only" nothing is queued or taken off; the targets weigh the queued recipes either way
+// host, every few seconds, for the players' teams: a resource under its goal gets its recipe queued at a workshop of
+// the team that can make it and has no such recipe queued, as many orders as bring the stock (with what is being made
+// and on its way) up to the maximum, as far as the queue has room; once the stock is there, the orders still queued
+// are taken off again. Only the orders queued here are taken off: each order of a queue is marked as the targets' or
+// the player's (QueueMarks), and the marks follow every change of the queue the workshop makes (an order added, one
+// taken off by the player, one done), so a player's order of the same recipe is never taken for one of ours. The marks
+// are not saved: after a load the orders are the player's. A recipe the workshop is working on is left to finish.
+// With "priority only" nothing is queued or taken off; the targets weigh the queued recipes either way
 // (ResourceTargets.TaskAdjust).
 [Feature(Features.ResourceTargets, Features.ResourceTargetsInfo)]
 internal sealed class WorkshopTargets : MonoBehaviour
 {
 	private const float Seconds = 5f;
 
-	// The workshops' crafting (WorkshopTargetsLaborPatch adds each as it starts).
+	// The workshops' crafting (WorkshopTargetsLaborPatch adds each as it starts; switched on mid-game, those standing
+	// are looked up once).
 	internal static readonly HashSet<CraftingLabor> Labors = new HashSet<CraftingLabor>();
 
-	// Per workshop and recipe id: the orders queued here that are still in its queue.
-	private static readonly Dictionary<CraftingLabor, Dictionary<int, int>> Queued = new Dictionary<CraftingLabor, Dictionary<int, int>>();
+	private sealed class Marks
+	{
+		public readonly List<int> Ids = new List<int>();
+
+		public readonly List<bool> Ours = new List<bool>();
+	}
+
+	// Per workshop with orders of ours: the marks of its queue.
+	private static readonly Dictionary<CraftingLabor, Marks> Queued = new Dictionary<CraftingLabor, Marks>();
 
 	// Per team and kind: the workshops are filling the stock (TargetRules.Filling).
 	private static readonly HashSet<KeyValuePair<Faction, int>> Filling = new HashSet<KeyValuePair<Faction, int>>();
@@ -44,11 +54,24 @@ internal sealed class WorkshopTargets : MonoBehaviour
 	// The kind each recipe id queued here makes.
 	private static readonly Dictionary<int, int> KindOfId = new Dictionary<int, int>();
 
+	// In place of a recipe id: any recipe; and of an order without a recipe.
+	private const int AnyId = int.MinValue;
+
+	private const int NoRecipe = int.MinValue + 1;
+
 	private static readonly List<int> Order = new List<int>();
 
 	private static readonly List<int> Needy = new List<int>();
 
-	private static readonly List<int> Ids = new List<int>();
+	private static readonly List<int> Current = new List<int>();
+
+	private static readonly List<CraftingLabor> Scratch = new List<CraftingLabor>();
+
+	// The queue is changed here (an order added is ours, one taken off is not the player's doing).
+	private static bool _self;
+
+	// A looping queue's order that is done goes to the back again: whether it was ours (-1: none).
+	private static int _requeue = -1;
 
 	private float _at;
 
@@ -63,6 +86,30 @@ internal sealed class WorkshopTargets : MonoBehaviour
 		});
 		Plugin.Root.AddComponent<WorkshopTargets>();
 		WorkshopAutoChoice.Enable();
+		FindLabors();
+	}
+
+	// Switched on again: the workshops built meanwhile were not seen starting, and the queues changed unseen (orders
+	// done or taken off): the orders queued before are the player's now.
+	private static void Resume()
+	{
+		Queued.Clear();
+		FindLabors();
+	}
+
+	private static void Disable()
+	{
+		Queued.Clear();
+		_self = false;
+		_requeue = -1;
+	}
+
+	private static void FindLabors()
+	{
+		foreach (CraftingLabor labor in UnityEngine.Object.FindObjectsOfType<CraftingLabor>())
+		{
+			Labors.Add(labor);
+		}
 	}
 
 	private void Update()
@@ -75,6 +122,8 @@ internal sealed class WorkshopTargets : MonoBehaviour
 		try
 		{
 			Labors.RemoveWhere((CraftingLabor labor) => labor == null);
+			Prune();
+			ResourceTargets.Prune();
 			foreach (Faction faction in Faction.GetAllFactions())
 			{
 				ResourceTargets.Start(faction);
@@ -95,10 +144,28 @@ internal sealed class WorkshopTargets : MonoBehaviour
 		}
 	}
 
+	// Workshops gone (destroyed, or back in the pool) and those with no order of ours left are forgotten.
+	private static void Prune()
+	{
+		Scratch.Clear();
+		foreach (KeyValuePair<CraftingLabor, Marks> entry in Queued)
+		{
+			CraftingLabor labor = entry.Key;
+			if (labor == null || !labor.gameObject.activeInHierarchy || MarksOf(labor) == null || QueueMarks.Count(entry.Value.Ours) == 0)
+			{
+				Scratch.Add(labor);
+			}
+		}
+		foreach (CraftingLabor labor in Scratch)
+		{
+			Queued.Remove(labor);
+		}
+		Scratch.Clear();
+	}
+
 	private static void Tend(Faction faction)
 	{
 		bool auto = ResourceTargets.Auto(faction);
-		NoticeRemoved(faction);
 		LeaveOptedOut(faction);
 		// The neediest kind first (the largest share of its minimum missing): a workshop takes one recipe of its own at
 		// a time, so it makes what is short most.
@@ -142,9 +209,9 @@ internal sealed class WorkshopTargets : MonoBehaviour
 		}
 	}
 
-	// A workshop that can make the kind and is free (a new one, or one put back in the auto queue) takes half the
-	// waiting orders of the kind's busiest workshop: ten ingots in one furnace become five and five when a second is
-	// built. Only orders queued here move; one being worked on stays.
+	// A workshop that can make the kind, is free (a new one, or one put back in the auto queue) and has room takes half
+	// the waiting orders of the kind's busiest workshop: ten ingots in one furnace become five and five when a second is
+	// built. Only orders queued here move; one being worked on stays, and what the free one does not take goes back.
 	private static void Spread(Faction faction, int kind)
 	{
 		CraftingLabor free = null;
@@ -164,59 +231,59 @@ internal sealed class WorkshopTargets : MonoBehaviour
 			}
 			if (!Busy(labor) && Count(labor.QueuedRecipes, makes.id) == 0)
 			{
-				free = free ?? labor;
+				if (free == null && labor.QueueCount() < WideRecipeIds.MaxOrders)
+				{
+					free = labor;
+				}
 				continue;
 			}
-			if (Queued.TryGetValue(labor, out Dictionary<int, int> marks) && marks.TryGetValue(makes.id, out int own))
+			int waiting = Waiting(labor, makes.id);
+			if (waiting > most)
 			{
-				int waiting = Math.Min(own, Count(labor.QueuedRecipes, makes.id) - ((labor.CurrentRecipe != null && labor.CurrentRecipe.Info != null && labor.CurrentRecipe.Info.id == makes.id) ? 1 : 0));
-				if (waiting > most)
-				{
-					most = waiting;
-					busiest = labor;
-					recipe = makes;
-				}
+				most = waiting;
+				busiest = labor;
+				recipe = makes;
 			}
 		}
-		int move = most / 2;
-		if (free == null || busiest == null || move <= 0)
+		if (free == null || busiest == null)
 		{
 			return;
 		}
-		Dictionary<int, int> from = Queued[busiest];
-		int taken = 0;
-		List<RecipeInfo> queue = busiest.QueuedRecipes;
-		for (int i = queue.Count - 1; i >= 0 && taken < move; i--)
+		int move = Math.Min(most / 2, WideRecipeIds.MaxOrders - free.QueueCount());
+		if (move <= 0)
 		{
-			if (queue[i] != null && queue[i].id == recipe.id && !(i == 0 && busiest.CurrentRecipe != null))
-			{
-				busiest.RemoveRecipeAt(i);
-				taken++;
-			}
+			return;
 		}
+		int taken = TakeOurs(busiest, recipe.id, -1, move);
 		if (taken <= 0)
 		{
 			return;
 		}
-		from[recipe.id] -= taken;
-		if (from[recipe.id] <= 0)
+		int added = Queue(free, recipe, kind, taken);
+		if (added < taken)
 		{
-			from.Remove(recipe.id);
+			Queue(busiest, recipe, kind, taken - added);
 		}
-		int before = free.QueueCount();
-		free.QueueRecipe(recipe, taken);
-		int added = free.QueueCount() - before;
 		if (added > 0)
 		{
-			if (!Queued.TryGetValue(free, out Dictionary<int, int> own))
-			{
-				own = new Dictionary<int, int>();
-				Queued[free] = own;
-			}
-			own[recipe.id] = added;
-			KindOfId[recipe.id] = kind;
+			Plugin.Log.LogInfo("WorkshopTargets: " + faction.name + ": " + added + " x " + ResourcePriority.Kinds[kind].Name + " moved from " + busiest.name + " to " + free.name);
 		}
-		Plugin.Log.LogInfo("WorkshopTargets: " + faction.name + ": " + taken + " x " + ResourcePriority.Kinds[kind].Name + " moved from " + busiest.name + " to " + free.name);
+	}
+
+	// The orders of ours of the recipe that wait (not the one being worked on).
+	private static int Waiting(CraftingLabor labor, int id)
+	{
+		Marks marks = MarksOf(labor);
+		if (marks == null)
+		{
+			return 0;
+		}
+		int waiting = QueueMarks.Count(marks.Ids, marks.Ours, id);
+		if (waiting > 0 && labor.CurrentRecipe != null && marks.Ids.Count > 0 && marks.Ours[0] && marks.Ids[0] == id)
+		{
+			waiting--;
+		}
+		return waiting;
 	}
 
 	// The share of the kind's minimum that is missing (0: none missing or no minimum).
@@ -230,50 +297,25 @@ internal sealed class WorkshopTargets : MonoBehaviour
 	// are taken off (one being worked on stays) and it is forgotten here.
 	private static void LeaveOptedOut(Faction faction)
 	{
-		foreach (CraftingLabor labor in Labors)
+		if (Queued.Count == 0)
 		{
-			if (!Mine(labor, faction) || WorkshopAutoChoice.Takes(labor) || !Queued.TryGetValue(labor, out Dictionary<int, int> marks))
+			return;
+		}
+		Scratch.Clear();
+		foreach (CraftingLabor labor in Queued.Keys)
+		{
+			if (Mine(labor, faction) && !WorkshopAutoChoice.Takes(labor))
 			{
-				continue;
+				Scratch.Add(labor);
 			}
-			foreach (KeyValuePair<int, int> mark in marks)
-			{
-				int left = mark.Value;
-				List<RecipeInfo> queue = labor.QueuedRecipes;
-				for (int i = queue.Count - 1; i >= 0 && left > 0; i--)
-				{
-					if (queue[i] != null && queue[i].id == mark.Key && !(i == 0 && labor.CurrentRecipe != null))
-					{
-						labor.RemoveRecipeAt(i);
-						left--;
-					}
-				}
-			}
+		}
+		foreach (CraftingLabor labor in Scratch)
+		{
+			TakeOurs(labor, AnyId, -1, int.MaxValue);
 			Queued.Remove(labor);
 			Plugin.Log.LogInfo("WorkshopTargets: " + faction.name + ": " + labor.name + " left the auto queue; its orders from the targets taken off");
 		}
-	}
-
-	// Orders queued here that left a queue without being made were taken off by the player: their kind waits.
-	private static void NoticeRemoved(Faction faction)
-	{
-		foreach (CraftingLabor labor in Labors)
-		{
-			if (!Mine(labor, faction) || !Queued.TryGetValue(labor, out Dictionary<int, int> marks))
-			{
-				continue;
-			}
-			Ids.Clear();
-			Ids.AddRange(marks.Keys);
-			foreach (int id in Ids)
-			{
-				if (Count(labor.QueuedRecipes, id) == 0)
-				{
-					marks.Remove(id);
-					Snooze(faction, id, labor);
-				}
-			}
-		}
+		Scratch.Clear();
 	}
 
 	private static void Snooze(Faction faction, int id, CraftingLabor labor)
@@ -313,23 +355,103 @@ internal sealed class WorkshopTargets : MonoBehaviour
 	// Whether the workshop has an order of its own still queued (it holds one recipe of its own at a time).
 	private static bool Busy(CraftingLabor labor)
 	{
-		if (!Queued.TryGetValue(labor, out Dictionary<int, int> marks) || marks.Count == 0)
-		{
-			return false;
-		}
-		foreach (RecipeInfo queued in labor.QueuedRecipes)
-		{
-			if (queued != null && marks.ContainsKey(queued.id))
-			{
-				return true;
-			}
-		}
-		return false;
+		Marks marks = MarksOf(labor);
+		return marks != null && QueueMarks.Count(marks.Ours) > 0;
 	}
 
-	// Queues the kind's recipe at one free workshop of the team that can make it (the shortest queue), its share of
-	// what is missing: what is missing up to the goal (counting what is made and queued already) over all the
-	// workshops that can make it. False: nothing queued (none free, or enough coming).
+	// The workshop's marks, in line with its queue as it is now; null when nothing of it is queued here.
+	private static Marks MarksOf(CraftingLabor labor)
+	{
+		if (labor == null || !Queued.TryGetValue(labor, out Marks marks))
+		{
+			return null;
+		}
+		IdsOf(labor.QueuedRecipes, Current);
+		QueueMarks.Reconcile(marks.Ids, marks.Ours, Current);
+		Current.Clear();
+		return marks;
+	}
+
+	private static void IdsOf(List<RecipeInfo> queue, List<int> into)
+	{
+		into.Clear();
+		foreach (RecipeInfo queued in queue)
+		{
+			into.Add((queued != null) ? queued.id : NoRecipe);
+		}
+	}
+
+	// Queues orders of ours at the workshop (marked as they go in: WorkshopTargetsQueuePatch); how many went in.
+	private static int Queue(CraftingLabor labor, RecipeInfo recipe, int kind, int qty)
+	{
+		if (MarksOf(labor) == null)
+		{
+			Marks marks = new Marks();
+			IdsOf(labor.QueuedRecipes, marks.Ids);
+			for (int i = 0; i < marks.Ids.Count; i++)
+			{
+				marks.Ours.Add(false);
+			}
+			Queued[labor] = marks;
+		}
+		KindOfId[recipe.id] = kind;
+		int before = labor.QueueCount();
+		_self = true;
+		try
+		{
+			labor.QueueRecipe(recipe, qty);
+		}
+		finally
+		{
+			_self = false;
+		}
+		int added = labor.QueueCount() - before;
+		if (added <= 0 && Queued.TryGetValue(labor, out Marks left) && QueueMarks.Count(left.Ours) == 0)
+		{
+			Queued.Remove(labor);
+		}
+		return Math.Max(0, added);
+	}
+
+	// Takes off up to 'most' orders of ours, of the recipe (AnyId: any) and of the kind (-1: any), from the back; one
+	// being worked on stays. How many were taken off.
+	private static int TakeOurs(CraftingLabor labor, int id, int kind, int most)
+	{
+		Marks marks = MarksOf(labor);
+		if (marks == null)
+		{
+			return 0;
+		}
+		int taken = 0;
+		_self = true;
+		try
+		{
+			for (int i = marks.Ids.Count - 1; i >= 0 && taken < most; i--)
+			{
+				if (i >= marks.Ids.Count || !marks.Ours[i] || (i == 0 && labor.CurrentRecipe != null))
+				{
+					continue;
+				}
+				int at = marks.Ids[i];
+				if ((id != AnyId && at != id) || (kind >= 0 && !(KindOfId.TryGetValue(at, out int made) && made == kind)))
+				{
+					continue;
+				}
+				// The patch takes the mark off with the order.
+				labor.RemoveRecipeAt(i);
+				taken++;
+			}
+		}
+		finally
+		{
+			_self = false;
+		}
+		return taken;
+	}
+
+	// Queues the kind's recipe at one free workshop of the team that can make it (the shortest queue, one with room),
+	// its share of what is missing: what is missing up to the goal (counting what is made and queued already) over all
+	// the workshops that can make it. False: nothing queued (none free, or enough coming).
 	private static bool QueueOne(Faction faction, int kind)
 	{
 		CraftingLabor best = null;
@@ -351,7 +473,7 @@ internal sealed class WorkshopTargets : MonoBehaviour
 				continue;
 			}
 			able++;
-			if (Busy(labor) || Count(labor.QueuedRecipes, makes.id) > 0)
+			if (Busy(labor) || Count(labor.QueuedRecipes, makes.id) > 0 || labor.QueueCount() >= WideRecipeIds.MaxOrders)
 			{
 				continue;
 			}
@@ -376,20 +498,11 @@ internal sealed class WorkshopTargets : MonoBehaviour
 			return false;
 		}
 		int share = (TargetRules.Orders(TargetRules.Remaining(stock, min, max), batch) + able - 1) / Math.Max(1, able);
-		int before = best.QueueCount();
-		best.QueueRecipe(recipe, Math.Max(1, Math.Min(missing, share)));
-		int added = best.QueueCount() - before;
+		int added = Queue(best, recipe, kind, Math.Max(1, Math.Min(missing, share)));
 		if (added <= 0)
 		{
 			return false;
 		}
-		if (!Queued.TryGetValue(best, out Dictionary<int, int> own))
-		{
-			own = new Dictionary<int, int>();
-			Queued[best] = own;
-		}
-		own[recipe.id] = added;
-		KindOfId[recipe.id] = kind;
 		Plugin.Log.LogInfo("WorkshopTargets: " + faction.name + ": " + best.name + " queues " + added + " x " + ResourcePriority.Kinds[kind].Name + " (stock " + stock + ", target " + min + " to " + max + ", " + able + " workshops can)");
 		return true;
 	}
@@ -403,12 +516,18 @@ internal sealed class WorkshopTargets : MonoBehaviour
 		int fewest = int.MaxValue;
 		foreach (CraftingLabor labor in Labors)
 		{
-			if (!Mine(labor, faction) || !WorkshopAutoChoice.Takes(labor) || !Queued.TryGetValue(labor, out Dictionary<int, int> marks))
+			if (!Mine(labor, faction) || !WorkshopAutoChoice.Takes(labor) || labor.QueueCount() >= WideRecipeIds.MaxOrders)
+			{
+				continue;
+			}
+			Marks marks = MarksOf(labor);
+			if (marks == null)
 			{
 				continue;
 			}
 			RecipeInfo makes = Makes(labor, kind);
-			if (makes != null && marks.TryGetValue(makes.id, out int own) && own < fewest)
+			int own = (makes != null) ? QueueMarks.Count(marks.Ids, marks.Ours, makes.id) : 0;
+			if (own > 0 && own < fewest)
 			{
 				fewest = own;
 				least = labor;
@@ -430,14 +549,11 @@ internal sealed class WorkshopTargets : MonoBehaviour
 		{
 			return false;
 		}
-		int before = least.QueueCount();
-		least.QueueRecipe(recipe, more);
-		int added = least.QueueCount() - before;
+		int added = Queue(least, recipe, kind, more);
 		if (added <= 0)
 		{
 			return false;
 		}
-		Queued[least][recipe.id] = fewest + added;
 		Plugin.Log.LogInfo("WorkshopTargets: " + faction.name + ": " + least.name + " gets " + added + " more x " + ResourcePriority.Kinds[kind].Name + " (target raised)");
 		return true;
 	}
@@ -471,92 +587,200 @@ internal sealed class WorkshopTargets : MonoBehaviour
 		}
 		foreach (CraftingLabor labor in Labors)
 		{
-			if (!Mine(labor, faction) || !Queued.TryGetValue(labor, out Dictionary<int, int> marks))
+			if (!Mine(labor, faction) || !Queued.ContainsKey(labor))
 			{
 				continue;
 			}
-			Ids.Clear();
-			Ids.AddRange(marks.Keys);
-			foreach (int id in Ids)
+			int taken = TakeOurs(labor, AnyId, kind, int.MaxValue);
+			if (taken > 0)
 			{
-				List<RecipeInfo> queue = labor.QueuedRecipes;
-				int at = queue.FindIndex((RecipeInfo queued) => queued != null && queued.id == id);
-				if (at < 0)
-				{
-					marks.Remove(id);
-					continue;
-				}
-				if (KindOf(queue[at]) != kind)
-				{
-					continue;
-				}
-				int left = Math.Min(marks[id], Count(queue, id));
-				int taken = 0;
-				for (int i = queue.Count - 1; i >= 0 && left > 0; i--)
-				{
-					if (queue[i].id != id || (i == 0 && labor.CurrentRecipe != null))
-					{
-						continue;
-					}
-					labor.RemoveRecipeAt(i);
-					left--;
-					taken++;
-				}
-				if (left > 0)
-				{
-					marks[id] = left;
-				}
-				else
-				{
-					marks.Remove(id);
-				}
-				if (taken > 0)
-				{
-					Plugin.Log.LogInfo("WorkshopTargets: " + faction.name + ": " + labor.name + " takes off " + taken + " x " + ResourcePriority.Kinds[kind].Name + " (enough in stock)");
-				}
+				Plugin.Log.LogInfo("WorkshopTargets: " + faction.name + ": " + labor.name + " takes off " + taken + " x " + ResourcePriority.Kinds[kind].Name + " (enough in stock)");
 			}
 		}
 	}
 
-	// An order of the workshop is done (a looping queue puts it back, so nothing changes there).
-	internal static void Finished(CraftingLabor labor, RecipeInfo recipe)
+	// The queue is about to get orders (WorkshopTargetsQueuePatch): its length before, or -1 for a workshop without
+	// orders of ours.
+	internal static int BeforeQueue(CraftingLabor labor)
 	{
-		if (recipe == null || labor.LoopRecipe || !Queued.TryGetValue(labor, out Dictionary<int, int> marks) || !marks.TryGetValue(recipe.id, out int left))
+		return (MarksOf(labor) != null) ? labor.QueueCount() : -1;
+	}
+
+	// ... and got them, at the back: ours when queued here (or a looping order of ours put back), else the player's.
+	internal static void AfterQueue(CraftingLabor labor, RecipeInfo recipe, int before)
+	{
+		if (before < 0 || recipe == null || !Queued.TryGetValue(labor, out Marks marks))
 		{
 			return;
 		}
-		if (left > 1)
+		bool ours = _self || _requeue == 1;
+		for (int added = labor.QueueCount() - before; added > 0; added--)
 		{
-			marks[recipe.id] = left - 1;
-		}
-		else
-		{
-			marks.Remove(recipe.id);
+			marks.Ids.Add(recipe.id);
+			marks.Ours.Add(ours);
 		}
 	}
 
+	// An order is taken off the queue (WorkshopTargetsRemovePatch): its mark goes with it; one of ours taken off by the
+	// player leaves the kind to the player for a while (a looping queue turned round by CraftRoundRobin is not the
+	// player: BeforeTurn).
+	internal static void Removing(CraftingLabor labor, int index)
+	{
+		Marks marks = MarksOf(labor);
+		if (marks == null || index < 0 || index >= marks.Ids.Count)
+		{
+			return;
+		}
+		bool ours = marks.Ours[index];
+		int id = marks.Ids[index];
+		marks.Ids.RemoveAt(index);
+		marks.Ours.RemoveAt(index);
+		if (ours && !_self)
+		{
+			Snooze(Faction.GetFaction(labor.gameObject), id, labor);
+		}
+	}
+
+	// An order of the workshop is done: the game takes the first order of its recipe off (and a looping queue puts it
+	// back at the end, with its mark).
+	internal static void Finishing(CraftingLabor labor, RecipeInfo recipe)
+	{
+		_requeue = -1;
+		Marks marks = (recipe != null) ? MarksOf(labor) : null;
+		if (marks == null)
+		{
+			return;
+		}
+		// The game's List.Remove: the first order that is this very recipe object; when the queue holds another object
+		// of the same recipe (read again from the synced ids), CraftFinishFix has the game take the first order of that
+		// recipe instead (its prefix may run before or after this one).
+		int at = labor.QueuedRecipes.IndexOf(recipe);
+		if (at < 0 && Plugin.IsEnabled(Features.CraftFinishFix))
+		{
+			at = marks.Ids.IndexOf(recipe.id);
+		}
+		if (at < 0 || at >= marks.Ids.Count)
+		{
+			return;
+		}
+		bool ours = marks.Ours[at];
+		marks.Ids.RemoveAt(at);
+		marks.Ours.RemoveAt(at);
+		if (labor.LoopRecipe)
+		{
+			_requeue = ours ? 1 : 0;
+		}
+	}
+
+	internal static void Finished()
+	{
+		_requeue = -1;
+	}
+
+	// The player cleared the queue (or set a recipe to produce): the kinds of ours that were queued wait.
 	internal static void Cleared(CraftingLabor labor)
 	{
-		if (Queued.TryGetValue(labor, out Dictionary<int, int> marks))
+		if (labor == null || !Queued.TryGetValue(labor, out Marks marks))
 		{
-			Faction faction = (labor != null) ? Faction.GetFaction(labor.gameObject) : null;
-			foreach (int id in marks.Keys)
+			return;
+		}
+		Faction faction = Faction.GetFaction(labor.gameObject);
+		for (int i = 0; i < marks.Ids.Count && i < marks.Ours.Count; i++)
+		{
+			if (marks.Ours[i] && marks.Ids.IndexOf(marks.Ids[i]) == i)
 			{
-				Snooze(faction, id, labor);
+				Snooze(faction, marks.Ids[i], labor);
 			}
 		}
 		Queued.Remove(labor);
+	}
+
+	// A looping queue is turned round (CraftRoundRobin): its first order is taken off (RemoveRecipeAt) and the queue
+	// set again unseen, from order 'next' on, then the ones before it, then the first at the back. The marks are taken
+	// along the same way, so an order of ours stays ours.
+	internal static void BeforeTurn(CraftingLabor labor)
+	{
+		TurnIds.Clear();
+		TurnOurs.Clear();
+		Marks marks = MarksOf(labor);
+		if (marks != null)
+		{
+			TurnIds.AddRange(marks.Ids);
+			TurnOurs.AddRange(marks.Ours);
+			_self = true;
+		}
+	}
+
+	internal static void AfterTurn(CraftingLabor labor, int next)
+	{
+		_self = false;
+		if (TurnIds.Count == 0 || labor == null || !Queued.TryGetValue(labor, out Marks marks))
+		{
+			TurnIds.Clear();
+			TurnOurs.Clear();
+			return;
+		}
+		marks.Ids.Clear();
+		marks.Ours.Clear();
+		for (int i = next; i < TurnIds.Count; i++)
+		{
+			marks.Ids.Add(TurnIds[i]);
+			marks.Ours.Add(TurnOurs[i]);
+		}
+		for (int i = 1; i < next && i < TurnIds.Count; i++)
+		{
+			marks.Ids.Add(TurnIds[i]);
+			marks.Ours.Add(TurnOurs[i]);
+		}
+		marks.Ids.Add(TurnIds[0]);
+		marks.Ours.Add(TurnOurs[0]);
+		TurnIds.Clear();
+		TurnOurs.Clear();
+		// Should the queue be other than expected, the marks are made good by their counts.
+		MarksOf(labor);
+	}
+
+	private static readonly List<int> TurnIds = new List<int>();
+
+	private static readonly List<bool> TurnOurs = new List<bool>();
+
+	// For the in-game tests: a kind's snooze taken away again.
+	internal static void UnsnoozeForTest(Faction faction, int kind)
+	{
+		Snoozed.Remove(new KeyValuePair<Faction, int>(faction, kind));
+	}
+
+	// For the in-game tests: orders of ours queued, taken off, and how many of the queue are ours.
+	internal static int QueueForTest(CraftingLabor labor, RecipeInfo recipe, int kind, int qty)
+	{
+		return Queue(labor, recipe, kind, qty);
+	}
+
+	internal static int TakeOffForTest(CraftingLabor labor, int kind)
+	{
+		return TakeOurs(labor, AnyId, kind, int.MaxValue);
+	}
+
+	internal static int OursForTest(CraftingLabor labor)
+	{
+		Marks marks = MarksOf(labor);
+		return (marks != null) ? QueueMarks.Count(marks.Ours) : 0;
 	}
 
 	// For the developer tools: "workshop: recipe id x orders".
 	internal static List<string> Describe()
 	{
 		List<string> lines = new List<string>();
-		foreach (KeyValuePair<CraftingLabor, Dictionary<int, int>> entry in Queued)
+		foreach (KeyValuePair<CraftingLabor, Marks> entry in Queued)
 		{
-			foreach (KeyValuePair<int, int> mark in entry.Value)
+			List<int> ids = entry.Value.Ids;
+			for (int i = 0; i < ids.Count; i++)
 			{
-				lines.Add(((entry.Key != null) ? entry.Key.name : "?") + ": recipe " + mark.Key + " x " + mark.Value);
+				int count = QueueMarks.Count(ids, entry.Value.Ours, ids[i]);
+				if (count > 0 && ids.IndexOf(ids[i]) == i)
+				{
+					lines.Add(((entry.Key != null) ? entry.Key.name : "?") + ": recipe " + ids[i] + " x " + count);
+				}
 			}
 		}
 		return lines;
@@ -573,6 +797,36 @@ internal static class WorkshopTargetsLaborPatch
 	}
 }
 
+// The marks follow the queue: orders added at the back...
+[Feature(Features.ResourceTargets, Features.ResourceTargetsInfo)]
+[HarmonyPatch(typeof(CraftingLabor), nameof(CraftingLabor.QueueRecipe))]
+internal static class WorkshopTargetsQueuePatch
+{
+	// Before the prefix that does the queueing (WorkshopQueueLength).
+	[HarmonyPriority(Priority.First)]
+	private static void Prefix(CraftingLabor __instance, out int __state)
+	{
+		__state = WorkshopTargets.BeforeQueue(__instance);
+	}
+
+	private static void Postfix(CraftingLabor __instance, RecipeInfo recipe, int __state)
+	{
+		WorkshopTargets.AfterQueue(__instance, recipe, __state);
+	}
+}
+
+// ... an order taken off...
+[Feature(Features.ResourceTargets, Features.ResourceTargetsInfo)]
+[HarmonyPatch(typeof(CraftingLabor), nameof(CraftingLabor.RemoveRecipeAt))]
+internal static class WorkshopTargetsRemovePatch
+{
+	private static void Prefix(CraftingLabor __instance, int i)
+	{
+		WorkshopTargets.Removing(__instance, i);
+	}
+}
+
+// ... an order done...
 [Feature(Features.ResourceTargets, Features.ResourceTargetsInfo)]
 [HarmonyPatch(typeof(CraftingLabor), nameof(CraftingLabor.FinishRecipe))]
 internal static class WorkshopTargetsFinishPatch
@@ -580,10 +834,16 @@ internal static class WorkshopTargetsFinishPatch
 	// Before the game's own: it gives the recipe back to its pool.
 	private static void Prefix(CraftingLabor __instance, Recipe recipe)
 	{
-		WorkshopTargets.Finished(__instance, (recipe != null) ? recipe.Info : null);
+		WorkshopTargets.Finishing(__instance, (recipe != null) ? recipe.Info : null);
+	}
+
+	private static void Postfix()
+	{
+		WorkshopTargets.Finished();
 	}
 }
 
+// ... and the queue cleared.
 [Feature(Features.ResourceTargets, Features.ResourceTargetsInfo)]
 [HarmonyPatch(typeof(CraftingLabor), nameof(CraftingLabor.ClearOrderQueue))]
 internal static class WorkshopTargetsClearPatch

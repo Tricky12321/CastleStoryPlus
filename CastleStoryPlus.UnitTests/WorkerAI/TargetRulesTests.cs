@@ -92,6 +92,21 @@ public class TargetRulesTests
 	}
 
 	[Test]
+	public void StoppedAtTheGoalStartsAgainAStepUnderIt()
+	{
+		Assert.That(TargetRules.Filling(false, 29, 10, 30), Is.False, "one taken from a full stock: no new order yet");
+		Assert.That(TargetRules.Filling(false, 27, 10, 30), Is.False);
+		Assert.That(TargetRules.Filling(false, 26, 10, 30), Is.True, "a tenth under the goal");
+		Assert.That(TargetRules.Filling(true, 29, 10, 30), Is.True, "still filling: up to the goal");
+		Assert.That(TargetRules.Filling(false, 9, 10, 10), Is.True, "under the minimum always starts");
+		Assert.That(TargetRules.Filling(false, 10, 10, 10), Is.False);
+		Assert.That(TargetRules.Filling(false, 4, 0, 5), Is.False, "a small goal: a step of 1");
+		Assert.That(TargetRules.Filling(false, 3, 0, 5), Is.True);
+		Assert.That(TargetRules.Restart(30), Is.EqualTo(3));
+		Assert.That(TargetRules.Restart(5), Is.EqualTo(1));
+	}
+
+	[Test]
 	public void OrdersAreWholeBatches()
 	{
 		Assert.That(TargetRules.Orders(0, 3), Is.EqualTo(0));

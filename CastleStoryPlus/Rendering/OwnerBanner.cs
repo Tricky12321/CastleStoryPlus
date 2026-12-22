@@ -37,6 +37,16 @@ internal static class OwnerBanner
 		banner.GetComponent<MeshRenderer>().sharedMaterials = new Material[] { ArmourMaterials.Get(ArmourMaterials.WoodDark, 1), ArmourMaterials.Get(ArmourMaterials.Gold, 1), Flag(colour) };
 	}
 
+	// Takes the banner off the building (OwnerTint switched off).
+	internal static void Remove(GameObject go)
+	{
+		Transform existing = (go != null) ? go.transform.Find(Name) : null;
+		if (existing != null)
+		{
+			Object.Destroy(existing.gameObject);
+		}
+	}
+
 	private static Material Flag(Color colour)
 	{
 		if (!Flags.TryGetValue(colour, out Material flag))

@@ -54,6 +54,11 @@ internal sealed class OwnerTint : MonoBehaviour
 
 	private int _next;
 
+	// A new round of every storage once a second at most (one storage or none walked every frame or two before).
+	private const float RoundSeconds = 1f;
+
+	private float _roundAt;
+
 	private static void Enable()
 	{
 		_strength = Plugin.Cfg.Bind("OwnerTint", "Strength", 0.5f, new ConfigDescription("How far a stockpile, warehouse or weapon rack goes towards its owner's colour (0.5: half way).", new AcceptableValueRange<float>(0.05f, 1f)));
@@ -63,11 +68,36 @@ internal sealed class OwnerTint : MonoBehaviour
 		GameSession.OnLeave(() => Done.Clear());
 	}
 
+	// Switched off: the storages get their own look back and lose their banners (the component is switched off too).
+	private static void Disable()
+	{
+		foreach (KeyValuePair<GameObject, Tinted> entry in Done)
+		{
+			if (entry.Key == null)
+			{
+				continue;
+			}
+			foreach (KeyValuePair<Renderer, Material[]> renderer in entry.Value.Renderers)
+			{
+				if (renderer.Key != null)
+				{
+					renderer.Key.sharedMaterials = renderer.Value;
+				}
+			}
+			OwnerBanner.Remove(entry.Key);
+		}
+		Done.Clear();
+	}
+
 	private void Update()
 	{
 		if (_next >= _queue.Count)
 		{
-			Refill();
+			if (Time.unscaledTime >= _roundAt)
+			{
+				_roundAt = Time.unscaledTime + RoundSeconds;
+				Refill();
+			}
 			return;
 		}
 		for (int n = 0; n < PerFrame && _next < _queue.Count; n++, _next++)

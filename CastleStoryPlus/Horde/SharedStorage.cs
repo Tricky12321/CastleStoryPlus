@@ -73,12 +73,13 @@ internal static class SharedStorage
 	}
 
 	// The stock counters follow a change of who shares: the allied stockpiles that count are added to the local faction's
-	// storage, the others taken out (the observer only decides when a stockpile is built or destroyed).
+	// storage, the others taken out (the observer only decides when a stockpile is built or destroyed). With the setting
+	// switched off every allied stockpile is taken out.
 	internal static void RefreshCounters()
 	{
 		User local = User.LocalUser;
 		AutoList list = BrixSingleton<AutoList>.Instance;
-		if (!Active || local == null || local.faction == null || local.faction.Storage == null || list == null)
+		if (local == null || local.faction == null || local.faction.Storage == null || list == null)
 		{
 			return;
 		}
@@ -98,6 +99,48 @@ internal static class SharedStorage
 			{
 				local.faction.Storage.storage.Remove(recepteur);
 			}
+		}
+	}
+
+	private const float WatchSeconds = 1f;
+
+	private static float _watchAt;
+
+	private static long _shared;
+
+	// Once a second (HordeSync's driver, every machine): who the local player shares with (the setting, the players'
+	// choices, the alliances); a change refreshes the counters. The host's setting turned off, an ally that left the
+	// alliance: their stockpiles left the counters only when a stockpile was built or destroyed.
+	internal static void Watch()
+	{
+		if (Time.unscaledTime < _watchAt)
+		{
+			return;
+		}
+		_watchAt = Time.unscaledTime + WatchSeconds;
+		User local = User.LocalUser;
+		long shared = 0;
+		if (local != null && local.faction != null)
+		{
+			shared = Active ? 1 : 2;
+			List<Faction> all = Faction.GetAllFactions();
+			for (int i = 0; i < all.Count; i++)
+			{
+				if (all[i] != null && Shares(local.faction, all[i]))
+				{
+					shared = shared * 31 + all[i].ID + 1;
+				}
+			}
+			shared = shared * 31 + local.faction.ID;
+		}
+		if (shared == _shared)
+		{
+			return;
+		}
+		_shared = shared;
+		if (shared != 0)
+		{
+			RefreshCounters();
 		}
 	}
 
