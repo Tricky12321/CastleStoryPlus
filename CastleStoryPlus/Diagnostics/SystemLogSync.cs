@@ -130,7 +130,7 @@ internal static class SystemLogSync
 		if (NetworkServer.active)
 		{
 			NetworkServer.UnregisterHandler(RequestMessage);
-			NetworkServer.RegisterHandler(RequestMessage, RequestReceived);
+			NetworkServer.RegisterHandler(RequestMessage, Multiplayer.ModMessages.Guard("SystemLogSync", RequestReceived));
 		}
 		NetworkClient client = (UNetManager.instance != null) ? UNetManager.instance.LocalNetworkClient : null;
 		if (client == null)
@@ -141,7 +141,7 @@ internal static class SystemLogSync
 		{
 			client.UnregisterHandler(ReportMessage);
 		}
-		client.RegisterHandler(ReportMessage, ReportReceived);
+		client.RegisterHandler(ReportMessage, Multiplayer.ModMessages.Guard("SystemLogSync", ReportReceived));
 	}
 
 	// Client: asks the host for its team's bricktrons (at most about once a second). Nothing on the host.
@@ -152,7 +152,8 @@ internal static class SystemLogSync
 			return;
 		}
 		NetworkClient client = (UNetManager.instance != null) ? UNetManager.instance.LocalNetworkClient : null;
-		if (client == null || !client.isConnected)
+		// Only to a host that has a handler for it (0.11.4 on; an older host would lose the rest of the packet).
+		if (client == null || !client.isConnected || !Multiplayer.PeerMessages.HostKnows(RequestMessage))
 		{
 			return;
 		}

@@ -202,4 +202,33 @@ internal sealed class SettingsAssembler
 		_chunks = null;
 		_have = 0;
 	}
+
+	// A table has begun to come and is not whole yet.
+	internal bool Waiting => _chunks != null;
+}
+
+// When a client asks the host for its settings again (HostSettings): a piece of the table can be lost (the host's send
+// queue was full), and the host sends a table once per request or change. Pure.
+internal static class SettingsRetry
+{
+	// Seconds without a whole table (or without a new piece of one) before the client asks again.
+	internal const float Seconds = 10f;
+
+	// How often a client asks again on one connection (a host whose tables cannot be read is not asked forever).
+	internal const int MaxRetries = 6;
+
+	// haveTable: the client plays by a table of the host's; waiting: a newer table has begun to come; sinceAsked and
+	// sinceLastPiece: seconds since the client last asked and since the last piece came; retries: asked again so far.
+	internal static bool AskAgain(bool haveTable, bool waiting, float sinceAsked, float sinceLastPiece, int retries)
+	{
+		if (retries >= MaxRetries || sinceAsked < Seconds)
+		{
+			return false;
+		}
+		if (waiting)
+		{
+			return sinceLastPiece >= Seconds;
+		}
+		return !haveTable;
+	}
 }

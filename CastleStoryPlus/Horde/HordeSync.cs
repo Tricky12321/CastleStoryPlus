@@ -95,7 +95,7 @@ internal static class HordeSync
 			{
 				client.UnregisterHandler(SyncMessage);
 			}
-			client.RegisterHandler(SyncMessage, Received);
+			client.RegisterHandler(SyncMessage, Multiplayer.ModMessages.Guard("HordeLobby", Received));
 		}
 		if (IsClient)
 		{

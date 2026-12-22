@@ -16,7 +16,10 @@ namespace CastleStoryPlus.Multiplayer;
 // (message 221) as soon as the host has said it answers that (a marker in the host's message 207, EditionCheck), and
 // the host sends the text of every value that is the game's (SettingScope: everything but a whitelist of personal
 // sections, keys and features; the [Features] switches among them), cut into messages of a packet each
-// (SettingsPacket), and again whenever the host changes one while the game runs.
+// (SettingsPacket), and again whenever the host changes one while the game runs. A client that has no whole table some
+// seconds after asking (a piece was lost) asks again (SettingsRetry). The [Features] HostSettings switch itself is each
+// player's own. A host that switches it off leaves the marker out of its message 207, and its clients go back to their
+// own values; switched on again, the marker is back and they ask again.
 // The client puts the host's values into its config entries in memory, so every feature reads them as its own and a
 // feature the host has off is switched off (FeatureToggle), and keeps its own values aside. They are never written to
 // the client's config file: while the host's values are in, a save of the file writes the client's own (HostSettingsSave),
@@ -97,6 +100,13 @@ internal static class HostSettings
 
 	private static bool _saveSkipped;
 
+	// When the client last asked and last got a piece of a table, and how often it asked again (SettingsRetry).
+	private static float _askedAt;
+
+	private static float _pieceAt;
+
+	private static int _retries;
+
 	// ---- host
 
 	private static bool _serverHandler;
@@ -135,12 +145,29 @@ internal static class HostSettings
 		}
 	}
 
-	// The mod's reload (ModReload): this copy's state goes, so the player's own values go back first.
+	// Switched off, or the mod's reload (ModReload): this copy's state goes, so the player's own values go back first.
 	private static void Disable()
 	{
 		Plugin.Cfg.SettingChanged -= Changed;
 		_hooked = false;
 		Leave();
+		HostOff();
+		CheatGuard.SendSoon();
+	}
+
+	// Switched on again in the session: Enable() does not run again, so the change hook Disable() took off is put back
+	// (without it the host's changes would never be sent, and a client's would not be put back to the host's).
+	private static void Resume()
+	{
+		if (!_hooked)
+		{
+			_hooked = true;
+			Plugin.Cfg.SettingChanged += Changed;
+		}
+		// Nothing was sent while off: the players that asked before get the whole table again, and message 207 says at
+		// once that this host sends its settings again.
+		MarkDirty();
+		CheatGuard.SendSoon();
 	}
 
 	// Whether the value is the host's to set now: a client in a game whose host sent its settings, and a value that is
@@ -181,10 +208,16 @@ internal static class HostSettings
 
 	internal static void Update()
 	{
-		// Message 207 says the host's edition and that it sends its settings: with CheatGuard off it still goes.
-		if (!Plugin.IsEnabled(Features.CheatGuard))
+		// Switched off: nothing is asked or answered, and a client plays by its own values. The host keeps who asked, so
+		// switched on again it sends them the table (Resume).
+		if (!Plugin.IsEnabled(Features.HostSettings))
 		{
-			CheatGuard.Link();
+			if (_client != null || _host != null || Own.Count > 0)
+			{
+				Leave();
+			}
+			HostOff();
+			return;
 		}
 		NetworkClient client = (UNetManager.instance != null) ? UNetManager.instance.LocalNetworkClient : null;
 		if (client == null || NetworkServer.active)
@@ -205,14 +238,31 @@ internal static class HostSettings
 				{
 					client.UnregisterHandler(Message);
 				}
-				client.RegisterHandler(Message, Received);
+				client.RegisterHandler(Message, ModMessages.Guard("HostSettings", Received));
+			}
+			// The host's message 207 no longer says it sends its settings (it switched the feature off): this player's own
+			// values are back, and the table is asked for again once the host says it sends it.
+			if ((_asked || _host != null) && !EditionCheck.HostSendsSettings)
+			{
+				Plugin.Log.LogInfo("HostSettings: the host no longer sends its settings");
+				Leave();
 			}
 			// Only a host that said it answers: an older one has no handler for the request.
-			if (!_asked && client.isConnected && EditionCheck.HostSendsSettings)
+			else if (!_asked && client.isConnected && EditionCheck.HostSendsSettings)
 			{
 				_asked = true;
+				_askedAt = Time.unscaledTime;
 				client.Send(Message, new SettingsNetMessage());
 				Plugin.Log.LogInfo("HostSettings: asked the host for the game's settings");
+			}
+			// A piece of the table was lost: no whole table came in time, so the client asks again.
+			else if (_asked && !_warnedLayout && client.isConnected && SettingsRetry.AskAgain(_host != null, Assembler.Waiting, Time.unscaledTime - _askedAt, Time.unscaledTime - _pieceAt, _retries))
+			{
+				_retries++;
+				_askedAt = Time.unscaledTime;
+				Assembler.Reset();
+				client.Send(Message, new SettingsNetMessage());
+				Plugin.Log.LogInfo("HostSettings: no whole table of the host's settings came; asked again (" + _retries + ")");
 			}
 			// A feature that started since bound its values: they take the host's too.
 			if (_host != null && Plugin.Cfg.Count != _bound)
@@ -228,10 +278,11 @@ internal static class HostSettings
 	private static void Received(NetworkMessage netMsg)
 	{
 		SettingsNetMessage message = netMsg.ReadMessage<SettingsNetMessage>();
-		if (NetworkServer.active || message.Count == 0)
+		if (NetworkServer.active || message.Count == 0 || !Plugin.IsEnabled(Features.HostSettings))
 		{
 			return;
 		}
+		_pieceAt = Time.unscaledTime;
 		if (!Assembler.Add(message.Revision, message.Index, message.Count, message.Bytes, out byte[] bytes))
 		{
 			return;
@@ -284,6 +335,11 @@ internal static class HostSettings
 	{
 		foreach (KeyValuePair<ConfigDefinition, ConfigEntryBase> pair in Entries())
 		{
+			// A switch put in may have made this player leave the host's values (and dropped the table).
+			if (_host == null)
+			{
+				return;
+			}
 			ConfigDefinition definition = pair.Key;
 			ConfigEntryBase entry = pair.Value;
 			if ((definition.Section == SettingScope.FeaturesSection) != switches || Personal(definition, entry) || !_host.TryGetValue(Id(definition), out string text))
@@ -314,6 +370,7 @@ internal static class HostSettings
 	{
 		_client = null;
 		_asked = false;
+		_retries = 0;
 		_warnedLayout = false;
 		Assembler.Reset();
 		bool had = _host != null || Own.Count > 0;
@@ -461,20 +518,35 @@ internal static class HostSettings
 		_dirtyAt = Time.unscaledTime + ChangeDelay;
 	}
 
+	// The host stops sending: nobody gets a table or a change (the handler stays, so a request still finds one). Who
+	// asked is kept while the server runs, so the table goes to them again when the feature is switched back on; when
+	// the server stops, it goes, and the handler with it (a new server has none).
+	private static void HostOff()
+	{
+		_dirty = false;
+		Outbox.Clear();
+		if (!NetworkServer.active)
+		{
+			_serverHandler = false;
+			Subscribers.Clear();
+		}
+		else if (Subscribers.Count > 0)
+		{
+			Subscribers.RemoveWhere((int id) => Connection(id) == null);
+		}
+	}
+
 	private static void HostUpdate()
 	{
 		if (!NetworkServer.active)
 		{
-			_serverHandler = false;
-			_dirty = false;
-			Subscribers.Clear();
-			Outbox.Clear();
+			HostOff();
 			return;
 		}
 		if (!_serverHandler)
 		{
 			_serverHandler = true;
-			NetworkServer.RegisterHandler(Message, Asked);
+			NetworkServer.RegisterHandler(Message, ModMessages.Guard("HostSettings", Asked));
 		}
 		if (Subscribers.Count > 0)
 		{
@@ -507,7 +579,7 @@ internal static class HostSettings
 	private static void Asked(NetworkMessage netMsg)
 	{
 		SettingsNetMessage message = netMsg.ReadMessage<SettingsNetMessage>();
-		if (message.Count != 0 || netMsg.conn == null)
+		if (message.Count != 0 || netMsg.conn == null || !Plugin.IsEnabled(Features.HostSettings))
 		{
 			return;
 		}

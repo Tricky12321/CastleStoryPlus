@@ -114,6 +114,8 @@ internal static class ObjectExtras
 
 	private static float _next;
 
+	private static bool _warnedRead;
+
 	private static void Enable()
 	{
 		Plugin.Root.AddComponent<ObjectExtrasDriver>();
@@ -162,7 +164,7 @@ internal static class ObjectExtras
 			if (!_server)
 			{
 				_server = true;
-				NetworkServer.RegisterHandler(Message, HostReceived);
+				NetworkServer.RegisterHandler(Message, ModMessages.Guard("ObjectExtras", HostReceived));
 			}
 			if (Dirty.Count > 0 && Time.unscaledTime >= _next)
 			{
@@ -206,7 +208,7 @@ internal static class ObjectExtras
 			{
 				client.UnregisterHandler(Message);
 			}
-			client.RegisterHandler(Message, ClientReceived);
+			client.RegisterHandler(Message, ModMessages.Guard("ObjectExtras", ClientReceived));
 		}
 		if (Waiting.Count > 0)
 		{
@@ -267,7 +269,8 @@ internal static class ObjectExtras
 		}
 	}
 
-	// The data on its object; false when the client does not have the object (yet).
+	// The data on its object; false when the client does not have the object (yet). Data that cannot be read is dropped
+	// (logged once), so it is not tried again every frame.
 	private static bool Apply(ExtrasNetMessage message)
 	{
 		if (!Channels.TryGetValue(message.Channel, out Channel channel))
@@ -279,7 +282,18 @@ internal static class ObjectExtras
 		{
 			return false;
 		}
-		channel.Read(go, new NetworkReader(message.Data));
+		try
+		{
+			channel.Read(go, new NetworkReader(message.Data));
+		}
+		catch (Exception ex)
+		{
+			if (!_warnedRead)
+			{
+				_warnedRead = true;
+				Plugin.Log.LogWarning("ObjectExtras: the data of channel " + message.Channel + " could not be read: " + ex.Message);
+			}
+		}
 		return true;
 	}
 

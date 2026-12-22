@@ -599,7 +599,7 @@ internal sealed class NoGoZones : MonoBehaviour
 			{
 				client.UnregisterHandler(ZonesMessage);
 			}
-			client.RegisterHandler(ZonesMessage, Received);
+			client.RegisterHandler(ZonesMessage, Multiplayer.ModMessages.Guard("NoGoZones", Received));
 		}
 		// A client: in the game once its level is loaded and the host is ready (it waited for the host and the other
 		// players); the host's silence counts from then.

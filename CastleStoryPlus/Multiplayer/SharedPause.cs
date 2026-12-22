@@ -95,6 +95,22 @@ internal sealed class SharedPause : MonoBehaviour
 		Plugin.Root.AddComponent<SharedPause>();
 	}
 
+	// Switched off (or the mod's reload): a pause in force ends, or every player would stay at a stopped clock with
+	// nothing left to resume it. The host also tells the players, for a client that still has the feature on.
+	private static void Disable()
+	{
+		if (_inGame && _paused)
+		{
+			Apply(false);
+			if (NetworkServer.active)
+			{
+				Tell(State, false, _by);
+				ChatCommands.Local("The shared pause was switched off: the game runs again.");
+			}
+		}
+		Reset();
+	}
+
 	private static void Reset()
 	{
 		_client = null;
@@ -173,7 +189,7 @@ internal sealed class SharedPause : MonoBehaviour
 			if (!_serverHandler)
 			{
 				_serverHandler = true;
-				NetworkServer.RegisterHandler(Message, HostReceived);
+				NetworkServer.RegisterHandler(Message, ModMessages.Guard("SharedPause", HostReceived));
 			}
 			if (pressed)
 			{
@@ -198,7 +214,7 @@ internal sealed class SharedPause : MonoBehaviour
 			{
 				client.UnregisterHandler(Message);
 			}
-			client.RegisterHandler(Message, ClientReceived);
+			client.RegisterHandler(Message, ModMessages.Guard("SharedPause", ClientReceived));
 		}
 		// Only to a host that has a handler for the message (an older host would lose the rest of the packet).
 		if (pressed && PeerMessages.HostKnows(Message))
@@ -244,7 +260,7 @@ internal sealed class SharedPause : MonoBehaviour
 	private static void HostReceived(NetworkMessage netMsg)
 	{
 		PauseMessage message = netMsg.ReadMessage<PauseMessage>();
-		if (!NetworkServer.active || message.Kind != Request)
+		if (!NetworkServer.active || message.Kind != Request || !Plugin.IsEnabled(Features.SharedPause))
 		{
 			return;
 		}
@@ -263,7 +279,7 @@ internal sealed class SharedPause : MonoBehaviour
 	private static void ClientReceived(NetworkMessage netMsg)
 	{
 		PauseMessage message = netMsg.ReadMessage<PauseMessage>();
-		if (NetworkServer.active)
+		if (NetworkServer.active || !Plugin.IsEnabled(Features.SharedPause))
 		{
 			return;
 		}

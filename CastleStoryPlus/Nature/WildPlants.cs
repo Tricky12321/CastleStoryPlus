@@ -105,7 +105,7 @@ internal sealed class WildPlants : MonoBehaviour
 			{
 				client.UnregisterHandler(PlantMessage);
 			}
-			client.RegisterHandler(PlantMessage, Received);
+			client.RegisterHandler(PlantMessage, Multiplayer.ModMessages.Guard("WildPlants", Received));
 		}
 	}
 
