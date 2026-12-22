@@ -100,6 +100,11 @@ internal static class WorkerEscapeTests
 		}
 		t.True(stones.Count > 0, "The bag took no stones");
 		yield return t.Seconds(1f);
+		// The stockpile is known as reachable from the bottom of the way before the worker is sent: the game's
+		// knowledge of what can be reached from the freshly dug way may lag behind the route graph (late in a long run),
+		// and a worker that knows no storage puts its load down where it stands, which is not what this test is about.
+		IGameComponent first = stones[0].GetComponent<IGameComponent>();
+		yield return t.UntilGame(() => Brix.Game.AI.KnowledgeSpace.Knowledge.Instance.ClosestStorageWithRoomFor(worker, first, worker.faction) != null, 30f, "the worker to know a stockpile it can reach for the stones", 10f, () => t.Log(worker.name + " at " + Units.VoxelOf(worker) + " knows no stockpile for the stones"));
 		LoadRelief.Relieve(worker);
 		yield return t.UntilGame(() => worker.recepteur.IsEmpty(), 200f, "the worker to get rid of its stones", 20f, () =>
 		{
