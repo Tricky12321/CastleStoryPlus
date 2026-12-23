@@ -47,7 +47,7 @@ internal static class WorldSettings
 		}
 		HordeSettings.WorldOverride = found;
 		HordeSettings.ResetToLocal();
-		Plugin.Log.LogInfo("WorldSettings: " + ((found != null) ? "the save's settings: crystals together " + found.CrystalsTogether + ", shared storage " + found.SharedStorage + ", separate colours " + found.SeparateColours + ", strength " + found.StrengthMultiplier + "x + " + found.PerPlayerStrength + " per player" : "no settings in the picked map, the host's own are used"));
+		Plugin.Log.LogInfo("WorldSettings: " + ((found != null) ? "the save's settings: crystals together " + found.CrystalsTogether + ", shared storage " + found.SharedStorage + ", separate colours " + found.SeparateColours + ", strength " + found.StrengthMultiplier + "x + " + found.PerPlayerStrength + " per player, army size x" + found.ArmySize : "no settings in the picked map, the host's own are used"));
 	}
 
 	private static WorldSettingsRules.Values Read(string folder)

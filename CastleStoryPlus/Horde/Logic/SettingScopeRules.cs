@@ -4,8 +4,8 @@ namespace CastleStoryPlus.Horde;
 // it does something, and the features read the same answer. Unit tests: CastleStoryPlus.UnitTests/Horde.
 //
 // The settings are general, not Invasion's, and fall into two groups:
-// - Game: how the players' own side plays (spawn together, shared storage and buildings, separate colours). They work
-//   in any mode where they make sense, with or without enemies.
+// - Game: how the players' own side plays (spawn together, shared storage and buildings, separate colours, army size).
+//   They work in any mode where they make sense, with or without enemies.
 // - Enemies: how strong the opponents are (strength, strength per player). They work only where enemies exist: the
 //   waves of Invasion and the raids of Conquest.
 internal static class SettingScopeRules
@@ -17,7 +17,8 @@ internal static class SettingScopeRules
 		SeparateColours,
 		EnemyStrength,
 		PerPlayerStrength,
-		SharedBuildings
+		SharedBuildings,
+		ArmySize
 	}
 
 	internal enum Group
@@ -61,6 +62,9 @@ internal static class SettingScopeRules
 			case Setting.PerPlayerStrength:
 				// With one player the factor is 1: no row.
 				return withEnemies && multiplayer;
+			case Setting.ArmySize:
+				// The modes whose start script spawns each player's bricktrons from sv_Settings (and Invasion's waves).
+				return withEnemies;
 			default:
 				return false;
 		}

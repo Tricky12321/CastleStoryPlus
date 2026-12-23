@@ -245,6 +245,18 @@ internal class HordeLobby : MonoBehaviour
 		Refresh();
 	}
 
+	private bool AnyRowShown(SettingScopeRules.Group group)
+	{
+		foreach (KeyValuePair<GameObject, SettingScopeRules.Setting> row in _rows)
+		{
+			if (SettingScopeRules.GroupOf(row.Value) == group && SettingScope.Applies(row.Value))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private void Refresh()
 	{
 		bool host = HordeSync.CanChoose;
@@ -257,8 +269,9 @@ internal class HordeLobby : MonoBehaviour
 		{
 			SetActive(row.Key, SettingScope.Applies(row.Value));
 		}
-		SetActive(_gameHeading, SettingScope.GroupApplies(SettingScopeRules.Group.Game));
-		SetActive(_enemiesHeading, SettingScope.GroupApplies(SettingScopeRules.Group.Enemies));
+		// A heading only over rows this panel has (it has no army size row: the native rows have it).
+		SetActive(_gameHeading, AnyRowShown(SettingScopeRules.Group.Game));
+		SetActive(_enemiesHeading, AnyRowShown(SettingScopeRules.Group.Enemies));
 		SetOnOff(_separate, HordeSettings.CurrentSeparateColours, host);
 		float perPlayer = HordeSettings.CurrentPerPlayerStrength;
 		SetText(_perPlayer, "+" + Mathf.RoundToInt(perPlayer * 100f) + "%");

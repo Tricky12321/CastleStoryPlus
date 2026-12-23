@@ -21,6 +21,11 @@ internal static class HordeSettings
 
 	internal static ConfigEntry<float> PerPlayerStrength;
 
+	// Army size (#294, ArmySize): Full edition only; null in Essentials, where it is always x1.
+	internal static ConfigEntry<int> ArmySize;
+
+	private static int ConfigArmySize => (ArmySize != null) ? HordeRules.ClampArmySize(ArmySize.Value) : HordeRules.LeastArmySize;
+
 	private static ConfigEntry<float> _sharedStorageRange;
 
 	// How far (straight line, blocks) a worker goes for an ally's stockpile or rack. The workers' decisions run on the host,
@@ -39,6 +44,8 @@ internal static class HordeSettings
 
 	internal static float CurrentPerPlayerStrength { get; set; } = HordeRules.DefaultPerPlayer;
 
+	internal static int CurrentArmySize { get; set; } = HordeRules.LeastArmySize;
+
 	// The player factions (Faction.ID) that turned "Share my storage" off in the game (StorageSharing). The host decides it
 	// from the players' choices and sends it with the other settings (HordeSync); a client holds the host's list. Not in
 	// the config: it is a choice of one game.
@@ -52,6 +59,9 @@ internal static class HordeSettings
 		SharedBuildings = config.Bind("Horde", "SharedBuildings", false, "Allied players see each other's blueprints (build orders) as their own; each player keeps their own crystal.");
 		StrengthMultiplier = config.Bind("Horde", "StrengthMultiplier", 1f, new ConfigDescription("Corruptron health, damage and wave size relative to the game's own.", new AcceptableValueRange<float>(0.5f, 3f)));
 		PerPlayerStrength = config.Bind("Horde", "PerPlayerStrength", HordeRules.DefaultPerPlayer, new ConfigDescription("Enemies get this much stronger for every player beyond the first: strength x (1 + this x (players - 1)); 0.5 = +50 % per extra player, 0 = off. Applies to the enemy settings only (Invasion waves, Conquest raids).", new AcceptableValueRange<float>(HordeRules.LeastPerPlayer, HordeRules.MostPerPlayer)));
+#if !ESSENTIALS
+		ArmySize = config.Bind("Horde", "ArmySize", HordeRules.LeastArmySize, new ConfigDescription("New Invasion and Conquest worlds: every player's starting bricktrons and the bricktron limit times this (1 = the game's own, 2 = double, 3 = triple); in Invasion every wave has this many times the enemies as well, on top of the horde strength.", new AcceptableValueRange<int>(HordeRules.LeastArmySize, HordeRules.MostArmySize)));
+#endif
 		_sharedStorageRange = config.Bind("Horde", "SharedStorageRange", 300f, new ConfigDescription("Shared storage: the farthest (straight line, in blocks) a worker goes for an ally's stockpile or weapon rack; 0 = any distance.", new AcceptableValueRange<float>(0f, 500f)));
 		// The first defaults of these were 0.5 and on; a config still holding them gets the game's own, once (a player who
 		// sets them again afterwards keeps them).
@@ -85,7 +95,8 @@ internal static class HordeSettings
 			SeparateColours = SeparateColours.Value,
 			SharedBuildings = SharedBuildings.Value,
 			StrengthMultiplier = StrengthMultiplier.Value,
-			PerPlayerStrength = PerPlayerStrength.Value
+			PerPlayerStrength = PerPlayerStrength.Value,
+			ArmySize = ConfigArmySize
 		};
 	}
 
@@ -99,7 +110,8 @@ internal static class HordeSettings
 			SeparateColours = CurrentSeparateColours,
 			SharedBuildings = CurrentSharedBuildings,
 			StrengthMultiplier = CurrentStrengthMultiplier,
-			PerPlayerStrength = CurrentPerPlayerStrength
+			PerPlayerStrength = CurrentPerPlayerStrength,
+			ArmySize = CurrentArmySize
 		};
 	}
 
@@ -113,6 +125,7 @@ internal static class HordeSettings
 		CurrentSharedBuildings = values.SharedBuildings;
 		CurrentStrengthMultiplier = values.StrengthMultiplier;
 		CurrentPerPlayerStrength = values.PerPlayerStrength;
+		CurrentArmySize = HordeRules.ClampArmySize(values.ArmySize);
 	}
 
 	// A client before its host's values arrive: the defaults (the game's own rules), never its own config, which is not
@@ -125,6 +138,7 @@ internal static class HordeSettings
 		CurrentSharedBuildings = (bool)SharedBuildings.DefaultValue;
 		CurrentStrengthMultiplier = (float)StrengthMultiplier.DefaultValue;
 		CurrentPerPlayerStrength = (float)PerPlayerStrength.DefaultValue;
+		CurrentArmySize = HordeRules.LeastArmySize;
 	}
 
 	// The loaded save's settings become the host's own (the config), before the host changes one of them: the others keep the
@@ -143,5 +157,6 @@ internal static class HordeSettings
 		SharedBuildings.Value = world.SharedBuildings;
 		StrengthMultiplier.Value = world.StrengthMultiplier;
 		PerPlayerStrength.Value = world.PerPlayerStrength;
+		// The army size is not taken over: it is a choice for a new world, and a save keeps its own (in its sv_Settings).
 	}
 }

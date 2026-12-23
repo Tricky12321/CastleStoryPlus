@@ -72,4 +72,17 @@ public class WorldSettingsRulesTests
 		Assert.That(json, Does.Contain("\"crystalsTogether\":true"));
 		Assert.That(json, Does.Not.Contain("\n"));
 	}
+
+	[Test]
+	public void TheArmySizeIsKeptAndAnOlderFileIsX1()
+	{
+		Values sample = Sample();
+		sample.ArmySize = 2;
+		Values back = FromJson(ToJson(sample), Defaults());
+		Assert.That(back.ArmySize, Is.EqualTo(2));
+		Values fallback = Defaults();
+		fallback.ArmySize = 3;
+		Assert.That(FromJson("{\"format\":1,\"sharedStorage\":true}", fallback).ArmySize, Is.EqualTo(1));
+		Assert.That(FromJson("{\"format\":1,\"armySize\":9}", fallback).ArmySize, Is.EqualTo(HordeRules.MostArmySize));
+	}
 }

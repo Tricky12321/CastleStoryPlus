@@ -28,6 +28,9 @@ internal static class WorldSettingsRules
 
 		internal float PerPlayerStrength;
 
+		// Army size (#294), 1 to 3. A file without it was written before there was one: its world is x1.
+		internal int ArmySize = HordeRules.LeastArmySize;
+
 		internal Values Clamped()
 		{
 			return new Values
@@ -37,7 +40,8 @@ internal static class WorldSettingsRules
 				SeparateColours = SeparateColours,
 				SharedBuildings = SharedBuildings,
 				StrengthMultiplier = HordeRules.ClampStrength(StrengthMultiplier),
-				PerPlayerStrength = HordeRules.ClampPerPlayer(PerPlayerStrength)
+				PerPlayerStrength = HordeRules.ClampPerPlayer(PerPlayerStrength),
+				ArmySize = HordeRules.ClampArmySize(ArmySize)
 			};
 		}
 	}
@@ -53,7 +57,8 @@ internal static class WorldSettingsRules
 			["separateColours"] = v.SeparateColours,
 			["sharedBuildings"] = v.SharedBuildings,
 			["strengthMultiplier"] = Math.Round(v.StrengthMultiplier, 3),
-			["perPlayerStrength"] = Math.Round(v.PerPlayerStrength, 3)
+			["perPlayerStrength"] = Math.Round(v.PerPlayerStrength, 3),
+			["armySize"] = v.ArmySize
 		};
 		return json.ToString(Newtonsoft.Json.Formatting.None);
 	}
@@ -87,7 +92,8 @@ internal static class WorldSettingsRules
 			SeparateColours = Bool(json["separateColours"], fallback.SeparateColours),
 			SharedBuildings = Bool(json["sharedBuildings"], fallback.SharedBuildings),
 			StrengthMultiplier = Number(json["strengthMultiplier"], fallback.StrengthMultiplier),
-			PerPlayerStrength = Number(json["perPlayerStrength"], fallback.PerPlayerStrength)
+			PerPlayerStrength = Number(json["perPlayerStrength"], fallback.PerPlayerStrength),
+			ArmySize = Int(json["armySize"], HordeRules.LeastArmySize)
 		};
 		return result.Clamped();
 	}

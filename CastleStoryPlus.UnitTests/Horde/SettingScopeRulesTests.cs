@@ -71,4 +71,16 @@ public class SettingScopeRulesTests
 		Assert.That(GroupApplies(Group.Game, "tutorial", true, true), Is.False);
 		Assert.That(GroupApplies(Group.Enemies, "tutorial", true, true), Is.False);
 	}
+
+	[Test]
+	public void ArmySizeIsAGameSettingOfInvasionAndConquest()
+	{
+		Assert.That(GroupOf(Setting.ArmySize), Is.EqualTo(Group.Game));
+		Assert.That(Applies(Setting.ArmySize, "invasion", false, false), Is.True);
+		Assert.That(Applies(Setting.ArmySize, "conquest", true, true), Is.True);
+		Assert.That(Applies(Setting.ArmySize, "sandbox", true, true), Is.False);
+		Assert.That(Applies(Setting.ArmySize, "tutorial", false, false), Is.False);
+		// Single player Invasion has a game group now: the army size.
+		Assert.That(GroupApplies(Group.Game, "invasion", false, false), Is.True);
+	}
 }
