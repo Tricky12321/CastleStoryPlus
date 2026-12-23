@@ -5,7 +5,7 @@ All changes compared to the original Castle Story game. Every entry has one tag:
 
 ## Unreleased
 
-- [ADD] **Type a workshop recipe's loop limit (`CraftLoopLimit`, #293):** a click on the number between a recipe row's "-" and "+" turns it into a field: type the amount (digits only) and press Enter or click elsewhere; an empty field or 0 turns the limit off, Escape leaves it as it was. The number goes the same way as "-" and "+" (rounded up to whole orders, looping switched on and the recipe queued from off, sent to the host in multiplayer), and the game's hotkeys are off while typing. The highest limit is now 999 (was 500).
+- [ADD] **Type a workshop recipe's loop limit (`CraftLoopLimit`, #293):** a click on the number between a recipe row's "-" and "+" turns it into a field: type the amount (digits only) and press Enter or click elsewhere; an empty field or 0 turns the limit off, Escape leaves it as it was. The number goes the same way as "-" and "+" (rounded up to whole orders, looping switched on and the recipe queued from off, sent to the host in multiplayer), and the game's hotkeys are off while typing. Opening and closing the field without a change sets nothing, a number typed while another workshop got selected or the game paused is dropped, and closing the popup while typing cancels. The highest limit is now 999 (was 500); a host or client of an older version still clamps to 500. In multiplayer the host now always answers a client's limit change, and a change the host does not answer within 3 seconds goes back to the host's value.
 
 ## 0.12.2 — 2026-12-23
 

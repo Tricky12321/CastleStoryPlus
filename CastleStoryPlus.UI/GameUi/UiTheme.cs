@@ -126,7 +126,8 @@ internal static class UiTheme
 // the value white in the middle. step is called with -1 or +1 (with Shift held: -10 or +10, as the game's own).
 // With EnableTyping a click on the value turns it into a field to type a number in (#293): digits only, starting with
 // the value shown (empty while "Off"); Enter or a click elsewhere gives it to the counter's owner, Escape leaves the
-// value as it was. While the field has the keyboard the game's key bindings are off (as in CsInputView), so typing
+// value as it was. The owner binds what the number is for when typing starts (the workshop selected then); the field
+// closing without a change, the game pausing or the counter going away (the popup closed or rebuilt) sets nothing. While the field has the keyboard the game's key bindings are off (as in CsInputView), so typing
 // does not move the camera or open menus; they come back a frame after typing ends, so the Enter or Escape that ends
 // it is not also taken by the game.
 internal class UiCounter : MonoBehaviour
@@ -135,7 +136,14 @@ internal class UiCounter : MonoBehaviour
 
 	private UnityEngine.UI.InputField _field;
 
-	private System.Action<int> _typed;
+	// Asked when typing starts: what to give the number to when it ends (bound to what the value is of then), or null
+	// when it cannot be typed now.
+	private System.Func<System.Action<int>> _begin;
+
+	// The one of this edit; null once it ended or was cancelled.
+	private System.Action<int> _commit;
+
+	private int _prefill;
 
 	private int _max;
 
@@ -212,12 +220,13 @@ internal class UiCounter : MonoBehaviour
 		}
 	}
 
-	// A click on the value lets the player type a number from 0 (an empty field: off) to max; typed is told it when
-	// typing ends with Enter or a click elsewhere (not with Escape).
-	public void EnableTyping(int max, System.Action<int> typed)
+	// A click on the value lets the player type a number from 0 (an empty field: off) to max. begin is asked when
+	// typing starts and gives what is told the number when typing ends with Enter or a click elsewhere, and only when
+	// it differs from the value shown (not with Escape, a pause or the counter going away).
+	public void EnableTyping(int max, System.Func<System.Action<int>> begin)
 	{
 		_max = Mathf.Max(0, max);
-		_typed = typed;
+		_begin = begin;
 		if (_field != null)
 		{
 			_field.characterLimit = TypedNumber.Digits(_max);
@@ -252,14 +261,21 @@ internal class UiCounter : MonoBehaviour
 
 	internal void BeginEdit()
 	{
-		if (_field == null || _editing || GameUiState.Paused)
+		if (_field == null || _editing || GameUiState.Paused || _begin == null)
+		{
+			return;
+		}
+		_commit = _begin();
+		if (_commit == null)
 		{
 			return;
 		}
 		_editing = true;
 		_hideField = false;
 		_editFrame = Time.frameCount;
-		_field.text = TypedNumber.Prefill(_value.text);
+		string prefill = TypedNumber.Prefill(_value.text);
+		_prefill = TypedNumber.Parse(prefill, _max);
+		_field.text = prefill;
 		_value.enabled = false;
 		_field.gameObject.SetActive(true);
 		SetKeysOff(true);
@@ -275,16 +291,22 @@ internal class UiCounter : MonoBehaviour
 		{
 			return;
 		}
-		bool cancelled = UnityEngine.Input.GetKeyDown(KeyCode.Escape);
+		// The field's own OnDisable ends editing too when the counter goes away (before or after the counter's
+		// OnDisable): that is a cancel, never a commit.
+		bool cancelled = UnityEngine.Input.GetKeyDown(KeyCode.Escape) || !isActiveAndEnabled || !_field.gameObject.activeInHierarchy || GameUiState.Paused;
+		System.Action<int> commit = _commit;
 		Finish();
-		if (!cancelled && _typed != null)
+		int value = TypedNumber.Parse(text, _max);
+		// Opened and closed without a change: nothing is set (not even the value the row showed pinned to it).
+		if (!cancelled && commit != null && value != _prefill)
 		{
-			_typed(TypedNumber.Parse(text, _max));
+			commit(value);
 		}
 	}
 
 	private void Finish()
 	{
+		_commit = null;
 		_editing = false;
 		_value.enabled = true;
 		// The field is hidden in the next Update, not from inside its own end-of-editing event.
@@ -297,6 +319,11 @@ internal class UiCounter : MonoBehaviour
 		if (_editing && !_field.isFocused && Time.frameCount > _editFrame + 2)
 		{
 			// The field never got the keyboard or lost it without ending (another field took it): as Escape.
+			Finish();
+		}
+		if (_editing && GameUiState.Paused)
+		{
+			// Paused while typing: the number could not be set, so the field closes instead of seeming to take it.
 			Finish();
 		}
 		if (_hideField && !_editing)
@@ -344,6 +371,7 @@ internal class UiCounter : MonoBehaviour
 	{
 		// Hidden or destroyed while typing (the popup closed, another workshop selected): nothing is set, the keys
 		// come back at once.
+		_commit = null;
 		if (_editing)
 		{
 			_editing = false;
