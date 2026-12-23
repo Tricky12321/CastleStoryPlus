@@ -68,9 +68,20 @@ internal static class GameArticles
 		try
 		{
 			string path = Path.Combine(Path.Combine(Path.Combine(Core.UnityCompat.GameFolder, "Info/Lua/LUI/Article"), folder), name + ".lua");
-			if (File.Exists(path))
+			// The mod's own help pages are in the plugin folder (ModHelp).
+			if (!File.Exists(path) && folder == "Help")
 			{
-				article = Parse(name, File.ReadAllText(path));
+				path = ModHelp.PageFile(name);
+			}
+			if (path != null && File.Exists(path))
+			{
+				string source = File.ReadAllText(path);
+				// The help pages take the mod's patches as the game's Lua does (ModHelp's links).
+				if (folder == "Help")
+				{
+					source = Core.LuaInjection.ApplyPatches("LUI/Article/Help/" + name + ".lua", source);
+				}
+				article = Parse(name, source);
 			}
 		}
 		catch (Exception ex)

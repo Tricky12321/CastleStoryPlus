@@ -2,7 +2,10 @@ using System.Collections.Generic;
 using Brix.Components;
 using Brix.Engine;
 using Brix.Engine.Blocks;
+using Brix.Game;
 using Brix.Game.AI;
+using Brix.Game.AI.Nodes;
+using Brix.Game.Components.Volumes;
 using Brix.Game.Locomotion;
 using Brix.Pathfinding;
 using Brix.Pathfinding.Test;
@@ -41,6 +44,18 @@ internal static class Ladders
 	// Ladder blocks in the world; only a gate, the block engine has the last word.
 	private static readonly HashSet<XYZ> Positions = new HashSet<XYZ>();
 
+	// The branch evaluators of searches by units that may not use ladders (LadderRules: corruptrons and other units that
+	// break their way, units of AI factions), marked when the search starts (LaddersSearchPatch, LaddersMeleeSearchPatch):
+	// they refuse ladder branches (LaddersCrossPatch). The ladder type sorts above breaking, so the game's own test let
+	// corruptrons route up a player's ladder to the archers on a wall. The evaluators are pooled with their searches and
+	// marked again on each start, so the set stays as small as the pools.
+	private static readonly HashSet<PathBranchEvaluator> Refusing = new HashSet<PathBranchEvaluator>();
+
+	// DevTools: ladder branches refused in searches, and climbs refused at the foot of a ladder.
+	internal static int RefusedBranches;
+
+	internal static int RefusedClimbs;
+
 	private static void Enable()
 	{
 		Speed = Plugin.Cfg.Bind("Ladders", "ClimbSpeed", 3f, "How fast bricktrons climb a ladder, in blocks per second (walking is about 3).");
@@ -49,6 +64,42 @@ internal static class Ladders
 		// is taken by units that may climb (and the reachability maps), as climbing a ledge is.
 		PathBranch.BranchType.Ladder = new PathBranch.BranchType("Ladder", 9, 9);
 		GameSession.OnLeave(Positions.Clear);
+		GameSession.OnLeave(Refusing.Clear);
+	}
+
+	// Whether the unit may use a ladder at all (breaksWay: its search breaks its way through blocks).
+	internal static bool MayUse(Labor labor, bool breaksWay)
+	{
+		if (labor == null)
+		{
+			return !breaksWay;
+		}
+		Faction faction = labor.faction;
+		Profession profession = labor.Profession;
+		bool breaks = breaksWay || (profession != null && profession.CanMakeWay());
+		return LadderRules.MayUse(faction != null, faction != null && faction.isAI, breaks);
+	}
+
+	// A search starts for the unit with this evaluator: whether it refuses ladder branches.
+	internal static void Mark(PathBranchEvaluator evaluator, Labor labor, bool breaksWay)
+	{
+		if (evaluator == null)
+		{
+			return;
+		}
+		if (MayUse(labor, breaksWay))
+		{
+			Refusing.Remove(evaluator);
+		}
+		else
+		{
+			Refusing.Add(evaluator);
+		}
+	}
+
+	internal static bool Refuses(PathBranchEvaluator evaluator)
+	{
+		return Refusing.Count > 0 && Refusing.Contains(evaluator);
 	}
 
 	internal static void Added(XYZ position)
@@ -122,6 +173,54 @@ internal static class Ladders
 	{
 		XYZ upper = lower + XYZ.up;
 		return IsLadder(lower) && (IsLadder(upper) || IsExit(upper));
+	}
+
+	// Whether one step of a climb, from a place to the next, still has its ladder (a ladder broken or taken down, or a
+	// block put where the bricktron would stand).
+	internal static bool StepHolds(XYZ from, XYZ to)
+	{
+		return LadderRules.StepHolds(from.y, to.y, IsLadder(from), IsLadder(to), Voxel.IsOpenAndWalkable(to));
+	}
+}
+
+// Units that may not use ladders (Ladders.MayUse) do not route over them: the searches of the game's route requests
+// (all walks, and the repaths of a walk) are marked when they start.
+[Feature(Features.Ladders, Features.LaddersInfo)]
+[HarmonyPatch(typeof(SearchPathRequest), "InitSearch")]
+internal static class LaddersSearchPatch
+{
+	private static void Postfix(SearchPathRequest __instance)
+	{
+		Navigation navigation = __instance.Navigation;
+		Ladders.Mark(__instance.Evaluator, (navigation != null) ? navigation.Labor : null, __instance.CanBreakVoxels);
+	}
+}
+
+// The short search a fighter makes for an enemy to fight hand to hand (it then walks there): a corruptron does not
+// count an archer up a ladder as within reach.
+[Feature(Features.Ladders, Features.LaddersInfo)]
+[HarmonyPatch(typeof(AttackInfo.SearchMeleeTarget), nameof(AttackInfo.SearchMeleeTarget.Init))]
+internal static class LaddersMeleeSearchPatch
+{
+	private static void Postfix(AttackInfo.SearchMeleeTarget __instance, AttackInfo attack)
+	{
+		Ladders.Mark(__instance.PathEvaluator, (attack != null) ? attack.Attacker : null, breaksWay: false);
+	}
+}
+
+// A marked search refuses ladder branches, at every level of the graph (ladder nodes are grouped only with ladder
+// nodes, so a coarse branch into a ladder is of the ladder type too). The melee search's evaluator calls this one.
+[Feature(Features.Ladders, Features.LaddersInfo)]
+[HarmonyPatch(typeof(SearchPathRequest.BranchEvaluator), nameof(SearchPathRequest.BranchEvaluator.CanCross))]
+internal static class LaddersCrossPatch
+{
+	private static void Postfix(SearchPathRequest.BranchEvaluator __instance, PathBranch branch, ref bool __result)
+	{
+		if (__result && branch.Type == PathBranch.BranchType.Ladder && Ladders.Refuses(__instance))
+		{
+			__result = false;
+			Ladders.RefusedBranches++;
+		}
 	}
 }
 
@@ -312,6 +411,14 @@ internal static class LaddersWalkNodePatch
 // Climbing. A bricktron standing still on its path (the in place state) that comes to ladder nodes jumps its path to
 // the last of them and climbs there; the game's ladder state (with its animation) takes over when the animator gets
 // there, else the climb is driven from here. At the end it walks on.
+//   This replaces the game's in place update while it climbs, so it first asks what the game asks before any step
+//   (InPlace.Update): of every node of the run, whether it must fail, whether a unit stands there that the walk may not
+//   pass (the presence test its route search used) or an obstacle it may not pass (a door: Porte.CanPassThrough), and
+//   whether the ladder is still there; if not, the walk's next stretch is searched again (RepathMoveNext) or, failing
+//   that, the walk is given up (PathBlockedAt), as the game does. A unit that may not use ladders at all (Ladders.MayUse:
+//   corruptrons) gives the walk up at the foot of the ladder too, so its next search (which refuses ladders) breaks its
+//   way instead. A ladder taken away under a climbing bricktron ends the climb at once (it lets go and searches again)
+//   instead of hanging there until the stuck check.
 [Feature(Features.Ladders, Features.LaddersInfo)]
 [HarmonyPatch(typeof(InPlace), nameof(InPlace.Update))]
 internal static class LaddersClimbPatch
@@ -327,19 +434,39 @@ internal static class LaddersClimbPatch
 		public float LastMoved;
 
 		public bool Up;
+
+		// The places of the climb: where it got on, then each node of the run.
+		public readonly List<XYZ> Steps = new List<XYZ>();
 	}
 
 	private const float StuckSeconds = 2f;
 
 	private static readonly Dictionary<Locomotion4, Climb> Climbing = new Dictionary<Locomotion4, Climb>();
 
+	private static readonly List<Locomotion4> Gone = new List<Locomotion4>();
+
+	private static readonly System.Func<IVolume, GameObject, bool> BlocksFunc = Blocks;
+
+	private static bool _loggedRefusal;
+
+	private static int _blockedLogs;
+
 	private static void Enable()
 	{
 		GameSession.OnLeave(Climbing.Clear);
+		GameSession.OnLeave(() =>
+		{
+			_loggedRefusal = false;
+			_blockedLogs = 0;
+		});
 	}
 
-	private static bool Prefix(InPlace __instance)
+	private static bool Prefix(InPlace __instance, bool __runOriginal)
 	{
+		if (!__runOriginal)
+		{
+			return false;
+		}
 		Locomotion4 locomotion = __instance.Locomotion;
 		DestinationIterator path = locomotion.PathIterator;
 		if (!path.HasCurrent)
@@ -354,11 +481,18 @@ internal static class LaddersClimbPatch
 		Climbing.TryGetValue(locomotion, out Climb climb);
 		if (climb == null)
 		{
-			climb = Start(__instance, locomotion, path);
+			climb = Start(__instance, locomotion, path, out bool handled);
 			if (climb == null)
 			{
-				return true;
+				// Handled: the climb was refused and the walk searched again or given up; the game's own ladder step
+				// must not start it after all.
+				return !handled;
 			}
+		}
+		else if (!Holds(locomotion, climb))
+		{
+			LetGo(locomotion);
+			return false;
 		}
 		Transform trf = locomotion.trf;
 		Vector3 to = climb.Destination - trf.position;
@@ -397,9 +531,11 @@ internal static class LaddersClimbPatch
 	}
 
 	// The ladder run that starts at the path's next node (after nodes the bricktron already stands on, as the game
-	// skips them): the path moves to its last node, the climb's destination.
-	private static Climb Start(InPlace state, Locomotion4 locomotion, DestinationIterator path)
+	// skips them): the path moves to its last node, the climb's destination. handled: no climb, and the walk was
+	// already searched again or given up (the caller skips the game's update this frame).
+	private static Climb Start(InPlace state, Locomotion4 locomotion, DestinationIterator path, out bool handled)
 	{
+		handled = false;
 		int first = -1;
 		for (int i = 0; i < 3; i++)
 		{
@@ -426,6 +562,21 @@ internal static class LaddersClimbPatch
 		{
 			Plugin.Log.LogInfo("Ladders: " + locomotion.name + " cannot climb with what it carries");
 			locomotion.PathBlockedAt(path.GetNext(first).Position);
+			handled = true;
+			return null;
+		}
+		if (!Ladders.MayUse(locomotion.Labor, breaksWay: false))
+		{
+			// A route from before the rule (or from a search that is not marked): the unit does not climb, its next
+			// search refuses the ladder.
+			Ladders.RefusedClimbs++;
+			if (!_loggedRefusal)
+			{
+				_loggedRefusal = true;
+				Plugin.Log.LogInfo("Ladders: " + locomotion.name + " may not use a ladder (it breaks its way or is of an AI faction), gives the walk up at " + path.GetNext(first).Position);
+			}
+			locomotion.PathBlockedAt(path.GetNext(first).Position);
+			handled = true;
 			return null;
 		}
 		int last = first;
@@ -436,6 +587,50 @@ internal static class LaddersClimbPatch
 		WalkNode before = path.GetNext(first - 1) ?? path.GetNth(path.CurrentIndex - 1);
 		WalkNode end = path.GetNext(last);
 		WalkNode after = path.GetNext(last + 1);
+		Climb climb = new Climb();
+		climb.Steps.Add((before != null) ? before.Voxel : locomotion.PositionOccupied);
+		// What the game asks before a step, for every node of the run.
+		Labor labor = locomotion.Labor;
+		VoxelPresence presence = locomotion.presence;
+		System.Func<XYZ, bool> presenceTest = (presence != null) ? presence.BuildPresenceTest(labor != null && labor.Profession != null && labor.Profession.CanPassThrough(), false) : null;
+		for (int i = first; i <= last; i++)
+		{
+			WalkNode node = path.GetNext(i);
+			XYZ voxel = node.Voxel;
+			string why = null;
+			if (node.MustFail())
+			{
+				why = "must fail";
+			}
+			else if (!Ladders.StepHolds(climb.Steps[climb.Steps.Count - 1], voxel))
+			{
+				why = "no ladder";
+			}
+			else if (presenceTest != null && !presenceTest(voxel))
+			{
+				why = "a unit in the way";
+			}
+			else if (VolumeRegistry.HasVolumesWithPropertyAt(voxel, VProperty.obstacle, BlocksFunc, locomotion.gameObject))
+			{
+				why = "an obstacle in the way";
+			}
+			if (why != null)
+			{
+				// A unit in the way can hold a bricktron at the foot for a while: only the first few in the log.
+				if (++_blockedLogs <= 20)
+				{
+					Plugin.Log.LogInfo("Ladders: " + locomotion.name + " does not climb to " + voxel + " (" + why + "), searches again");
+				}
+				if (!locomotion.RepathMoveNext())
+				{
+					locomotion.PathBlockedAt(node.Position);
+				}
+				handled = true;
+				return null;
+			}
+			climb.Steps.Add(voxel);
+		}
+		Prune();
 		bool up = end.Position.y > locomotion.trf.position.y;
 		// Facing the ladder (and the wall behind it): the ladder block's front. Without it, going up the way off the
 		// top, going down the way the bricktron came onto the top.
@@ -456,13 +651,78 @@ internal static class LaddersClimbPatch
 			wall.y = 0f;
 		}
 		path.MoveNext(last);
-		Climb climb = new Climb { Destination = end.Position, Facing = Quaternion.LookRotation(wall.normalized, Vector3.up), LastAt = locomotion.trf.position, LastMoved = Time.time, Up = up };
+		climb.Destination = end.Position;
+		climb.Facing = Quaternion.LookRotation(wall.normalized, Vector3.up);
+		climb.LastAt = locomotion.trf.position;
+		climb.LastMoved = Time.time;
+		climb.Up = up;
 		Climbing[locomotion] = climb;
 		// Turned to the ladder at once (the game's ladder state keeps the bricktron's own rotation).
 		locomotion.trf.rotation = climb.Facing;
 		// The game's ladder state, if the animator has it.
 		locomotion.Movement.Ladder.UseLadder(climb.Destination);
 		return climb;
+	}
+
+	private static bool Blocks(IVolume volume, GameObject who)
+	{
+		return volume != null && volume.PassThrough != null && !volume.PassThrough.CanPassThrough(who);
+	}
+
+	// Whether the steps of the climb still ahead of the bricktron (and the one it is on) still have their ladder.
+	private static bool Holds(Locomotion4 locomotion, Climb climb)
+	{
+		int at = XYZ.FromVector3(locomotion.trf.position).y;
+		for (int i = 1; i < climb.Steps.Count; i++)
+		{
+			XYZ from = climb.Steps[i - 1];
+			XYZ to = climb.Steps[i];
+			bool behind = climb.Up ? Mathf.Max(from.y, to.y) < at : Mathf.Min(from.y, to.y) > at;
+			if (!behind && !Ladders.StepHolds(from, to))
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	// For the game's ladder state: whether the bricktron's climb lost its ladder; if so the climb is over (the caller
+	// lets go of the ladder in its state).
+	internal static bool LostLadder(Locomotion4 locomotion)
+	{
+		if (locomotion == null || !Climbing.TryGetValue(locomotion, out Climb climb) || Holds(locomotion, climb))
+		{
+			return false;
+		}
+		LetGo(locomotion);
+		return true;
+	}
+
+	// The ladder of a climb is gone: let go at once and search the walk again from where the bricktron is.
+	private static void LetGo(Locomotion4 locomotion)
+	{
+		Plugin.Log.LogInfo("Ladders: the ladder under " + locomotion.name + " at " + locomotion.trf.position + " is gone, lets go");
+		Forget(locomotion);
+		locomotion.Movement.Ladder.LadderDestination = locomotion.trf.position;
+		locomotion.PathBlockedAt(locomotion.trf.position);
+	}
+
+	// Climbs of bricktrons that are gone (destroyed, or released to their pool and maybe used again): they died or
+	// were removed mid-climb, and their entry stayed for good.
+	private static void Prune()
+	{
+		foreach (KeyValuePair<Locomotion4, Climb> entry in Climbing)
+		{
+			if (entry.Key == null || !entry.Key.gameObject.activeInHierarchy)
+			{
+				Gone.Add(entry.Key);
+			}
+		}
+		for (int i = 0; i < Gone.Count; i++)
+		{
+			Climbing.Remove(Gone[i]);
+		}
+		Gone.Clear();
 	}
 
 	internal static void End(Locomotion4 locomotion, InPlace state, bool advance)
@@ -511,7 +771,7 @@ internal static class LaddersClimbPatch
 // The game's ladder state: our speed, and it lets go of both ladder flags half a block before the end (it cleared the
 // wrong one going up, so the animator stayed on the ladder). A bricktron that has not moved for StuckSeconds in the ladder state
 // (its climb was cut off, or its end cannot be reached) lets go as well and walks on, instead of climbing on the spot
-// for good.
+// for good; one whose ladder was taken away lets go at once.
 [Feature(Features.Ladders, Features.LaddersInfo)]
 [HarmonyPatch(typeof(Ladder), nameof(Ladder.Update))]
 internal static class LaddersStatePatch
@@ -528,6 +788,12 @@ internal static class LaddersStatePatch
 	private static void Prefix(Ladder __instance)
 	{
 		__instance.LadderSpeed = Ladders.Speed.Value;
+		// The ladder was taken away under the climb: let go at once (LaddersClimbPatch has the walk searched again).
+		if (LaddersClimbPatch.LostLadder(__instance.Locomotion))
+		{
+			LetGo(__instance);
+			return;
+		}
 		Vector3 at = __instance.trf.position;
 		float left = Mathf.Abs(__instance.LadderDestination.y - at.y);
 		// Done: at the end, or past it (the walkway the ladder leads onto is half a block above its top node, so a

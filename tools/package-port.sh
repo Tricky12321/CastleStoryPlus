@@ -170,6 +170,10 @@ EOF
 	# Essentials: none of the Full edition's artwork (the Out features' icons, textures and models).
 	if [ "$edition" = Essentials ]; then
 		bad="$(find "$out/CastleStoryPlus-Unity6/BepInEx/plugins/CastleStoryPlus/Assets" -mindepth 1 ! -name logo_essentials.png ! -name plus_essentials.png -print)"
+		# Nor the help pages about the Out features (ModHelp).
+		if [ -d "$out/CastleStoryPlus-Unity6/BepInEx/plugins/CastleStoryPlus/Lua/LUI/Article" ]; then
+			bad="$bad$(find "$out/CastleStoryPlus-Unity6/BepInEx/plugins/CastleStoryPlus/Lua/LUI/Article" -type f -print)"
+		fi
 		if [ -n "$bad" ]; then
 			echo "error: Full edition files in the Essentials release:" >&2
 			echo "$bad" >&2

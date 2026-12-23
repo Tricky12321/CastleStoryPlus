@@ -117,7 +117,7 @@ internal static class FuelChoice
 		foreach (Recepteur recepteur in Live<Recepteur>.Active())
 		{
 			CraftingStation station = recepteur.GetComponent<CraftingStation>();
-			if (station != null && station.inventory != null && station.inventory.needsHeat && station.state != null)
+			if (Heated(station) && station.state != null)
 			{
 				furnaces.Add(station.state);
 			}
@@ -156,7 +156,7 @@ internal static class FuelChoice
 			}
 			Fresh.RemoveAt(i);
 			CraftingStation station = labor.GetComponent<CraftingStation>();
-			if (station != null && station.inventory != null && station.inventory.needsHeat && station.state != null)
+			if (Heated(station) && station.state != null)
 			{
 				Multiplayer.ObjectExtras.MarkDirty(Channel, station.state);
 			}
@@ -217,9 +217,45 @@ internal static class FuelChoice
 
 	private static bool IsFurnace()
 	{
-		CraftingStation station = GameUi.GameUiState.Station;
 		// A client of a host that cannot take the choice has no row.
-		return station != null && station.inventory != null && station.inventory.needsHeat && (NetworkServer.active || Multiplayer.PeerMessages.HostKnows(Multiplayer.ObjectExtras.Message));
+		return Heated(GameUi.GameUiState.Station) && (NetworkServer.active || Multiplayer.PeerMessages.HostKnows(Multiplayer.ObjectExtras.Message));
+	}
+
+	// A workshop that burns fuel: one of the recipes it offers needs heat. The inventory's needsHeat is only set while
+	// a heat recipe is queued (CraftingInventory.SetRecipes looks at the queue), so a furnace with an empty queue had
+	// no Fuel row and could not be set before its first order.
+	internal static bool Heated(CraftingStation station)
+	{
+		if (station == null)
+		{
+			return false;
+		}
+		if (station.inventory != null && station.inventory.needsHeat)
+		{
+			return true;
+		}
+		List<Brix.Lua.LuaCrafting.LuaRecipe> recipes = GameUi.CraftingCatalog.RecipesOf(station);
+		if (recipes == null)
+		{
+			return false;
+		}
+		GameUi.CraftingCatalog.EnsureMapped();
+		foreach (Brix.Lua.LuaCrafting.LuaRecipe recipe in recipes)
+		{
+			// A recipe the game has not mapped (ToRecipeInfo would throw) is skipped.
+			if (Brix.Lua.LuaCrafting._luaRecipeToRecipeInfo == null || !Brix.Lua.LuaCrafting._luaRecipeToRecipeInfo.TryGetValue(recipe, out List<RecipeInfo> infos) || infos == null)
+			{
+				continue;
+			}
+			foreach (RecipeInfo info in infos)
+			{
+				if (info != null && info.heat > 0)
+				{
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	private static CraftingState Selected()

@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Brix.Assets;
 using Brix.UI.Icons;
 using CastleStoryPlus.UI;
 using MoonSharp.Interpreter;
@@ -170,22 +169,11 @@ internal class ArticleView
 		size.preferredHeight = height;
 	}
 
-	// The help's pictures (Info/Lua/LUI/Data/Tutorial/Textures), at most as wide as the article, centred.
+	// The help's pictures (Info/Lua/LUI/Data/Tutorial/Textures, or the mod's own "Mod:Help/x.png", see ModHelp), at
+	// most as wide as the article, centred.
 	private void AddImage(Table item, float width)
 	{
-		string path = LuaBridge.String(LuaBridge.Get(item, "path"), null);
-		Texture2D texture = null;
-		if (!string.IsNullOrEmpty(path))
-		{
-			try
-			{
-				texture = SubAsset_Texture2D.GetAssetSync(path, clearOnSceneChanged: true);
-			}
-			catch (Exception ex)
-			{
-				LuaBridge.LogOnce("article image", path + ": " + ex.Message);
-			}
-		}
+		Texture2D texture = ModHelp.Texture(LuaBridge.String(LuaBridge.Get(item, "path"), null));
 		if (texture == null)
 		{
 			return;

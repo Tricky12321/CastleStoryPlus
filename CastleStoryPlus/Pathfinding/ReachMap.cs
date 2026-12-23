@@ -60,6 +60,9 @@ internal static class ReachMap
 		public HashSet<PathNode> Seen;
 
 		public SearchPathRequest.BranchEvaluator Evaluator;
+
+		// The worker whose rules the flood follows (the evaluator asks doors about it).
+		public GameObject Self;
 	}
 
 	// The finished map of each faction.
@@ -174,14 +177,33 @@ internal static class ReachMap
 				return;
 			}
 		}
+		// The worker the flood asks doors about is gone (a flood runs over many frames): the doors' tests would throw
+		// in every frame and the flood never end, so it starts again for the faction with another worker.
+		if (_running.Self == null || !_running.Self.activeInHierarchy)
+		{
+			Faction faction = _running.Faction;
+			Abandon();
+			Pending.Enqueue(faction);
+			return;
+		}
 		Watch.Reset();
 		Watch.Start();
 		bool done;
-		do
+		try
 		{
-			done = Step(_running, NodesPerCheck);
+			do
+			{
+				done = Step(_running, NodesPerCheck);
+			}
+			while (!done && Watch.Elapsed.TotalMilliseconds < MillisecondsPerFrame);
 		}
-		while (!done && Watch.Elapsed.TotalMilliseconds < MillisecondsPerFrame);
+		catch (System.Exception ex)
+		{
+			// Never left running: a flood that throws would throw again in every frame, and no map would be made again.
+			Plugin.Log.LogWarning("ReachMap: flood for " + ((_running.Faction != null) ? _running.Faction.name : "no faction") + " failed, dropped: " + ex.Message);
+			Abandon();
+			return;
+		}
 		if (done)
 		{
 			if (Maps.TryGetValue(_running.Faction, out HashSet<XYZ> before))
@@ -196,6 +218,19 @@ internal static class ReachMap
 				Generation++;
 			}
 		}
+	}
+
+	// Drops the running flood; its places go back to the faction's spare map, the map in use stays.
+	private static void Abandon()
+	{
+		if (_running.Faction != null && _running.Reached != null)
+		{
+			_running.Reached.Clear();
+			Spare[_running.Faction] = _running.Reached;
+		}
+		Open.Clear();
+		Seen.Clear();
+		_running = null;
 	}
 
 	// The factions with workers of a player (not the AI's corruptrons).
@@ -247,6 +282,7 @@ internal static class ReachMap
 		GameObject self = any.gameObject;
 		bool forest = any.Profession != null && any.Profession.CanWalkInForest();
 		flood.Evaluator = new SearchPathRequest.BranchEvaluator((XYZ p) => !SearchPathRequest.HasBlockerAt(self, p), canClimb: true, forest, canBreakVoxels: false);
+		flood.Self = self;
 		return flood;
 	}
 
