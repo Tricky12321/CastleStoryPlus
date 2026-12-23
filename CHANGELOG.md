@@ -5,6 +5,8 @@ All changes compared to the original Castle Story game. Every entry has one tag:
 
 ## Unreleased
 
+## 0.12.3 — 2026-12-23
+
 - [FIX] **Lobby: the game settings rows follow a change made elsewhere (`HordeLobby`):** the rows were drawn again only when the game refreshed the screen (a player joining, another map or preset), so a client kept showing the host's old values (army size, horde strength, crystals together, ...) until then, and a change made through DevTools stayed shown with the old text. The rows are now drawn again when the host's new values reach a client and after every change of the host.
 - [ADD] **DevTools: typing, mouse wheel and hover in the interface:** `POST /api/ui/type` (key presses into the focused input field, ended with Enter or Escape), `POST /api/ui/scrollat` and `POST /api/ui/hoverat`, so the lobby's number boxes, its scrolling rows and its descriptions and a workshop's loop limit field can be tested without a real keyboard and mouse.
 - [FIX] **A refused delete no longer drops a task's automatic mark (`ResourceTargets`):** deleting one of the base's own jobs is refused (`BaseJobs`), but the automatic task set up by the resource targets still forgot it was theirs; now only a delete that happens does.
