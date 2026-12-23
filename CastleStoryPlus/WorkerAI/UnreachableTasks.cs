@@ -686,7 +686,16 @@ internal static class UnreachableTasks
 	{
 		if (NetworkServer.active)
 		{
-			ReachMap.Update();
+			// A failing reach map must not keep the tasks from being judged (one catch round both stopped Evaluate for
+			// the rest of the session when the map threw in every frame).
+			try
+			{
+				ReachMap.Update();
+			}
+			catch (Exception ex)
+			{
+				Plugin.Log.LogWarning("UnreachableTasks: reach map: " + ex.Message);
+			}
 			Evaluate();
 		}
 		Refresh();
