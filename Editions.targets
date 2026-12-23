@@ -27,7 +27,9 @@
     <!-- Economy: new workshop and quarry controls, dark crystals, the energy multiplier. -->
     <Compile Remove="Economy/CraftLoopLimit.cs;Economy/DarkCrystalStockpileWheel.cs;Economy/DarkCrystals.cs;Economy/EnergyPatch.cs;Economy/QuarryDepth.cs;Economy/QuarryLimit.cs;Economy/WorkshopFetchRange.cs;Economy/WorkshopFetchRangeBlueprints.cs;Economy/WorkshopPriority.cs;Economy/WorkshopSetup.cs" />
     <Compile Remove="Invasion/SpawnDistance.cs;Invasion/CrystalsTogether.cs;Invasion/Logic/CrystalRingRules.cs;Invasion/HordeStrength.cs;Invasion/Logic/HordeStrengthRules.cs;Invasion/LastCrystalStanding.cs;Invasion/WaveTargets.cs" />
-    <Compile Remove="Horde/HordeSync.cs;UI/HordeLobby.cs;Horde/SeparateColours.cs;Horde/WorldSettings.cs;UI/NativeLobbyRows.cs" />
+    <Compile Remove="Horde/HordeSync.cs;UI/HordeLobby.cs;Horde/SeparateColours.cs;Horde/WorldSettings.cs;UI/NativeLobbyRows.cs;Horde/ArmySize.cs;Horde/Logic/ArmySizeRules.cs" />
+    <!-- The lobby rows' scroll list, number boxes and tooltips: only the Out features above add rows to the list. -->
+    <Compile Remove="UI/LobbyRowsScroll.cs;UI/LobbyRowWidgets.cs;UI/Logic/NumberBoxRules.cs" />
     <Compile Remove="Menus/AutoContinue.cs;Menus/ContinueButtonPatch.cs;Menus/DialogButtonsPatch.cs;Menus/SpeedKeys.cs;Menus/WaveInterval.cs;Presets/WaveSettings.cs;Presets/Logic/WaveSettingsRules.cs;UI/WaveSettingsRows.cs" />
     <Compile Remove="Multiplayer/GameChat.cs;Multiplayer/MaxPlayers.cs;Multiplayer/SharedPause.cs;Multiplayer/Logic/PauseRules.cs;Horde/SharedStorage.cs;Horde/StorageSharing.cs;Multiplayer/ChatCommands.cs;Multiplayer/LobbyTeamCommands.cs;Multiplayer/Logic/ChatCommandRules.cs;Multiplayer/NetworkWatch.cs;Multiplayer/Logic/PeerWatch.cs;Multiplayer/HostKick.cs;Stats/**;Horde/SharedBuildings.cs" />
     <Compile Remove="Nature/SaplingArea.cs;Nature/Saplings.cs;Nature/TreeFarm.cs;Nature/TreeStumps.cs;Nature/WildPlants.cs;Nature/WornPaths.cs;Nature/WiderVision.cs" />

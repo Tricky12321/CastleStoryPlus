@@ -110,6 +110,7 @@ switched off on the host no edition is sent either.
 | `AllyWorkerIcons` | In | Multiplayer bug fix |
 | `ArcherAccuracy` | Out | Balance: archers always hit |
 | `ArcherRetarget` | In | Combat AI: archers no longer aim at a target they cannot hit |
+| `ArmySize` | Out | Gameplay: double or triple armies on both sides (starting bricktrons, limit, waves) |
 | `ArtificerHealing` | Out | A new ability |
 | `AssignNow` | In (borderline) | AI fix: assigned bricktrons start at once (with a reason when they cannot) |
 | `AutoCleanup` | Out | A new chore for idle workers |

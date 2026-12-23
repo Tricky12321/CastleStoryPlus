@@ -14,9 +14,10 @@ using UnityEngine.UI;
 namespace CastleStoryPlus.UI;
 
 // The wave settings (WaveSettings) as rows of the game's own settings list on the new game screen and in the lobby: a
-// "WAVES" heading, a dropdown per setting (the game's own panels, as the difficulty's) and "Save as preset". Shown for a
-// new Invasion world only (a saved world keeps its own settings). The host and a single player choose; a client sees the
-// host's values (once the host sent them) and has no save button.
+// "WAVES" heading, a row per setting (the game's own panels, as the difficulty's, each a box to type its number in, with
+// its description as a tooltip: LobbyRowWidgets, #292) and "Save as preset". Shown for a new Invasion world only (a saved
+// world keeps its own settings). The host and a single player choose; a client sees the host's values (once the host sent
+// them) and has no save button.
 [Feature(Features.WaveSettings, Features.WaveSettingsInfo)]
 [HarmonyPatch(typeof(BaseMapStarterMenu), "Footer", MethodType.Getter)]
 internal static class WaveSettingsRows
@@ -91,6 +92,8 @@ internal static class WaveSettingsRows
 		text.alignment = TextAnchor.MiddleLeft;
 	}
 
+	// A box to type the setting's number in (#292): what is typed is kept in the row's range and on its step, and made one
+	// a world can start with given the other rows (WaveSettingsRules.Fit).
 	private static void RefreshRow(BaseMapStarterMenu menu, WaveSettingsRules.Setting setting, DropdownPanelComponent panel)
 	{
 		bool shown = Shown(menu);
@@ -101,48 +104,33 @@ internal static class WaveSettingsRows
 		}
 		Asset_GamemodePreset preset = menu.DisplayedPreset;
 		bool editable = Editable(menu);
-		double presetValue = WaveSettingsRules.PresetValue(setting, WaveSettings.SettingsOf(preset));
 		double current = WaveSettings.Current(setting, preset);
-		// Only the values that make a world that can start with the other rows as they are (and the value now).
-		IDictionary<string, double> values = WaveSettings.IsClient ? WaveSettings.HostValues : WaveSettings.Values(preset);
-		List<double> allowed = new List<double>();
-		foreach (double option in WaveSettingsRules.Options(setting, presetValue, current))
-		{
-			if (Math.Abs(option - current) < 0.0001 || WaveSettingsRules.Allowed(setting, option, values))
-			{
-				allowed.Add(option);
-			}
-		}
-		double[] options = allowed.ToArray();
-		int index = WaveSettingsRules.IndexOf(options, current);
 		panel._keyLabel.text = setting.Label;
 		panel._keyLabel.color = BaseMenu.Colors.Black;
-		panel._valueLabel.color = BaseMenu.Colors.Black;
 		panel._arrowImage.color = BaseMenu.Colors.Black;
-		panel._arrowImage.gameObject.SetActive(editable);
-		panel._dropdown.interactable = editable;
-		panel._dropdown.onValueChanged.RemoveAllListeners();
-		List<Dropdown.OptionData> labels = new List<Dropdown.OptionData>();
-		foreach (double option in options)
+		LobbyRowWidgets.SetTip(panel, setting.Description + " " + NumberBoxRules.Hint(setting.Range, Unit(setting)));
+		LobbyRowWidgets.ShowNumber(panel, editable, WaveSettingsRules.Label(setting, current), NumberBoxRules.EditText(setting.Range, current), (string typed) =>
 		{
-			labels.Add(new Dropdown.OptionData(WaveSettingsRules.Label(setting, option)));
-		}
-		if (!SameOptions(panel._dropdown.options, labels))
-		{
-			panel._dropdown.options = labels;
-		}
-		panel._dropdown.value = index;
-		panel._valueLabel.text = WaveSettingsRules.Label(setting, options[index]);
-		panel._dropdown.onValueChanged.AddListener((int chosen) =>
-		{
-			if (!editable || chosen < 0 || chosen >= options.Length)
+			Asset_GamemodePreset now = menu.DisplayedPreset;
+			IDictionary<string, double> values = WaveSettings.Values(now);
+			if (!editable || !WaveSettingsRules.Fit(setting, typed, values, out double value))
 			{
-				return;
+				MenuSound.PlaySound(menu.SoundPrefix, MenuSound.Suffix.Wrong);
+				return null;
 			}
-			WaveSettings.Choose(setting, menu.DisplayedPreset, options[chosen]);
-			panel._valueLabel.text = WaveSettingsRules.Label(setting, options[chosen]);
+			if (Math.Abs(value - WaveSettings.Current(setting, now)) < 1e-6)
+			{
+				return WaveSettingsRules.Label(setting, value);
+			}
+			WaveSettings.Choose(setting, now, value);
 			MenuSound.PlaySound(menu.SoundPrefix, MenuSound.Suffix.Select);
+			return WaveSettingsRules.Label(setting, value);
 		});
+	}
+
+	private static string Unit(WaveSettingsRules.Setting setting)
+	{
+		return (setting.Format == WaveSettingsRules.Format.Minutes || setting.Format == WaveSettingsRules.Format.HeadStart) ? " minutes" : string.Empty;
 	}
 
 	private static void RefreshSave(BaseMapStarterMenu menu, LegacyButtonPanelComponent panel)
@@ -157,6 +145,7 @@ internal static class WaveSettingsRows
 		panel._label.color = BaseMenu.Colors.Black;
 		panel._keyLabel.text = "These wave settings as a new preset";
 		panel._keyLabel.color = BaseMenu.Colors.Black;
+		LobbyRowWidgets.SetTip(panel, "Writes these wave settings as a preset of your own (in the game's folder for players' presets); it shows in the preset list from then on.");
 		if (panel._selectionImage != null)
 		{
 			panel._selectionImage.color = BaseMenu.Colors.Black;
@@ -182,21 +171,5 @@ internal static class WaveSettingsRows
 			MenuSound.PlaySound(menu.SoundPrefix, MenuSound.Suffix.Submit);
 			menu.Refresh();
 		});
-	}
-
-	private static bool SameOptions(List<Dropdown.OptionData> have, List<Dropdown.OptionData> want)
-	{
-		if (have == null || have.Count != want.Count)
-		{
-			return false;
-		}
-		for (int i = 0; i < want.Count; i++)
-		{
-			if (have[i].text != want[i].text)
-			{
-				return false;
-			}
-		}
-		return true;
 	}
 }

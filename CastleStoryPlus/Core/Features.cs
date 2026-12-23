@@ -481,7 +481,7 @@ internal static class Features
 
 	public const string WaveSettings = "WaveSettings";
 
-	public const string WaveSettingsInfo = "New Invasion worlds: the preset's wave settings as rows on the new game screen and in the lobby (starting workers, knights and archers, the first wave's extra time, the time between waves, the first wave's size, the growth per wave, its multiplier and randomness), each starting at the picked preset's value; \"Save as preset\" keeps them as a preset of your own. The host chooses, the other players see the host's values. Replaces the \"Waves every\" row of WaveInterval while on.";
+	public const string WaveSettingsInfo = "New Invasion worlds: the preset's wave settings as rows on the new game screen and in the lobby (starting workers, knights and archers, the first wave's extra time, the time between waves, the first wave's size, the growth per wave, its multiplier and randomness), each starting at the picked preset's value and typed in a number box (kept in its range, a description on hover); \"Save as preset\" keeps them as a preset of your own. The host chooses, the other players see the host's values. Replaces the \"Waves every\" row of WaveInterval while on.";
 
 	public const string CraftLoopLimit = "CraftLoopLimit";
 
@@ -717,7 +717,11 @@ internal static class Features
 
 	public const string HordeLobby = "HordeLobby";
 
-	public const string HordeLobbyInfo = "Game settings, chosen by the host in the lobby and sent to every player, in two groups shown only where they do something: Game (crystals together, separate colours, shared storage and weapon racks) and Enemies (horde strength 0.5x to 3x, more per player 0% to 100%); single player uses [Horde] in the config.";
+	public const string HordeLobbyInfo = "Game settings, chosen by the host in the lobby and sent to every player, in two groups shown only where they do something: Game (crystals together, separate colours, shared storage and weapon racks, army size) and Enemies (horde strength 0.5x to 3x, more per player 0% to 100%, typed in a number box); every row explains itself on hover; single player uses [Horde] in the config.";
+
+	public const string ArmySize = "ArmySize";
+
+	public const string ArmySizeInfo = "New Invasion and Conquest worlds can have double or triple armies (\"Army size\" in the game settings of the new game screen and the lobby): every player's starting bricktrons and the base bricktron limit times 2 or 3 (the Housing research adds its bonus on top, unchanged), and in Invasion every wave has that many times the enemies too, on top of the horde strength. The host chooses, the other players see it; a saved world keeps its sizes.";
 
 	public const string WorldSettings = "WorldSettings";
 
