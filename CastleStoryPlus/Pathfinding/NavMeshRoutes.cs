@@ -173,9 +173,31 @@ internal static int RoadEases;
 		}
 		if (Requests.Count > 512)
 		{
-			Requests.Clear();
+			DropStale();
 		}
 		Requests[request] = false;
+	}
+
+	private static readonly List<SearchPathRequest> Stale = new List<SearchPathRequest>();
+
+	// Requests whose search ended without ConcludeSearch (the walk was given up mid-search) and went back to their pool:
+	// they are reset there (no navigation, not initialised). The rest are searches still running, kept (clearing the
+	// lot dropped those, and they fell back to the A*).
+	private static void DropStale()
+	{
+		foreach (KeyValuePair<SearchPathRequest, bool> entry in Requests)
+		{
+			SearchPathRequest request = entry.Key;
+			if (request == null || !request.Initialized || request.Navigation == null)
+			{
+				Stale.Add(request);
+			}
+		}
+		for (int i = 0; i < Stale.Count; i++)
+		{
+			Requests.Remove(Stale[i]);
+		}
+		Stale.Clear();
 	}
 
 	internal static void Concluded(SearchPathRequest request)
