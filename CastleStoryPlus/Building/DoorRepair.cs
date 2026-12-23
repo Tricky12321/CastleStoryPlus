@@ -60,6 +60,17 @@ internal static class DoorRepair
 		return XYZ.FromVector3(door.transform.position + Vector3.up * 0.5f);
 	}
 
+	// A door hit this recently is under attack: no repair task is made for it. A worker repairing a door steps into its
+	// opening, which opens it for them (it is their team's) and keeps it open while anyone stands in it, so the enemies
+	// hitting it walked in through the open door.
+	internal const float UnderAttackSeconds = 20f;
+
+	internal static bool UnderAttack(Porte door)
+	{
+		DamageReceiver health = (door != null) ? door.damageReceiver as DamageReceiver : null;
+		return health != null && health._lastDamageTimestamp != null && health._lastDamageTimestamp.Delta < UnderAttackSeconds;
+	}
+
 	internal static bool IsDamaged(Porte door)
 	{
 		if (door == null || !door.gameObject.activeInHierarchy)
@@ -128,7 +139,8 @@ internal static class DoorRepairGoalPatch
 {
 	private static void Postfix(XYZ pos, ref SpawnOrder __result)
 	{
-		if (__result.key == null && DoorRepair.DamagedDoorAt(pos) != null)
+		Porte door = (__result.key == null) ? DoorRepair.DamagedDoorAt(pos) : null;
+		if (door != null && !DoorRepair.UnderAttack(door))
 		{
 			__result = new SpawnOrder(pos, XYZ.zero, Test.RepairGoal);
 		}

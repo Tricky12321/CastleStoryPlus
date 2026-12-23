@@ -102,6 +102,41 @@ internal static class BuildRepairTests
 		t.Record("doorHealthAfter", health.CurrentHP + "/" + health.MaxHP);
 	}
 
+	[GameTest("Repairs", "A door being hit gets no repair task until it has not been hit for a while: a repairer would open it to the attackers", TimeoutSeconds = 120f)]
+	private static IEnumerator NoDoorRepairUnderAttack(TestContext t)
+	{
+		XYZ site = Scenario.Site(t, 8, 6);
+		BuildProject build = Scenario.BuildProject(t, site);
+		Porte door = null;
+		yield return Scenario.Building(t, Blueprints.Door, site, build, made => door = made.GetComponent<Porte>());
+		t.NotNull(door, "The door");
+		IDamageReceiver health = door.damageReceiver;
+		t.NotNull(health, "The door's health");
+		float regen = health.RegenPerSecond;
+		health.RegenPerSecond = 0f;
+		t.Cleanup(() =>
+		{
+			if (door != null)
+			{
+				health.RegenPerSecond = regen;
+			}
+		});
+		health.ApplyDamage(health.MaxHP * 0.5f, null);
+		yield return t.Frames(2);
+		t.True(health.IsDamaged, "The door is not damaged after taking half its health");
+		t.True(CastleStoryPlus.Building.DoorRepair.UnderAttack(door), "A door hit a moment ago is not under attack");
+		RepairProject zone = Scenario.NewProject<RepairProject>(t, () => Scenario.Groupe.CmdSpawnGoupe("Groupes", "Repair", site.ToVector3(), Quaternion.identity, false));
+		ProjectEndpoints.Commit(zone);
+		// The zone looks for damaged voxels when it is made: the door, hit a moment ago, gets no task yet.
+		yield return t.Seconds(3f);
+		t.Equal(0, zone.repairProvider.GoalCount(), "Repair tasks of the zone while its door is being hit");
+		// Hit again: still under attack; then left alone, the zone's next look (every 15 s) makes the task.
+		health.ApplyDamage(1f, null);
+		t.True(CastleStoryPlus.Building.DoorRepair.UnderAttack(door), "A door hit again is not under attack");
+		yield return t.UntilGame(() => door == null || !CastleStoryPlus.Building.DoorRepair.UnderAttack(door), CastleStoryPlus.Building.DoorRepair.UnderAttackSeconds + 5f, "the door to be left alone long enough");
+		yield return t.UntilGame(() => zone.repairProvider.GoalCount() > 0, 40f, "the zone to make a repair task for the door once it is no longer hit");
+	}
+
 	[GameTest("Repairs", "A door destroyed inside a repair zone is put back up as the zone's blueprint of the same door, which builds a new door in its place (#100)", TimeoutSeconds = 120f)]
 	private static IEnumerator RepairZoneRebuildsDestroyedDoor(TestContext t)
 	{

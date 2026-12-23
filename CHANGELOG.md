@@ -5,6 +5,7 @@ All changes compared to the original Castle Story game. Every entry has one tag:
 
 ## Unreleased
 
+- [FIX] **Corruptrons no longer walk in through a door a worker opened to repair it (`DoorRepair`, `AutoRepair`):** a damaged door got a repair task at once, also while enemies were hitting it. The repairer steps into the door's opening, which opens the door for them (it is their team's) and keeps it open while anyone stands in it, so the corruptrons hitting the door walked in. A door hit in the last 20 seconds now gets no repair task, from auto repair or a repair zone, as auto repair already did for blocks.
 ## 0.12.3 — 2026-12-23
 
 - [FIX] **Lobby: the game settings rows follow a change made elsewhere (`HordeLobby`):** the rows were drawn again only when the game refreshed the screen (a player joining, another map or preset), so a client kept showing the host's old values (army size, horde strength, crystals together, ...) until then, and a change made through DevTools stayed shown with the old text. The rows are now drawn again when the host's new values reach a client and after every change of the host.

@@ -29,7 +29,7 @@ namespace CastleStoryPlus.WorkerAI;
 // real work comes first, and real work interrupts it (the health already given back stays). Blocks are left alone
 // while they are being hit, inside a repair zone (its workers do them), or for a while after a worker could not get
 // to them. Destroyed blocks are not rebuilt and workshops are not repaired; damaged doors of the team are (with
-// DoorRepair).
+// DoorRepair), also not while they are being hit (DoorRepair.UnderAttack).
 [Feature(Features.AutoRepair, Features.AutoRepairInfo)]
 internal static class AutoRepair
 {
@@ -138,7 +138,7 @@ internal static class AutoRepair
 					continue;
 				}
 				XYZ voxel = door.Key;
-				if (Claims.ContainsKey(voxel) || Waiting(Failed, voxel, 0f))
+				if (Claims.ContainsKey(voxel) || Waiting(Failed, voxel, 0f) || DoorRepair.UnderAttack(door.Value))
 				{
 					continue;
 				}
