@@ -5,6 +5,8 @@ All changes compared to the original Castle Story game. Every entry has one tag:
 
 ## Unreleased
 
+## 0.12.4 — 2026-12-23
+
 - [FIX] **Corruptrons no longer climb the players' ladders (`Ladders`):** the ladder's route type sorts above breaking through blocks, so the game's route search let every unit that breaks its way (corruptrons) use ladders, whatever it may climb: corruptrons routed up a wall's ladder to the archers on it and climbed it. Ladders are now for the players' own units only: the searches of corruptrons and of every unit of an AI faction refuse ladder branches (also the short search for an enemy to fight hand to hand), and such a unit that comes to a ladder on an older route does not climb it but searches again, and breaks its way instead.
 - [FIX] **A bricktron only starts a climb up a ladder it can still make (`Ladders`):** the climb replaced the game's own checks before a step, so it set off past a unit or a locked door in the way, or up a ladder that had been broken. Every place of the climb is now checked first as the game checks a step (a place that must fail, a unit the walk may not pass, a door or other obstacle, the ladder itself); otherwise the walk's next stretch is searched again, or the walk is given up. A ladder taken away under a climbing bricktron ends the climb at once (it lets go and searches again) instead of leaving it hanging in the air for two seconds.
 - [FIX] **The workers' reach map no longer goes through locked doors (`PassThroughAllies`):** the map that tells whether a worker can reach a task ignores bricktrons, but with them it also let every door that opens by itself through, locked ones too; a locked door that is not open is now a wall in it again (doors closed by hand already were).
