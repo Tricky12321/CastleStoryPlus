@@ -325,7 +325,7 @@ internal static class Features
 
 	public const string StorageFullWarning = "StorageFullWarning";
 
-	public const string StorageFullWarningInfo = "When workers keep finding no stockpile for what they carry, the game's chat says once that the stockpiles are full (naming the resource when it is a common one), then stays quiet for [Storage] FullWarningCooldown seconds (180). Only the host is told in a multiplayer game.";
+	public const string StorageFullWarningInfo = "When workers keep finding no stockpile with room for what they dig or clean up, the game's chat says once that the stockpiles are full (naming the resource when it is a common one), or, when a stockpile that takes it still has room but cannot be walked to, that the workers cannot reach one; then it stays quiet for [Storage] FullWarningCooldown seconds (180). A worker whose own hands are full of something else does not count. Every player of the team is told in a multiplayer game.";
 
 	public const string LobbyTeamCommands = "LobbyTeamCommands";
 
