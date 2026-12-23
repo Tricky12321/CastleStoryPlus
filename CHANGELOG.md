@@ -5,6 +5,9 @@ All changes compared to the original Castle Story game. Every entry has one tag:
 
 ## Unreleased
 
+- [FIX] **Unity 6 port: the game no longer runs at Unity's "Very Low" quality level:** the game sets quality level 0 from its settings (the original game has a single level, "Standard"), and the port player had Unity's six default levels, so level 0 was "Very Low": every texture at half resolution, no per-pixel point and spot lights, low LOD bias and no anisotropic filtering, whatever the in-game graphics options. The player now has the game's own single "Standard" level (full-resolution textures, 3 pixel lights, LOD bias 2, anisotropic filtering, soft particles and vegetation, 4 shadow cascades; `[RenderTuning] ShadowDistance` and `ShadowCascades` still replace the shadow values). Needs a rebuilt port player.
+- [FIX] **Unity 6 port: built-in shaders the mod and the game look up by name are in the player:** `Standard`, `Legacy Shaders/Specular`, `Legacy Shaders/Transparent/Diffuse`, `Legacy Shaders/VertexLit`, `Unlit/Color` and `UI/Default Font` are always included, so armour, ingots, coal deposits, the X-ray view and the overlays that fall back to `Unlit/Color` get the shader they ask for instead of a plainer fallback (before, only `Legacy Shaders/Diffuse`, `Sprites/Default` and the UI shaders were found). Needs a rebuilt port player.
+
 ## 0.12.1 — 2026-12-22
 
 - [FIX] **Workshop auto-queue keeps its hands off the player's orders (`ResourceTargets`):** every order of a workshop queue is now marked as the targets' or the player's, and the mark follows the queue (an order added, taken off, done, a looping queue turned round by `CraftRoundRobin`). Before, only a count per recipe was kept: taking orders off (enough in stock, a workshop out of the auto queue, spreading over a new workshop) removed the last orders of that recipe, which could be the player's, and a finished order of the player's counted as one of the targets'.
