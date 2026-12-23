@@ -82,7 +82,7 @@ internal static class WardEffectsTests
 			return mine.Count == PerKind * 2;
 		}, 10f, "the wards to be built");
 		Look(site, 25f);
-		int maxLights = WardEffects.MaxLights.Value;
+		int maxLights = WardEffects.ActiveMaxLights;
 		yield return t.Until(() => mine.TrueForAll(w => WardEffects.EffectsShown(w)) && (maxLights == 0 || mine.FindAll(w => WardEffects.LightShown(w)).Count <= maxLights), 10f, "the wards' effects to be shown and no more than MaxLights lit with the camera near");
 		yield return t.Seconds(3f);
 		int litNear = mine.FindAll(w => WardEffects.LightShown(w)).Count;
@@ -90,10 +90,10 @@ internal static class WardEffectsTests
 		t.True(litNear > 0, "No ward light is lit at night with the camera near");
 		yield return t.Seconds(3f);
 		t.Equal(litNear, mine.FindAll(w => WardEffects.LightShown(w)).Count, "Lit lights a few seconds later (blinking)");
-		float far = WardEffects.EffectDistance.Value;
+		float far = WardEffects.ActiveEffectDistance;
 		if (far <= 0f)
 		{
-			t.Skip("EffectDistance is 0 (no distance limit)");
+			t.Skip("No distance limit (EffectDistance 0, or the highest quality level)");
 		}
 		Look(site, far + 150f);
 		t.Record("cameraFar", Vector3.Distance(Camera.main.transform.position, site.ToVector3()));
@@ -115,7 +115,7 @@ internal static class WardEffectsTests
 		{
 			t.Skip("LanternsAlwaysLit is off");
 		}
-		int maxLights = WardEffects.MaxLights.Value;
+		int maxLights = WardEffects.ActiveMaxLights;
 		// More lanterns than MaxLights (two rows of up to 8), and two sentinel wards behind them, further from the camera.
 		if (maxLights + 2 > 16)
 		{
@@ -175,7 +175,7 @@ internal static class WardEffectsTests
 		{
 			yield return t.Until(() => others.TrueForAll(w => WardEffects.LightShown(w)), 10f, "the sentinel wards' lights to be shown next to the lanterns");
 		}
-		float far = WardEffects.EffectDistance.Value;
+		float far = WardEffects.ActiveEffectDistance;
 		if (far <= 0f)
 		{
 			yield break;

@@ -6,6 +6,7 @@ using Brix.Engine.Nature;
 using Brix.External.Factories;
 using Brix.Legacy;
 using CastleStoryPlus.Core;
+using CastleStoryPlus.Rendering;
 using HarmonyLib;
 using UnityEngine;
 
@@ -173,38 +174,12 @@ internal class CoalDeposits : MonoBehaviour
 		return (filter != null) ? filter.lod0Mesh : null;
 	}
 
-	// Black, a little blue, with a faint sheen.
+	// Black, a little blue, with a faint sheen (LitMaterials: Standard, or a copy of a game material without it).
 	private static Material CoalMaterial()
 	{
-		if (_material != null)
-		{
-			return _material;
-		}
-		foreach (string name in new[] { "Legacy Shaders/Specular", "Standard", "Legacy Shaders/Diffuse", "Diffuse" })
-		{
-			Shader shader = Shader.Find(name);
-			if (shader != null)
-			{
-				_material = new Material(shader) { name = "Coal deposit" };
-				break;
-			}
-		}
 		if (_material == null)
 		{
-			return null;
-		}
-		_material.color = new Color(0.09f, 0.09f, 0.1f, 1f);
-		if (_material.HasProperty("_SpecColor"))
-		{
-			_material.SetColor("_SpecColor", new Color(0.45f, 0.45f, 0.5f, 1f));
-		}
-		if (_material.HasProperty("_Shininess"))
-		{
-			_material.SetFloat("_Shininess", 0.25f);
-		}
-		if (_material.HasProperty("_Glossiness"))
-		{
-			_material.SetFloat("_Glossiness", 0.6f);
+			_material = LitMaterials.Make("Coal deposit", new Color(0.09f, 0.09f, 0.1f, 1f), 0f, 0.6f, Color.black, null);
 		}
 		return _material;
 	}
