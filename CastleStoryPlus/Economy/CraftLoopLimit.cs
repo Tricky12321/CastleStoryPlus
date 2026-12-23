@@ -37,7 +37,8 @@ internal static class CraftLoopLimit
 {
 	private const int DefaultLimit = 5;
 
-	private const int MaxLimit = 500;
+	// The highest limit (500 before the number could be typed, #293).
+	internal const int MaxLimit = 999;
 
 	private const int SetLimitHash = 1129595230;
 
@@ -53,6 +54,15 @@ internal static class CraftLoopLimit
 	// again.
 	private static readonly Dictionary<CraftingState, Dictionary<int, int>> Limits = new Dictionary<CraftingState, Dictionary<int, int>>();
 
+	// A client: the limits as the host last sent them per workshop, and when this client last changed one itself. A
+	// change the host does not answer within EchoSeconds (it refused it, or an older host clamped it to its own
+	// highest limit without a change to send) is undone: the row shows the host's value again, not a stale one.
+	private static readonly Dictionary<CraftingState, Dictionary<int, int>> HostLimits = new Dictionary<CraftingState, Dictionary<int, int>>();
+
+	private static readonly Dictionary<CraftingState, float> Pending = new Dictionary<CraftingState, float>();
+
+	private const float EchoSeconds = 3f;
+
 	private static readonly Dictionary<KeyValuePair<Faction, Type>, KeyValuePair<float, int>> ComingCache = new Dictionary<KeyValuePair<Faction, Type>, KeyValuePair<float, int>>();
 
 	private static void Enable()
@@ -61,6 +71,8 @@ internal static class CraftLoopLimit
 		{
 			Labors.Clear();
 			ComingCache.Clear();
+			HostLimits.Clear();
+			Pending.Clear();
 		});
 		NetworkBehaviour.RegisterCommandDelegate(typeof(UNetProjectCmd), SetLimitHash, InvokeSetLimit);
 		LuaInjection.AddFunction("LoopLimit", (ScriptExecutionContext context, CallbackArguments args) => DynValue.NewNumber(Get(Selected())));
@@ -261,11 +273,15 @@ end
 			int slot = number - 1;
 			button.StepValue = () =>
 			{
-				int limit = RecipeLimit(Selected(), RecipeIds(slot));
+				CraftingState shown = Selected();
+				Unanswered(shown);
+				int limit = RecipeLimit(shown, RecipeIds(slot));
 				return (limit > 0) ? limit.ToString() : "Off";
 			};
 			button.StepTooltip = () => StepTooltip(slot);
 			button.Step = (int delta) => StepRecipe(slot, delta);
+			button.StepEdit = () => EditRecipe(slot);
+			button.StepMax = MaxLimit;
 		}
 	}
 
@@ -303,7 +319,7 @@ end
 		int limit = RecipeLimit(state, ids);
 		if (limit <= 0)
 		{
-			return "Loop until stock: off. \"+\" keeps this many in stock while the queue loops.";
+			return "Loop until stock: off. \"+\" (or a click on the number to type it) keeps this many in stock while the queue loops.";
 		}
 		string text = "Loop until " + limit + " in stock";
 		RecipeInfo recipe = RowRecipe(slot);
@@ -364,11 +380,84 @@ end
 			}
 			raw = (value < 0) ? -1 : value;
 		}
+		Apply(state, slot, ids, raw);
+		return true;
+	}
+
+	// A number typed on a recipe row in place of "-" and "+" (#293), bound when typing starts to the workshop and
+	// recipes selected then: a number typed while another workshop got selected is dropped, never set on the slot of
+	// the other one. 1 and up is the limit (up to whole orders, as the signs step, at most MaxLimit), 0 (an empty
+	// field) turns it off and keeps the value for "+". From off it turns looping on and queues the recipe, as "+"
+	// does; everything goes the signs' way (Change: the host gets it). Null when the row cannot be typed in now.
+	private static Func<int, bool> EditRecipe(int slot)
+	{
+		CraftingState state = Selected();
+		CraftingStation station = CraftingStation.SelectedStation();
+		List<int> ids = RecipeIds(slot);
+		if (state == null || station == null || ids.Count == 0 || GameUi.GameUiState.Paused)
+		{
+			return null;
+		}
+		int batch = Batch(RowRecipe(slot));
+		return (int value) =>
+		{
+			if (GameUi.GameUiState.Paused || Selected() != state || CraftingStation.SelectedStation() != station || !SameIds(ids, RecipeIds(slot)))
+			{
+				return false;
+			}
+			int shown = LimitFor(state, ids[0]);
+			int next;
+			if (value <= 0)
+			{
+				// Off already: nothing to do (a workshop-wide limit is not pinned to the recipe).
+				if (shown <= 0)
+				{
+					return false;
+				}
+				next = -shown;
+			}
+			else
+			{
+				next = RoundUp(Mathf.Clamp(value, 1, MaxLimit), batch);
+				// The limit the row has already (its own or the workshop's): nothing is set or sent.
+				if (next == shown)
+				{
+					return false;
+				}
+				if (shown <= 0 && !station.Looping)
+				{
+					GameUi.GamePopupMenu.ToggleLoop();
+				}
+			}
+			Apply(state, slot, ids, next);
+			return true;
+		};
+	}
+
+	private static bool SameIds(List<int> a, List<int> b)
+	{
+		if (a.Count != b.Count)
+		{
+			return false;
+		}
+		for (int i = 0; i < a.Count; i++)
+		{
+			if (a[i] != b[i])
+			{
+				return false;
+			}
+		}
+		return true;
+	}
+
+	// Sets the row's recipes (a kit is several) to raw, and puts a recipe with a limit in the queue when it is not
+	// there yet, so the limit has something to loop.
+	private static void Apply(CraftingState state, int slot, List<int> ids, int raw)
+	{
 		foreach (int id in ids)
 		{
 			Change(state, id, raw);
 		}
-		// A recipe with a limit is put in the queue when it is not there yet, so the limit has something to loop.
 		CraftingStation selected = CraftingStation.SelectedStation();
 		if (raw > 0 && selected != null && !IsQueued(selected, ids))
 		{
@@ -378,7 +467,6 @@ end
 				GameUi.GamePopupMenu.AddToQueue(recipes[slot]);
 			}
 		}
-		return true;
 	}
 
 	private static bool IsQueued(CraftingStation station, List<int> ids)
@@ -540,6 +628,31 @@ end
 		writer.WritePackedUInt32(unchecked((uint)recipe));
 		writer.WritePackedUInt32(unchecked((uint)raw));
 		cmd.SendCommandInternal(writer, 0, "CmdSetCraftLoopLimit");
+		Pending[state] = Time.unscaledTime;
+	}
+
+	// A client: the workshop's limits as the host sent them.
+	internal static void FromHost(CraftingState state, Dictionary<int, int> limits)
+	{
+		if (state == null)
+		{
+			return;
+		}
+		HostLimits[state] = limits;
+		Pending.Remove(state);
+		SetAll(state, limits);
+	}
+
+	// A client: a change of its own the host did not answer in time goes back to the host's limits.
+	private static void Unanswered(CraftingState state)
+	{
+		if (state == null || NetworkServer.active || !Pending.TryGetValue(state, out float since) || Time.unscaledTime - since < EchoSeconds)
+		{
+			return;
+		}
+		Pending.Remove(state);
+		HostLimits.TryGetValue(state, out Dictionary<int, int> limits);
+		SetAll(state, limits);
 	}
 
 	private static void InvokeSetLimit(NetworkBehaviour obj, NetworkReader reader)
@@ -551,11 +664,18 @@ end
 		GameObject station = reader.ReadGameObject();
 		int recipe = unchecked((int)reader.ReadPackedUInt32());
 		int limit = unchecked((int)reader.ReadPackedUInt32());
-		if (station == null || !Affiliation.IsOwnedBy(station, obj.gameObject))
+		CraftingState state = (station != null) ? station.GetComponent<CraftingState>() : null;
+		if (state == null)
 		{
 			return;
 		}
-		Set(station.GetComponent<CraftingState>(), recipe, limit);
+		if (Affiliation.IsOwnedBy(station, obj.gameObject))
+		{
+			Set(state, recipe, limit);
+		}
+		// Always answered, also when refused or nothing changed (a value clamped to what it was): the client then
+		// shows the host's limits instead of what it set itself.
+		state.SetDirtyBit(DirtyBit);
 	}
 
 	// Server: whether the queue may start its first recipe. While it loops, the first recipe without a limit or whose
@@ -832,7 +952,7 @@ internal static class CraftLoopLimitReadPatch
 			int recipe = unchecked((int)reader.ReadPackedUInt32());
 			limits[recipe] = unchecked((int)reader.ReadPackedUInt32());
 		}
-		CraftLoopLimit.SetAll(__instance, limits);
+		CraftLoopLimit.FromHost(__instance, limits);
 	}
 }
 

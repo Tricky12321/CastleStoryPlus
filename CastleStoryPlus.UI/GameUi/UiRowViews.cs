@@ -101,6 +101,29 @@ internal class CsListRowView : CsItemView, IPointerEnterHandler, IPointerExitHan
 				}
 			});
 			view._counter.SetFontSize(12);
+			// A click on the value: type the number instead of pressing "+" many times (#293); it goes the way of the
+			// signs (the host gets it the same way).
+			if (button.StepEdit != null)
+			{
+				view._counter.EnableTyping(button.StepMax, () =>
+				{
+					// Bound now to what the row is of (the selected workshop and recipe), so a number typed while the
+					// selection changes goes nowhere else.
+					System.Func<int, bool> commit = button.StepEdit();
+					if (commit == null)
+					{
+						return null;
+					}
+					return (int value) =>
+					{
+						if (commit(value))
+						{
+							GameUiState.Announce();
+						}
+						CsItemViews.MarkAll();
+					};
+				});
+			}
 			CsTaskListPointer hover = view._counter.gameObject.AddComponent<CsTaskListPointer>();
 			hover.Enter = (bool on) =>
 			{

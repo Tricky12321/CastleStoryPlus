@@ -485,7 +485,7 @@ internal static class Features
 
 	public const string CraftLoopLimit = "CraftLoopLimit";
 
-	public const string CraftLoopLimitInfo = "A workshop's looping queue can loop until a stock limit per product (\"-  20  +\" on every recipe row): a recipe waits while the stockpiles hold enough of what it makes and starts again when the stock drops.";
+	public const string CraftLoopLimitInfo = "A workshop's looping queue can loop until a stock limit per product (\"-  20  +\" on every recipe row; click the number to type it): a recipe waits while the stockpiles hold enough of what it makes and starts again when the stock drops.";
 
 	public const string HordeStrength = "HordeStrength";
 
