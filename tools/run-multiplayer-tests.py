@@ -258,7 +258,7 @@ def check_skip_vote(host, client):
 
     try:
         host.wait_for("a wave countdown to skip", lambda: vote(host).get("skippable"), 60)
-        client.wait_for("the host's vote count", lambda: vote(client).get("heard") and vote(client).get("voters") == 2, 30)
+        client.wait_for("the host's vote count", lambda: vote(client).get("heard") and vote(client).get("counted") and vote(client).get("voters") == 2, 30)
     except RuntimeError:
         return False, "no vote: host %s, client %s" % (vote(host), vote(client))
     before = wave(host)

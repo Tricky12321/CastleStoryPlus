@@ -16,20 +16,24 @@ namespace CastleStoryPlus.Invasion;
 // the button, and its click called the invasion script's NextWave straight from the user interface, outside the wave
 // check that times every other wave: unguarded (an error stopped it without a trace but one line in the log, no retry,
 // no chat line, WaveGuard never saw it) and with the next wave's countdown in any state. Now:
-// - every player (host and clients) has the button; a click votes for the next wave, a second click takes the vote back;
-// - the host counts the votes: a voter is a player in the game whose release can vote (the host always); a player of an
-//   older release cannot vote and is not counted, so it cannot block a skip. The next wave comes when more than half of
-//   the voters voted (SkipVoteTally: 1 of 1, 2 of 2, 2 of 3, 3 of 4), so a host alone and single player skip at once;
+// - every player (host and clients) has the button (the mod's scoreboard, and the game's own Lua one); a click votes for
+//   the next wave, a second click takes the vote back;
+// - the host counts the votes: a voter is a player in the game whose release can vote and that has a skip button (it
+//   says so to the host once it has one, a "hello"), and the host always; a player of an older release, or one still
+//   loading, is not counted, so it cannot block a skip. The next wave comes when more than half of the voters voted
+//   (SkipVoteTally: 1 of 1, 2 of 2, 2 of 3, 3 of 4), so a host alone and single player skip at once;
 // - the wave then comes through the invasion's own wave check on the host's next slow update, as if its timer had run
 //   out: WaveGuard's guarded NextWave, so a wave that fails is handled like a timed one (tried again, logged, a line in
-//   the host's chat);
+//   the host's chat). The button does nothing while no countdown runs. A host without the invasion script known to
+//   WaveGuard (it never said it loaded) falls back to the game's own direct NextWave, so the button is never dead;
 // - the votes start again with every new wave (by its timer, a vote, the debug menu or the developer tools), and are
 //   dropped while the wave cannot be skipped (no countdown running, the game over) and when a voter leaves (which can
-//   make the votes left enough). The host sends every player the count (votes, needed, voters, the round and whether
-//   it holds that player's vote) in message 227 when it changes and every few seconds, and says in every player's chat
-//   who wants to skip ("X wants to skip to the next wave (2/3)"); a client sends its vote (on or off, for the round it
-//   saw) in message 227 too. Both only to a player whose release reads it (PeerMessages); a client shows the button
-//   only while it hears the host's count, so it has none with a host of an older release.
+//   make the votes left enough). The host sends every player the count (votes, needed, voters, the round, whether it
+//   holds that player's vote and whether that player is counted) in message 227 when it changes and every few seconds;
+//   each vote goes out at once with its voter's name, and every player's chat says who wants to skip ("X wants to skip
+//   to the next wave (2/3)"), each player once a round. A client sends its hello and its vote (on or off, for the round
+//   it saw) in message 227 too. Both only to a player whose release reads it (PeerMessages); a client votes only while
+//   it hears the host's count, so it has no working button with a host of an older release.
 // The tutorial's invasion keeps its own button ("send corruptrons", its own script).
 [Feature]
 internal static class SkipVote
@@ -50,28 +54,39 @@ internal static class SkipVote
 	// A client's own click is shown until the host's answer has had time to come.
 	private const float PendingSeconds = 1.5f;
 
-	// A client's vote: on or off, for the round it saw (0: before the host's first count).
+	// The host takes at most one vote of a player this often (a client's own clicks are further apart).
+	private const float VoteSeconds = 0.2f;
+
+	// A client not yet counted says its hello again this often.
+	private const float HelloSeconds = 3f;
+
+	// A client's message: its vote (on or off, for the round it saw; 0: before the host's first count), or its hello (it
+	// has a skip button and can vote).
 	private sealed class VoteNetMessage : MessageBase
 	{
 		public bool On;
 
 		public int Round;
 
+		public bool Hello;
+
 		public override void Serialize(NetworkWriter writer)
 		{
 			writer.Write(On);
 			writer.WritePackedUInt32((uint)Math.Max(0, Round));
+			writer.Write(Hello);
 		}
 
 		public override void Deserialize(NetworkReader reader)
 		{
 			On = reader.ReadBoolean();
 			Round = (int)reader.ReadPackedUInt32();
+			Hello = reader.ReadBoolean();
 		}
 	}
 
-	// The host's count, as one player sees it: Mine is that player's own vote; Name, when not empty, is the player that
-	// just voted (for the chat line).
+	// The host's count, as one player sees it: Mine is that player's own vote, Counted whether the host counts it as a
+	// voter; Name, when not empty, is the player that just voted (for the chat line).
 	private sealed class StateNetMessage : MessageBase
 	{
 		public int Round;
@@ -86,6 +101,8 @@ internal static class SkipVote
 
 		public bool Mine;
 
+		public bool Counted;
+
 		public string Name = string.Empty;
 
 		public override void Serialize(NetworkWriter writer)
@@ -96,6 +113,7 @@ internal static class SkipVote
 			writer.WritePackedUInt32((uint)Math.Max(0, Voters));
 			writer.Write(Skippable);
 			writer.Write(Mine);
+			writer.Write(Counted);
 			writer.Write(Name ?? string.Empty);
 		}
 
@@ -107,6 +125,7 @@ internal static class SkipVote
 			Voters = (int)reader.ReadPackedUInt32();
 			Skippable = reader.ReadBoolean();
 			Mine = reader.ReadBoolean();
+			Counted = reader.ReadBoolean();
 			Name = reader.ReadString();
 		}
 	}
@@ -120,14 +139,21 @@ internal static class SkipVote
 
 	private static int _voterCount = 1;
 
+	// The connections that said their hello (they have a skip button), and those of them gone (kept for the pruning).
+	private static readonly HashSet<NetworkConnection> Ready = new HashSet<NetworkConnection>();
+
+	private static readonly List<NetworkConnection> Gone = new List<NetworkConnection>();
+
+	// The voters already named in the chat this round, and when each player's last vote was taken.
+	private static readonly HashSet<int> Announced = new HashSet<int>();
+
+	private static readonly Dictionary<int, float> LastVote = new Dictionary<int, float>();
+
 	// Enough votes: the wave check takes the next wave on its next run.
 	private static bool _due;
 
 	// The count changed: it goes to the players at once.
 	private static bool _dirty;
-
-	// The player that just voted, for the chat lines (sent once).
-	private static string _announce;
 
 	private static readonly StateNetMessage State = new StateNetMessage();
 
@@ -155,7 +181,14 @@ internal static class SkipVote
 
 	private static bool _mine;
 
+	private static bool _counted;
+
+	private static float _nextHello;
+
 	// ---- every player
+
+	// This player has a skip button (the mod's scoreboard or the game's own Lua one) in this game.
+	private static bool _hasUi;
 
 	private static bool _wish;
 
@@ -164,10 +197,18 @@ internal static class SkipVote
 	private static void Enable()
 	{
 		Plugin.Root.AddComponent<SkipVoteDriver>();
-		GameSession.OnLevelReady(Forget);
-		GameSession.OnLeave(Forget);
-		// CastleStoryPlus.SkipVote(): the game's own (Lua) scoreboard's skip button votes too.
-		LuaInjection.AddAction("SkipVote", Click);
+		// A new level: the votes start from nothing (the button, made with the level's menus, stays known).
+		GameSession.OnLevelReady(() => Forget(false));
+		GameSession.OnLeave(() => Forget(true));
+		// CastleStoryPlus.SkipVote(): the game's own (Lua) scoreboard's skip button votes too; false: the host has no
+		// invasion script to vote in, the game's own NextWave is called instead.
+		LuaInjection.AddFunction("SkipVote", (ScriptExecutionContext context, CallbackArguments args) => DynValue.NewBoolean(Click()));
+		// CastleStoryPlus.SkipVoteUi(): the game's own scoreboard shows the skip button to every player (it can vote).
+		LuaInjection.AddFunction("SkipVoteUi", (ScriptExecutionContext context, CallbackArguments args) =>
+		{
+			HasButton();
+			return DynValue.True;
+		});
 		// CastleStoryPlus.WaveSkipDue(): the host's wave check asks whether the players voted for the next wave (once).
 		LuaInjection.AddFunction("WaveSkipDue", (ScriptExecutionContext context, CallbackArguments args) => DynValue.NewBoolean(TakeDue()));
 		// CastleStoryPlus.WaveStarting(): a wave starts (NextWave, whatever called it): the votes start again.
@@ -180,19 +221,24 @@ internal static class SkipVote
 			+ "    if CastleStoryPlus ~= nil and CastleStoryPlus.WaveStarting ~= nil then\n"
 			+ "        CastleStoryPlus.WaveStarting()\n"
 			+ "    end\n");
+		LuaInjection.AddPatch(null, "Gamemodes/invasion/invasion_ui.lua", "\tmenu.showNextWave = IsServer()\n", LuaInjection.Mode.Replace,
+			"\t---Castle Story Plus (SkipVote, #295): every player has the skip button, a vote\n"
+			+ "\tmenu.showNextWave = IsServer() or (CastleStoryPlus ~= nil and CastleStoryPlus.SkipVoteUi ~= nil and CastleStoryPlus.SkipVoteUi())\n");
 		LuaInjection.AddPatch(null, "Gamemodes/invasion/invasion_ui.lua", "\tmenu.OnNextWave = function() Picking.ResetCommandMode() NextWave() end\n", LuaInjection.Mode.Replace,
 			"\t---Castle Story Plus (SkipVote, #295): the skip button votes; the wave comes through the host's wave check\n"
-			+ "\tmenu.OnNextWave = function() Picking.ResetCommandMode() if CastleStoryPlus ~= nil and CastleStoryPlus.SkipVote ~= nil then CastleStoryPlus.SkipVote() else NextWave() end end\n");
+			+ "\tmenu.OnNextWave = function() Picking.ResetCommandMode() if not (CastleStoryPlus ~= nil and CastleStoryPlus.SkipVote ~= nil and CastleStoryPlus.SkipVote()) and IsServer() then NextWave() end end\n");
 	}
 
-	private static void Forget()
+	private static void Forget(bool leaving)
 	{
 		Tally.Clear();
 		Voters.Clear();
 		_voterCount = 1;
+		Ready.Clear();
+		Announced.Clear();
+		LastVote.Clear();
 		_due = false;
 		_dirty = false;
-		_announce = null;
 		_heardAt = -1f;
 		_round = 0;
 		_votes = 0;
@@ -200,21 +246,45 @@ internal static class SkipVote
 		_voters = 1;
 		_skippable = false;
 		_mine = false;
+		_counted = false;
+		_nextHello = 0f;
 		_wish = false;
 		_clickedAt = -100f;
+		if (leaving)
+		{
+			_hasUi = false;
+		}
 	}
 
 	// ---- what the scoreboard shows
 
 	private static bool Host => NetworkServer.active;
 
+	// The host has the invasion script to vote in (WaveGuard heard it load).
+	internal static bool Active => WaveGuard.InvasionScript != null;
+
 	// A client hears the host's count (a host of this release, in an invasion game).
 	internal static bool Heard => !Host && _heardAt >= 0f && Time.unscaledTime - _heardAt < StaleSeconds;
+
+	// A client counted by the host as a voter (it said its hello).
+	internal static bool Counted => Host || (Heard && _counted);
+
+	// This player shows a skip button (the mod's scoreboard in its vote mode): it can vote, the host may count it.
+	internal static void HasButton()
+	{
+		_hasUi = true;
+	}
 
 	// Whether this player has the button: the host always (in an invasion game), a client while it hears the count.
 	internal static bool Shown(bool server)
 	{
 		return server || Heard;
+	}
+
+	// Whether the button takes a click: a wave to skip; a host without the invasion script uses the game's own path.
+	internal static bool Clickable(bool server)
+	{
+		return Skippable || (server && !Active);
 	}
 
 	internal static bool Skippable => Host ? Tally.Skippable : _skippable;
@@ -242,15 +312,21 @@ internal static class SkipVote
 
 	// ---- this player's vote
 
-	// The button: votes, or takes the vote back.
-	internal static void Click()
+	// The button: votes, or takes the vote back. False only on a host without the invasion script to vote in: the caller
+	// makes the next wave the game's own way.
+	internal static bool Click()
 	{
+		if (Host && !Active)
+		{
+			return false;
+		}
 		float now = Time.unscaledTime;
 		if (now - _clickedAt < ClickSeconds)
 		{
-			return;
+			return true;
 		}
 		Cast(!Mine);
+		return true;
 	}
 
 	// This player's vote on or off. False when it could not be cast (no invasion countdown to skip, a host that does not
@@ -268,7 +344,7 @@ internal static class SkipVote
 			}
 			if (Tally.Cast(SkipVoteTally.HostVoter, on, Tally.Round))
 			{
-				Changed(on ? LocalName() : null);
+				Changed(SkipVoteTally.HostVoter, on ? LocalName() : null);
 			}
 			return true;
 		}
@@ -276,6 +352,12 @@ internal static class SkipVote
 		if (client == null || !client.isConnected || !Heard || !PeerMessages.HostKnows(Message))
 		{
 			return false;
+		}
+		// Casting is having a button (the developer tools vote without one); the hello goes first, on the same channel.
+		_hasUi = true;
+		if (!_counted)
+		{
+			SendHello(client);
 		}
 		client.Send(Message, new VoteNetMessage { On = on, Round = _round });
 		return true;
@@ -317,6 +399,8 @@ internal static class SkipVote
 		return messages.Type != DataType.Table || !messages.Table.Get("_isGameOver").CastToBool();
 	}
 
+	// The voters: the host and every connected player of a release that votes and that said its hello (it is in the game
+	// with a skip button; a player still loading has none yet).
 	private static void CountVoters()
 	{
 		Voters.Clear();
@@ -326,7 +410,7 @@ internal static class SkipVote
 		{
 			NetworkConnection connection = NetworkServer.connections[i];
 			// The host's own client (a local connection) is the host's vote.
-			if (connection != null && connection.hostId != -1 && connection.isConnected && PeerMessages.Knows(connection, Message))
+			if (connection != null && connection.hostId != -1 && connection.isConnected && Ready.Contains(connection) && PeerMessages.Knows(connection, Message))
 			{
 				if (Voters.Add(connection.connectionId))
 				{
@@ -335,16 +419,33 @@ internal static class SkipVote
 			}
 		}
 		_voterCount = count;
+		// The hellos of players that left.
+		Gone.Clear();
+		foreach (NetworkConnection connection in Ready)
+		{
+			if (!connection.isConnected || !NetworkServer.connections.Contains(connection))
+			{
+				Gone.Add(connection);
+			}
+		}
+		foreach (NetworkConnection connection in Gone)
+		{
+			Ready.Remove(connection);
+			LastVote.Remove(connection.connectionId);
+		}
+		Gone.Clear();
 	}
 
-	private static void Changed(string voter)
+	// The votes changed: the count goes out; a new vote is named in every player's chat, once a round per voter, and goes
+	// out at once with its name (so no player misses a name between two counts).
+	private static void Changed(int voter, string name)
 	{
 		_dirty = true;
 		Check();
-		if (voter != null && _voterCount > 1)
+		if (name != null && _voterCount > 1 && Announced.Add(voter))
 		{
-			_announce = voter;
-			Chat(voter, Tally.Count, SkipVoteTally.Needed(_voterCount));
+			Chat(name, Tally.Count, SkipVoteTally.Needed(_voterCount));
+			Broadcast(name);
 		}
 	}
 
@@ -367,44 +468,63 @@ internal static class SkipVote
 		}
 		_due = false;
 		Tally.Reset();
+		Announced.Clear();
 		_dirty = true;
 	}
 
-	// Host: a client's vote.
+	// Host: a client's hello or vote.
 	private static void HostReceived(NetworkMessage netMsg)
 	{
 		VoteNetMessage message = netMsg.ReadMessage<VoteNetMessage>();
 		NetworkConnection connection = netMsg.conn;
-		if (connection == null || WaveGuard.InvasionScript == null)
+		if (connection == null)
 		{
 			return;
 		}
-		Check();
+		if (message.Hello)
+		{
+			if (Ready.Add(connection))
+			{
+				_dirty = true;
+			}
+			return;
+		}
+		if (WaveGuard.InvasionScript == null)
+		{
+			return;
+		}
 		int voter = connection.connectionId;
+		float now = Time.unscaledTime;
+		if (LastVote.TryGetValue(voter, out float last) && now - last < VoteSeconds)
+		{
+			return;
+		}
+		LastVote[voter] = now;
+		Check();
 		if (Voters.Contains(voter) && Tally.Cast(voter, message.On, message.Round))
 		{
-			Changed(message.On ? PlayerName(connection) : null);
+			Changed(voter, message.On ? PlayerName(connection) : null);
 		}
 		// The player gets the count back in any case, so its button shows what counts.
 		_dirty = true;
 	}
 
-	// Host: the count to every player that reads it, each with its own vote.
-	private static void Broadcast()
+	// Host: the count to every player that reads it, each with its own vote; name: a voter to name in the chat.
+	private static void Broadcast(string name)
 	{
 		State.Round = Tally.Round;
 		State.Votes = Tally.Count;
 		State.Needed = SkipVoteTally.Needed(_voterCount);
 		State.Voters = _voterCount;
 		State.Skippable = Tally.Skippable;
-		State.Name = _announce ?? string.Empty;
-		_announce = null;
+		State.Name = name ?? string.Empty;
 		for (int i = 0; i < NetworkServer.connections.Count; i++)
 		{
 			NetworkConnection connection = NetworkServer.connections[i];
 			if (connection != null && connection.hostId != -1)
 			{
 				State.Mine = Tally.Has(connection.connectionId);
+				State.Counted = Voters.Contains(connection.connectionId);
 				PeerMessages.Send(connection, Message, State);
 			}
 		}
@@ -427,10 +547,18 @@ internal static class SkipVote
 		_voters = Math.Max(1, message.Voters);
 		_skippable = message.Skippable;
 		_mine = message.Mine;
+		_counted = message.Counted;
 		if (!string.IsNullOrEmpty(message.Name) && _voters > 1)
 		{
 			Chat(message.Name, _votes, _needed);
 		}
+	}
+
+	// A client with a skip button tells a host that hears it: it is to be counted.
+	private static void SendHello(NetworkClient client)
+	{
+		_nextHello = Time.unscaledTime + HelloSeconds;
+		client.Send(Message, new VoteNetMessage { Hello = true, Round = _round });
 	}
 
 	// ---- names and the chat
@@ -491,7 +619,7 @@ internal static class SkipVote
 			{
 				_dirty = false;
 				_nextBroadcast = now + BroadcastSeconds;
-				Broadcast();
+				Broadcast(null);
 			}
 			return;
 		}
@@ -499,6 +627,7 @@ internal static class SkipVote
 		{
 			_server = false;
 			Tally.Clear();
+			Ready.Clear();
 			_due = false;
 		}
 		NetworkClient client = (UNetManager.instance != null) ? UNetManager.instance.LocalNetworkClient : null;
@@ -511,11 +640,18 @@ internal static class SkipVote
 		{
 			_client = client;
 			_heardAt = -1f;
+			_counted = false;
+			_nextHello = 0f;
 			if (client.handlers.ContainsKey(Message))
 			{
 				client.UnregisterHandler(Message);
 			}
 			client.RegisterHandler(Message, ModMessages.Guard("SkipVote", ClientReceived));
+		}
+		// Not counted yet: the hello, once this player has a button and hears a host that reads it (again until counted).
+		if (_hasUi && !_counted && Heard && Time.unscaledTime >= _nextHello && PeerMessages.HostKnows(Message))
+		{
+			SendHello(client);
 		}
 	}
 }

@@ -601,9 +601,17 @@ end
 			next.SetLabel(_skipText);
 			if (_voteMode)
 			{
-				// A vote for the next wave (at once for a host alone); the wave comes through the host's wave check (#295).
-				next.OnClick = (bool shift, bool ctrl) => Invasion.SkipVote.Click();
+				// A vote for the next wave (at once for a host alone); the wave comes through the host's wave check (#295). A
+				// host without the invasion script to vote in makes it the game's own way, so the button is never dead.
+				next.OnClick = (bool shift, bool ctrl) =>
+				{
+					if (!Invasion.SkipVote.Click())
+					{
+						NextWave();
+					}
+				};
 				_skipButton = next;
+				Invasion.SkipVote.HasButton();
 			}
 			else
 			{
@@ -906,7 +914,7 @@ end
 		int needed = Invasion.SkipVote.Needed;
 		int voters = Invasion.SkipVote.VoterCount;
 		bool mine = Invasion.SkipVote.Mine;
-		bool enabled = Invasion.SkipVote.Skippable;
+		bool enabled = Invasion.SkipVote.Clickable(server);
 		if (votes == _skipVotes && needed == _skipNeeded && voters == _skipVoters && mine == _skipMine && enabled == _skipEnabled)
 		{
 			return;

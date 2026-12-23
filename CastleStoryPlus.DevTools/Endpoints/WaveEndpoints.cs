@@ -19,7 +19,7 @@ internal static class WaveEndpoints
 	{
 		routes.Add(new Route("GET", "/api/wave", "The host's invasion waves: wave number, the timer (running, seconds left), the wave check (runs, last run), WaveGuard's failures and the update handler errors of this game", Get));
 		routes.Add(new Route("POST", "/api/wave/next", "Makes the next wave now with the invasion script's own NextWave (host); answers the error it threw, if any", Next));
-		routes.Add(new Route("GET", "/api/wave/skipvote", "The vote to skip to the next wave as this player sees it (#295): shown, skippable, votes, needed, voters, round, this player's own vote; a client: whether it hears the host's count", SkipVoteGet));
+		routes.Add(new Route("GET", "/api/wave/skipvote", "The vote to skip to the next wave as this player sees it (#295): shown, skippable, votes, needed, voters, round, this player's own vote; a client: whether it hears the host's count and whether the host counts it as a voter", SkipVoteGet));
 		routes.Add(new Route("POST", "/api/wave/skipvote", "Casts this player's vote to skip to the next wave (on=true) or takes it back (on=false), as the scoreboard's button does; answers whether it was cast and the vote as this player then sees it", SkipVotePost)
 		{
 			Parameters = "on (true/false, default true)"
@@ -93,7 +93,7 @@ internal static class WaveEndpoints
 	private static object SkipVoteGet(ApiRequest request)
 	{
 		bool host = NetworkServer.active;
-		return Obj("host", host, "invasion", WaveGuard.InvasionScript != null, "shown", SkipVote.Shown(host), "heard", SkipVote.Heard, "skippable", SkipVote.Skippable, "votes", SkipVote.Votes, "needed", SkipVote.Needed, "voters", SkipVote.VoterCount, "round", SkipVote.Round, "mine", SkipVote.Mine);
+		return Obj("host", host, "invasion", WaveGuard.InvasionScript != null, "shown", SkipVote.Shown(host), "heard", SkipVote.Heard, "counted", SkipVote.Counted, "skippable", SkipVote.Skippable, "votes", SkipVote.Votes, "needed", SkipVote.Needed, "voters", SkipVote.VoterCount, "round", SkipVote.Round, "mine", SkipVote.Mine);
 	}
 
 	private static object SkipVotePost(ApiRequest request)
