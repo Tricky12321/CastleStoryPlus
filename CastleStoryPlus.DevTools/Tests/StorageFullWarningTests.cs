@@ -40,6 +40,9 @@ internal static class StorageFullWarningTests
 		CleanUpGoal stoneGoal = stone.GetOrAddComponent<CleanUpGoal>();
 		AIError error = SharedWorkException<Exceptions.NoCorrespondingStorage>.Get.Problem;
 		t.True(StorageFullWarning.AnyStockpileWithRoom(builder.faction, Factory.Peek(RawResources.RawStone)), "The new pallet is not seen as a stockpile with room for stone");
+		// The builder's own search finds the new pallet once its knowledge of the area has it (a moment after it is built).
+		GameObject stonePeek = Factory.Peek(RawResources.RawStone);
+		yield return t.Until(() => builder.BestRecepteurToStore(stonePeek) != null, 20f, "the builder to find the new pallet for stone");
 
 		// Empty hands and a pallet with room: the error (as the game would give it) is not counted.
 		int counted = StorageFullWarning.Counted;
