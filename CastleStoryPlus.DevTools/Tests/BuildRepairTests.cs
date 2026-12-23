@@ -9,6 +9,7 @@ using Brix.Game.Semantique;
 using Brix.Input;
 using Brix.Legacy;
 using Brix.Lifecycle.Pooling;
+using CastleStoryPlus.Core;
 using CastleStoryPlus.DevTools.Building;
 using CastleStoryPlus.DevTools.Endpoints;
 using CastleStoryPlus.DevTools.Pathing;
@@ -100,6 +101,35 @@ internal static class BuildRepairTests
 		t.True(sawGoal, "The repair zone never made a repair task for the door");
 		t.Record("gameSeconds", Mathf.Round(Time.time - started));
 		t.Record("doorHealthAfter", health.CurrentHP + "/" + health.MaxHP);
+	}
+
+	[GameTest("Repairs", "An open door lets its team through but never a corruptron (DoorsKeepEnemiesOut)", TimeoutSeconds = 90f)]
+	private static IEnumerator OpenDoorKeepsCorruptronsOut(TestContext t)
+	{
+		t.True(Plugin.IsEnabled(Features.DoorsKeepEnemiesOut), "DoorsKeepEnemiesOut is off");
+		XYZ site = Scenario.Site(t, 8, 6);
+		BuildProject build = Scenario.BuildProject(t, site);
+		Porte door = null;
+		yield return Scenario.Building(t, Blueprints.Door, site, build, made => door = made.GetComponent<Porte>());
+		t.NotNull(door, "The door");
+		Labor worker = Scenario.Bricktron(t, Occupation.Type.Builder, TaskTests.StandNear(t, site));
+		Labor corruptron = Scenario.Corruptron(t, TaskTests.StandNear(t, site));
+		yield return t.Frames(5);
+		t.True(door.CanPassThrough(worker.gameObject), "A closed door does not let its own team through");
+		t.False(door.CanPassThrough(corruptron.gameObject), "A closed door lets a corruptron through");
+		door.ForceOpen();
+		t.Cleanup(() =>
+		{
+			if (door != null)
+			{
+				door.AutomateDoor();
+			}
+		});
+		yield return t.Frames(2);
+		t.True(door.IsOpen(), "The door did not open");
+		t.True(door.CanPassThrough(worker.gameObject), "An open door does not let its own team through");
+		t.False(door.CanPassThrough(corruptron.gameObject), "An open door lets a corruptron through");
+		t.True(door.CanSearchThrough(corruptron.gameObject), "A corruptron's route no longer goes through the door it can break");
 	}
 
 	[GameTest("Repairs", "A door being hit gets no repair task until it has not been hit for a while: a repairer would open it to the attackers", TimeoutSeconds = 120f)]

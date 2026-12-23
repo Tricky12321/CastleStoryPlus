@@ -5,6 +5,7 @@ All changes compared to the original Castle Story game. Every entry has one tag:
 
 ## Unreleased
 
+- [FIX] **An open door no longer lets corruptrons in (`DoorsKeepEnemiesOut`):** a door opens for its own team when one of them steps into it and stays open while anyone stands in it, and an open door let everyone through, so corruptrons walked in behind a worker or through a door a worker was repairing (reported in single player). A door, open or closed, now never lets corruptrons or other AI enemies of its team through: they stop in front of it and break it, as a closed one. Enemy players (Conquest) keep the game's rule. Both editions.
 - [FIX] **Corruptrons no longer walk in through a door a worker opened to repair it (`DoorRepair`, `AutoRepair`):** a damaged door got a repair task at once, also while enemies were hitting it. The repairer steps into the door's opening, which opens the door for them (it is their team's) and keeps it open while anyone stands in it, so the corruptrons hitting the door walked in. A door hit in the last 20 seconds now gets no repair task, from auto repair or a repair zone, as auto repair already did for blocks.
 ## 0.12.3 — 2026-12-23
 
