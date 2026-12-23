@@ -103,7 +103,7 @@ internal static class BuildRepairTests
 		t.Record("doorHealthAfter", health.CurrentHP + "/" + health.MaxHP);
 	}
 
-	[GameTest("Repairs", "An open door lets its team through but never a corruptron (DoorsKeepEnemiesOut)", TimeoutSeconds = 90f)]
+	[GameTest("Repairs", "An open door lets its team through but never an enemy, a corruptron (DoorsKeepEnemiesOut)", TimeoutSeconds = 90f)]
 	private static IEnumerator OpenDoorKeepsCorruptronsOut(TestContext t)
 	{
 		t.True(Plugin.IsEnabled(Features.DoorsKeepEnemiesOut), "DoorsKeepEnemiesOut is off");

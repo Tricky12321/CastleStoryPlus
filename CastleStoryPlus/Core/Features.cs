@@ -277,7 +277,7 @@ internal static class Features
 
 	public const string DoorsKeepEnemiesOut = "DoorsKeepEnemiesOut";
 
-	public const string DoorsKeepEnemiesOutInfo = "An open door never lets corruptrons (or other AI enemies) through: they stop in front of it and have to break it, as a closed one. Before, a door a worker held open (walking through, or standing in it for a repair) let them walk in. Enemy players keep the game's rule.";
+	public const string DoorsKeepEnemiesOutInfo = "An open door never lets enemies through (corruptrons, and enemy players' units in Conquest): they stop in front of it and have to break it, as a closed one. Before, a door a worker held open (walking through, or standing in it for a repair) let them walk in.";
 
 	public const string Market = "Market";
 
