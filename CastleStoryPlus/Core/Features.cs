@@ -397,7 +397,7 @@ internal static class Features
 
 	public const string Ladders = "Ladders";
 
-	public const string LaddersInfo = "Wood ladder in the build menu (wood group): bricktrons climb it straight up and down, slower than stairs ([Ladders] ClimbSpeed, RouteCost) and only with free hands or a bag.";
+	public const string LaddersInfo = "Wood ladder in the build menu (wood group): bricktrons climb it straight up and down, slower than stairs ([Ladders] ClimbSpeed, RouteCost) and only with free hands or a bag. Only the players' own units use ladders, never corruptrons.";
 
 	public const string Roads = "Roads";
 
