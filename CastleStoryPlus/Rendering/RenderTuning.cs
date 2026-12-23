@@ -10,10 +10,9 @@ namespace CastleStoryPlus.Rendering;
 // sun's shadow maps were drawn out to the shadow distance and drew every tree and piece of terrain in that range
 // again, most of them far outside the screen (at 2560 x 1440 that was about half of all vertices drawn).
 // - [RenderTuning] ShadowDistance and MaxShadowCascades are limits on the quality level's own shadow distance and
-//   cascades, never raised above them: the player's quality level decides (Ultra: 150 blocks in 4 cascades, Very High
-//   70 in 2, lower levels less), and a lower limit trades sharpness for speed. ShadowDistance 150 is Ultra's own; the
-//   cascades are the level's own by default (they were held at 2 before, also on Ultra, so shadows near the camera
-//   were blurrier than the level's; the old key ShadowCascades is not read any more). Kept while the game runs, also
+//   cascades, never raised above them: the quality level decides (the game's single level, Standard: 400 blocks in 4
+//   cascades), and a lower limit trades sharpness for speed. ShadowDistance is 150 by default; the cascades are the
+//   level's own by default (they were held at 2 before, so shadows near the camera were blurrier than the level's; the old key ShadowCascades is not read any more). Kept while the game runs, also
 //   after the graphics options change the quality level. 0 leaves the game's own value.
 // - OffscreenShadows: a tree or piece of terrain only casts a shadow when the shadow can land on the screen: its
 //   bounds, stretched along the sun's light as far as its shadow reaches (its height over the sun's slope, at least
@@ -103,8 +102,8 @@ internal class RenderTuning : MonoBehaviour
 
 	private static void Enable()
 	{
-		ShadowDistance = Plugin.Cfg.Bind("RenderTuning", "ShadowDistance", 150f, new ConfigDescription("At most this far from the camera shadows are drawn, in blocks; never further than the quality level's own distance (Ultra 150, Very High 70, lower levels less). 0 keeps the quality level's value.", new AcceptableValueRange<float>(0f, 1000f)));
-		MaxShadowCascades = Plugin.Cfg.Bind("RenderTuning", "MaxShadowCascades", 0, new ConfigDescription("At most this many shadow cascades: 1 (none), 2 or 4; never more than the quality level's own (Ultra 4, High and Very High 2). More is sharper near the camera and costs a drawing of the shadow casters each. 0 keeps the quality level's value.", new AcceptableValueList<int>(0, 1, 2, 4)));
+		ShadowDistance = Plugin.Cfg.Bind("RenderTuning", "ShadowDistance", 150f, new ConfigDescription("At most this far from the camera shadows are drawn, in blocks; never further than the quality level's own distance (Standard: 400). 0 keeps the quality level's value.", new AcceptableValueRange<float>(0f, 1000f)));
+		MaxShadowCascades = Plugin.Cfg.Bind("RenderTuning", "MaxShadowCascades", 0, new ConfigDescription("At most this many shadow cascades: 1 (none), 2 or 4; never more than the quality level's own (Standard: 4). More is sharper near the camera and costs a drawing of the shadow casters each. 0 keeps the quality level's value.", new AcceptableValueList<int>(0, 1, 2, 4)));
 		OffscreenShadows = Plugin.Cfg.Bind("RenderTuning", "OffscreenShadows", true, "Trees and terrain only cast a shadow when it can land on the screen, instead of every one within the shadow distance being drawn into the shadow maps.");
 		ShadowReach = Plugin.Cfg.Bind("RenderTuning", "ShadowReach", 40f, new ConfigDescription("How far at least, in blocks along the sun's light, a tree or piece of terrain outside the screen may be and still cast a shadow onto it (further when its own height and a low sun make its shadow longer, up to the shadow distance).", new AcceptableValueRange<float>(0f, 400f)));
 		Margin = Plugin.Cfg.Bind("RenderTuning", "Margin", 4f, new ConfigDescription("Extra blocks round each tree and piece of terrain for that test, so shadows do not pop in when the camera turns fast.", new AcceptableValueRange<float>(0f, 50f)));

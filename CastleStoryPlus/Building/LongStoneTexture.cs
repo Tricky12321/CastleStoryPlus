@@ -52,8 +52,6 @@ internal static class LongStoneTexture
 
 	private static Texture _normalsSource;
 
-	private static bool _refreshWaiting;
-
 	private sealed class Painted
 	{
 		public List<Face> Faces;
@@ -129,9 +127,8 @@ internal static class LongStoneTexture
 		_diffuse = TextureReadBack.Read(diffuse, linear: false, mipmaps: false);
 		_normals = TextureReadBack.Read(normals, linear: true, mipmaps: false);
 		int reduction = Mathf.Max(TextureReadBack.Reduction(diffuse), TextureReadBack.Reduction(normals));
-		if (reduction > 0 && !_refreshWaiting)
+		if (reduction > 0)
 		{
-			_refreshWaiting = true;
 			TextureReadBack.Later((TextureReadBack.Reduction(diffuse) >= TextureReadBack.Reduction(normals)) ? diffuse : normals, reduction, Refresh);
 		}
 	}
@@ -139,7 +136,6 @@ internal static class LongStoneTexture
 	// Every brick shape's textures painted again from the game's, read again at the quality level's resolution.
 	private static void Refresh()
 	{
-		_refreshWaiting = false;
 		if (_diffuseSource == null || _normalsSource == null)
 		{
 			return;

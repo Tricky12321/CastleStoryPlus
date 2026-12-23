@@ -131,6 +131,10 @@ internal static class LitMaterials
 		else
 		{
 			Shader shader = Shader.Find("Legacy Shaders/Specular") ?? Shader.Find("Legacy Shaders/Diffuse") ?? Shader.Find("Diffuse");
+			if (shader == null)
+			{
+				return null;
+			}
 			material = new Material(shader);
 			if (material.HasProperty("_Color"))
 			{

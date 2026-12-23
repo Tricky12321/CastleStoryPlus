@@ -30,8 +30,6 @@ namespace CastleStoryPlus.Performance;
 //   light's shadow is a cube map drawn every frame, for a few pixels there). Which lights are hidden: WardLightRules.
 // The wards' own scripts, glow and rotation animation, sounds, attacks and their fire and overheat particles are not
 // touched (those only lose their shadow).
-// The distance and light limits only apply below the highest quality level: on it (the player asked for the most
-// detail) every ward keeps its aura, particles, light and shadow at any distance, and only the glow parts' shadows go.
 // Setting [Performance] WardEffects off puts everything back as the game has it; setting it on looks up the wards again.
 [Feature(Features.FrameSavers, Features.FrameSaversInfo)]
 internal static class WardEffects
@@ -126,9 +124,9 @@ internal static class WardEffects
 
 	private static void Enable()
 	{
-		Enabled = Plugin.Cfg.Bind("Performance", "WardEffects", true, "Wards cast no shadow from their gems, auras and particles, and below the highest quality level hide aura, particles, light and shadow far from the camera (see WardEffectsDistance and WardMaxLights; lanterns keep their light while LanternsAlwaysLit is on). Off: the game's own wards.");
-		EffectDistance = Plugin.Cfg.Bind("Performance", "WardEffectsDistance", 70f, new ConfigDescription("Blocks from the camera beyond which a ward's aura, particles, light and shadow are hidden (a few pixels there), below the highest quality level. Lanterns keep their light (without its shadow) while LanternsAlwaysLit is on. 0 keeps them at any distance.", new AcceptableValueRange<float>(0f, 1000f)));
-		MaxLights = Plugin.Cfg.Bind("Performance", "WardMaxLights", 12, new ConfigDescription("How many wards' lights are visible at once, the nearest to the camera first, below the highest quality level. Lanterns are not limited and do not count while LanternsAlwaysLit is on. 0 shows all of them.", new AcceptableValueRange<int>(0, 200)));
+		Enabled = Plugin.Cfg.Bind("Performance", "WardEffects", true, "Wards cast no shadow from their gems, auras and particles, and hide aura, particles, light and shadow far from the camera (see WardEffectsDistance and WardMaxLights; lanterns keep their light while LanternsAlwaysLit is on). Off: the game's own wards.");
+		EffectDistance = Plugin.Cfg.Bind("Performance", "WardEffectsDistance", 70f, new ConfigDescription("Blocks from the camera beyond which a ward's aura, particles, light and shadow are hidden (a few pixels there). Lanterns keep their light (without its shadow) while LanternsAlwaysLit is on. 0 keeps them at any distance.", new AcceptableValueRange<float>(0f, 1000f)));
+		MaxLights = Plugin.Cfg.Bind("Performance", "WardMaxLights", 12, new ConfigDescription("How many wards' lights are visible at once, the nearest to the camera first. Lanterns are not limited and do not count while LanternsAlwaysLit is on. 0 shows all of them.", new AcceptableValueRange<int>(0, 200)));
 		LanternsAlwaysLit = Plugin.Cfg.Bind("Performance", "LanternsAlwaysLit", true, "Lantern wards' lights stay lit at night at any distance from the camera (beyond WardEffectsDistance without their shadow) and do not count toward WardMaxLights (which then limits the other wards' lights). Off: lanterns are hidden like other wards' lights.");
 		GameSession.OnLeave(Entries.Clear);
 		Plugin.Root.AddComponent<WardEffectsTick>();
@@ -280,17 +278,6 @@ internal static class WardEffects
 		}
 	}
 
-	// Whether the player picked the highest quality level (Ultra).
-	internal static bool TopQuality()
-	{
-		return QualitySettings.GetQualityLevel() >= QualitySettings.names.Length - 1;
-	}
-
-	// The limits in force: none on the highest quality level.
-	internal static float ActiveEffectDistance => TopQuality() ? 0f : EffectDistance.Value;
-
-	internal static int ActiveMaxLights => TopQuality() ? 0 : MaxLights.Value;
-
 	internal static void Tick()
 	{
 		if (!Enabled.Value)
@@ -320,7 +307,7 @@ internal static class WardEffects
 			return;
 		}
 		Vector3 eye = camera.transform.position;
-		float far = ActiveEffectDistance;
+		float far = EffectDistance.Value;
 		Ticked.Clear();
 		Lights.Clear();
 		List<WardController> gone = null;
@@ -356,7 +343,7 @@ internal static class WardEffects
 		{
 			_hidden = new bool[Lights.Count * 2];
 		}
-		WardLightRules.Choose(Lights, ActiveMaxLights, LanternsAlwaysLit.Value, _hidden, Ranked);
+		WardLightRules.Choose(Lights, MaxLights.Value, LanternsAlwaysLit.Value, _hidden, Ranked);
 		for (int i = 0; i < Ticked.Count; i++)
 		{
 			HideLight(Ticked[i], _hidden[i]);

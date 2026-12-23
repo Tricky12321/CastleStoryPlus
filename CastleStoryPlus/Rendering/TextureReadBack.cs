@@ -118,12 +118,21 @@ internal static class TextureReadBack
 		return (texture2D != null) ? texture2D.mipmapCount : 1;
 	}
 
-	// A copy just made from the picture while it was not at full size: rebuild runs (once) when it is again.
+	// A copy just made from the picture while it was not at full size: rebuild runs (once) when it is again. The same
+	// picture and rebuild waiting already is not added twice.
 	internal static void Later(Texture source, int reduction, Action rebuild)
 	{
 		if (source == null || reduction <= 0 || rebuild == null)
 		{
 			return;
+		}
+		foreach (Pending waiting in Waiting)
+		{
+			if (waiting.Source == source && waiting.Rebuild == rebuild)
+			{
+				waiting.Reduction = Mathf.Min(waiting.Reduction, reduction);
+				return;
+			}
 		}
 		if (Waiting.Count == 0)
 		{

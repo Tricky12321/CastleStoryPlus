@@ -8,7 +8,7 @@ namespace CastleStoryPlus.Rendering;
 // The graphics options set the quality level first (Unity then takes the level's own shadows and shadow resolution)
 // and then the player's shadow quality and resolution through CameraEffectsManager, whose setters only pass a value on
 // when it differs from the one they hold. Options applied again with another quality level but the same shadow
-// choices so kept the level's shadows (Low: none at all; Ultra: soft at very high resolution) instead of the ones the
+// choices so kept the level's own shadows instead of the ones the
 // options show, until the next map loaded. After the game applied the options, the player's shadow quality and
 // resolution are set again. The game has the same flaw on 5.6.
 [Feature]
