@@ -81,6 +81,8 @@ internal static class HordeSync
 	{
 		HordeSettings.ResetToLocal();
 		_nextBroadcast = 0f;
+		// A change made outside the lobby's rows (DevTools, the old panel) shows in them too.
+		UI.NativeLobbyRows.RefreshOpen();
 		Plugin.Log.LogInfo("HordeLobby: crystals together " + HordeSettings.CurrentCrystalsTogether + ", shared storage " + HordeSettings.CurrentSharedStorage + ", strength " + HordeSettings.CurrentStrengthMultiplier + "x + " + HordeSettings.CurrentPerPlayerStrength + " per player, separate colours " + HordeSettings.CurrentSeparateColours + ", shared buildings " + HordeSettings.CurrentSharedBuildings + ", army size x" + HordeSettings.CurrentArmySize);
 	}
 
@@ -143,7 +145,8 @@ internal static class HordeSync
 			}
 			return;
 		}
-		if (!_received || crystals != HordeSettings.CurrentCrystalsTogether || storage != HordeSettings.CurrentSharedStorage || Math.Abs(strength - HordeSettings.CurrentStrengthMultiplier) > 0.001f || separate != HordeSettings.CurrentSeparateColours || Math.Abs(perPlayer - HordeSettings.CurrentPerPlayerStrength) > 0.001f || buildings != HordeSettings.CurrentSharedBuildings || armySize != HordeSettings.CurrentArmySize)
+		bool changed = !_received || crystals != HordeSettings.CurrentCrystalsTogether || storage != HordeSettings.CurrentSharedStorage || Math.Abs(strength - HordeSettings.CurrentStrengthMultiplier) > 0.001f || separate != HordeSettings.CurrentSeparateColours || Math.Abs(perPlayer - HordeSettings.CurrentPerPlayerStrength) > 0.001f || buildings != HordeSettings.CurrentSharedBuildings || armySize != HordeSettings.CurrentArmySize;
+		if (changed)
 		{
 			Plugin.Log.LogInfo("HordeLobby: the host's Invasion settings: crystals together " + crystals + ", shared storage " + storage + ", strength " + strength + "x + " + perPlayer + " per player, separate colours " + separate + ", shared buildings " + buildings + ", army size x" + armySize);
 		}
@@ -161,6 +164,11 @@ internal static class HordeSync
 			HordeSettings.OptedOutFactions.Clear();
 			HordeSettings.OptedOutFactions.UnionWith(optedOut);
 			SharedStorage.RefreshCounters();
+		}
+		if (changed)
+		{
+			// The lobby's rows show the host's new values (the game draws them again only on its own signals).
+			UI.NativeLobbyRows.RefreshOpen();
 		}
 	}
 }
