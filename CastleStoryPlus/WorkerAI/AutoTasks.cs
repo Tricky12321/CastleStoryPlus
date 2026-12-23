@@ -415,9 +415,14 @@ internal sealed class AutoTasks : MonoBehaviour
 [HarmonyPatch(typeof(UNetGroupe), nameof(UNetGroupe.CmdDelete))]
 internal static class AutoTasksDeletePatch
 {
-	// Never in the way of the game's own delete.
-	private static void Prefix(GameObject instance)
+	// Never in the way of the game's own delete. A delete an earlier prefix refused (BaseJobsNoDeletePatch: the base's
+	// own jobs) deletes nothing, so the task stays automatic.
+	private static void Prefix(GameObject instance, bool __runOriginal)
 	{
+		if (!__runOriginal)
+		{
+			return;
+		}
 		try
 		{
 			AutoTasks.Deleting(instance);

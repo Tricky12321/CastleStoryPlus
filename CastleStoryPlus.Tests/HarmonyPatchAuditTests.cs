@@ -313,9 +313,13 @@ public class HarmonyPatchAuditTests
 		const BindingFlags constants = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 		int first = (short)registry.GetField("First", constants).GetRawConstantValue();
 		int last = (short)registry.GetField("Last", constants).GetRawConstantValue();
+		// ModMessageRange (the range itself) and MessageVersionRules (the last id each release reads) hold message numbers
+		// that are bounds, not messages of their own.
+		Type range = ModAssembly.GetType("CastleStoryPlus.Multiplayer.ModMessageRange", false);
+		Type versions = ModAssembly.GetType("CastleStoryPlus.Multiplayer.MessageVersionRules", false);
 		foreach (Type type in LoadableTypes(ModAssembly))
 		{
-			if (type == registry)
+			if (type == registry || type == range || type == versions)
 			{
 				continue;
 			}
