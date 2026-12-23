@@ -59,6 +59,13 @@ internal sealed class UiButton : UiItem
 
 	public Func<string> StepTooltip;
 
+	// Where the button is drawn as a row with a Step: a click on the value lets the player type a number (#293) from
+	// 0 (an empty field: off) to StepMax, given here when typing ends; true when the value changed. Null: the value
+	// cannot be typed.
+	public Func<int, bool> StepSet;
+
+	public int StepMax;
+
 	// Left click with Shift and Ctrl.
 	public Action<bool, bool> OnClick;
 

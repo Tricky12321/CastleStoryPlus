@@ -124,9 +124,32 @@ internal static class UiTheme
 
 // A value with "-" and "+" beside it in the newer look: yellow signs on a faint strip that lightens under the mouse,
 // the value white in the middle. step is called with -1 or +1 (with Shift held: -10 or +10, as the game's own).
+// With EnableTyping a click on the value turns it into a field to type a number in (#293): digits only, starting with
+// the value shown (empty while "Off"); Enter or a click elsewhere gives it to the counter's owner, Escape leaves the
+// value as it was. While the field has the keyboard the game's key bindings are off (as in CsInputView), so typing
+// does not move the camera or open menus; they come back a frame after typing ends, so the Enter or Escape that ends
+// it is not also taken by the game.
 internal class UiCounter : MonoBehaviour
 {
 	private UnityEngine.UI.Text _value;
+
+	private UnityEngine.UI.InputField _field;
+
+	private System.Action<int> _typed;
+
+	private int _max;
+
+	// The field is shown and being typed in.
+	private bool _editing;
+
+	// The game's key bindings are off.
+	private bool _keysOff;
+
+	private int _editFrame;
+
+	private int _keysBackFrame;
+
+	private bool _hideField;
 
 	public static UiCounter Create(Transform parent, float width, System.Action<int> step)
 	{
@@ -182,5 +205,169 @@ internal class UiCounter : MonoBehaviour
 	public void SetFontSize(int size)
 	{
 		_value.fontSize = size;
+		if (_field != null)
+		{
+			_field.textComponent.fontSize = size;
+			((UnityEngine.UI.Text)_field.placeholder).fontSize = size;
+		}
+	}
+
+	// A click on the value lets the player type a number from 0 (an empty field: off) to max; typed is told it when
+	// typing ends with Enter or a click elsewhere (not with Escape).
+	public void EnableTyping(int max, System.Action<int> typed)
+	{
+		_max = Mathf.Max(0, max);
+		_typed = typed;
+		if (_field != null)
+		{
+			_field.characterLimit = TypedNumber.Digits(_max);
+			return;
+		}
+		// The value takes the click (it went to the strip before, which did nothing with it), so a click on it does
+		// not reach a row under the counter either (a recipe row queues its recipe on a click).
+		_value.raycastTarget = true;
+		_value.gameObject.AddComponent<UiCounterValueClick>().Counter = this;
+		_field = CastleStoryPlus.UI.UiKit.CreateInputField(_value.transform, "Off", 0f);
+		_field.gameObject.name = "Typed";
+		_field.GetComponent<UnityEngine.UI.LayoutElement>().ignoreLayout = true;
+		CastleStoryPlus.UI.UiKit.SetRect((RectTransform)_field.transform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+		UnityEngine.UI.Image background = _field.GetComponent<UnityEngine.UI.Image>();
+		UiTheme.Round(background, new Color(0f, 0f, 0f, 0.55f), UiTheme.SlotRadius);
+		foreach (UnityEngine.UI.Text text in new[] { _field.textComponent, (UnityEngine.UI.Text)_field.placeholder })
+		{
+			text.font = LuaUi.LuiStyle.Bold;
+			text.fontSize = _value.fontSize;
+			text.alignment = TextAnchor.MiddleCenter;
+			text.horizontalOverflow = HorizontalWrapMode.Overflow;
+			CastleStoryPlus.UI.UiKit.SetRect(text.rectTransform, Vector2.zero, Vector2.one, Vector2.zero, Vector2.zero);
+		}
+		_field.textComponent.color = LuaUi.LuiStyle.White;
+		_field.caretColor = LuaUi.LuiStyle.CastleYellow;
+		_field.selectionColor = new Color(1f, 197f / 255f, 10f / 255f, 0.4f);
+		_field.characterLimit = TypedNumber.Digits(_max);
+		_field.onValidateInput = (string text, int index, char added) => TypedNumber.Digit(added);
+		_field.onEndEdit.AddListener(EndEdit);
+		_field.gameObject.SetActive(false);
+	}
+
+	internal void BeginEdit()
+	{
+		if (_field == null || _editing || GameUiState.Paused)
+		{
+			return;
+		}
+		_editing = true;
+		_hideField = false;
+		_editFrame = Time.frameCount;
+		_field.text = TypedNumber.Prefill(_value.text);
+		_value.enabled = false;
+		_field.gameObject.SetActive(true);
+		SetKeysOff(true);
+		// Focused, the field selects its text, so what is typed replaces the value.
+		_field.Select();
+		_field.ActivateInputField();
+	}
+
+	// Enter, Escape or the field losing the keyboard.
+	private void EndEdit(string text)
+	{
+		if (!_editing)
+		{
+			return;
+		}
+		bool cancelled = UnityEngine.Input.GetKeyDown(KeyCode.Escape);
+		Finish();
+		if (!cancelled && _typed != null)
+		{
+			_typed(TypedNumber.Parse(text, _max));
+		}
+	}
+
+	private void Finish()
+	{
+		_editing = false;
+		_value.enabled = true;
+		// The field is hidden in the next Update, not from inside its own end-of-editing event.
+		_hideField = true;
+		_keysBackFrame = Time.frameCount + 1;
+	}
+
+	private void Update()
+	{
+		if (_editing && !_field.isFocused && Time.frameCount > _editFrame + 2)
+		{
+			// The field never got the keyboard or lost it without ending (another field took it): as Escape.
+			Finish();
+		}
+		if (_hideField && !_editing)
+		{
+			_hideField = false;
+			UnityEngine.EventSystems.EventSystem events = UnityEngine.EventSystems.EventSystem.current;
+			if (events != null && events.currentSelectedGameObject == _field.gameObject)
+			{
+				events.SetSelectedGameObject(null);
+			}
+			_field.gameObject.SetActive(false);
+		}
+		if (_keysOff && !_editing && Time.frameCount >= _keysBackFrame)
+		{
+			SetKeysOff(false);
+		}
+	}
+
+	private void SetKeysOff(bool off)
+	{
+		if (_keysOff == off)
+		{
+			return;
+		}
+		_keysOff = off;
+		if (off)
+		{
+			Brix.UI.Builder.Menu.LuaMenuUtility.SetAllKeyBindingsTo(false);
+			if (Brix.Input.InputModeController.Instance != null)
+			{
+				Brix.Input.InputModeController.Instance.ChangeInputToMenu();
+			}
+		}
+		else
+		{
+			Brix.UI.Builder.Menu.LuaMenuUtility.ResetAllKeyBindings();
+			if (Brix.Input.InputModeController.Instance != null)
+			{
+				Brix.Input.InputModeController.Instance.ChangeInputToGame();
+			}
+		}
+	}
+
+	private void OnDisable()
+	{
+		// Hidden or destroyed while typing (the popup closed, another workshop selected): nothing is set, the keys
+		// come back at once.
+		if (_editing)
+		{
+			_editing = false;
+			_value.enabled = true;
+			_hideField = false;
+			if (_field != null)
+			{
+				_field.gameObject.SetActive(false);
+			}
+		}
+		SetKeysOff(false);
+	}
+}
+
+// The counter's value: a click on it starts typing a number (UiCounter.EnableTyping).
+internal class UiCounterValueClick : MonoBehaviour, UnityEngine.EventSystems.IPointerClickHandler
+{
+	public UiCounter Counter;
+
+	public void OnPointerClick(UnityEngine.EventSystems.PointerEventData eventData)
+	{
+		if (eventData.button == UnityEngine.EventSystems.PointerEventData.InputButton.Left && Counter != null)
+		{
+			Counter.BeginEdit();
+		}
 	}
 }

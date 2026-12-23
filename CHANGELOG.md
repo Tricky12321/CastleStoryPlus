@@ -5,6 +5,8 @@ All changes compared to the original Castle Story game. Every entry has one tag:
 
 ## Unreleased
 
+- [ADD] **Type a workshop recipe's loop limit (`CraftLoopLimit`, #293):** a click on the number between a recipe row's "-" and "+" turns it into a field: type the amount (digits only) and press Enter or click elsewhere; an empty field or 0 turns the limit off, Escape leaves it as it was. The number goes the same way as "-" and "+" (rounded up to whole orders, looping switched on and the recipe queued from off, sent to the host in multiplayer), and the game's hotkeys are off while typing. The highest limit is now 999 (was 500).
+
 ## 0.12.2 — 2026-12-23
 
 - [FIX] **Unity 6 port: the game no longer runs at Unity's "Very Low" quality level:** the game sets quality level 0 from its settings (the original game has a single level, "Standard"), and the port player had Unity's six default levels, so level 0 was "Very Low": every texture at half resolution, no per-pixel point and spot lights, low LOD bias and no anisotropic filtering, whatever the in-game graphics options. The player now has the game's own single "Standard" level (full-resolution textures, 3 pixel lights, LOD bias 2, anisotropic filtering, soft particles and vegetation, 4 shadow cascades; `[RenderTuning] ShadowDistance` still limits the shadow distance). Needs a rebuilt port player.

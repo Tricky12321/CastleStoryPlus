@@ -37,7 +37,8 @@ internal static class CraftLoopLimit
 {
 	private const int DefaultLimit = 5;
 
-	private const int MaxLimit = 500;
+	// The highest limit (500 before the number could be typed, #293).
+	internal const int MaxLimit = 999;
 
 	private const int SetLimitHash = 1129595230;
 
@@ -266,6 +267,8 @@ end
 			};
 			button.StepTooltip = () => StepTooltip(slot);
 			button.Step = (int delta) => StepRecipe(slot, delta);
+			button.StepSet = (int value) => SetRecipe(slot, value);
+			button.StepMax = MaxLimit;
 		}
 	}
 
@@ -303,7 +306,7 @@ end
 		int limit = RecipeLimit(state, ids);
 		if (limit <= 0)
 		{
-			return "Loop until stock: off. \"+\" keeps this many in stock while the queue loops.";
+			return "Loop until stock: off. \"+\" (or a click on the number to type it) keeps this many in stock while the queue loops.";
 		}
 		string text = "Loop until " + limit + " in stock";
 		RecipeInfo recipe = RowRecipe(slot);
@@ -364,11 +367,60 @@ end
 			}
 			raw = (value < 0) ? -1 : value;
 		}
+		Apply(state, slot, ids, raw);
+		return true;
+	}
+
+	// A number typed on a recipe row in place of "-" and "+" (#293): 1 and up is the limit (up to whole orders, as the
+	// signs step, at most MaxLimit), 0 (an empty field) turns it off and keeps the value for "+". From off it turns
+	// looping on and queues the recipe, as "+" does; everything goes the signs' way (Change: the host gets it).
+	private static bool SetRecipe(int slot, int value)
+	{
+		CraftingState state = Selected();
+		List<int> ids = RecipeIds(slot);
+		if (state == null || ids.Count == 0 || GameUi.GameUiState.Paused)
+		{
+			return false;
+		}
+		int own = Raw(state, ids[0]);
+		int raw = (own != 0) ? own : Get(state);
+		int next;
+		if (value <= 0)
+		{
+			if (raw <= 0)
+			{
+				return false;
+			}
+			next = -raw;
+		}
+		else
+		{
+			next = RoundUp(Mathf.Clamp(value, 1, MaxLimit), Batch(RowRecipe(slot)));
+			if (next == raw && own != 0)
+			{
+				return false;
+			}
+			if (raw <= 0)
+			{
+				CraftingStation station = CraftingStation.SelectedStation();
+				if (station != null && !station.Looping)
+				{
+					GameUi.GamePopupMenu.ToggleLoop();
+				}
+			}
+		}
+		Apply(state, slot, ids, next);
+		return true;
+	}
+
+	// Sets the row's recipes (a kit is several) to raw, and puts a recipe with a limit in the queue when it is not
+	// there yet, so the limit has something to loop.
+	private static void Apply(CraftingState state, int slot, List<int> ids, int raw)
+	{
 		foreach (int id in ids)
 		{
 			Change(state, id, raw);
 		}
-		// A recipe with a limit is put in the queue when it is not there yet, so the limit has something to loop.
 		CraftingStation selected = CraftingStation.SelectedStation();
 		if (raw > 0 && selected != null && !IsQueued(selected, ids))
 		{
@@ -378,7 +430,6 @@ end
 				GameUi.GamePopupMenu.AddToQueue(recipes[slot]);
 			}
 		}
-		return true;
 	}
 
 	private static bool IsQueued(CraftingStation station, List<int> ids)
