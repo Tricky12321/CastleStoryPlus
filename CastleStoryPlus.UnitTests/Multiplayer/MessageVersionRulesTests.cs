@@ -8,7 +8,7 @@ public class MessageVersionRulesTests
 {
 	[TestCase((short)63)]
 	[TestCase((short)199)]
-	[TestCase((short)227)]
+	[TestCase((short)228)]
 	public void OtherNumbersAreNotTheMods(short message)
 	{
 		Assert.That(MessageVersionRules.IsMods(message), Is.False);
@@ -28,6 +28,8 @@ public class MessageVersionRulesTests
 	[TestCase(225, (short)225, true)]
 	[TestCase(225, (short)226, false)]
 	[TestCase(226, (short)226, true)]
+	[TestCase(226, (short)227, false)]
+	[TestCase(227, (short)227, true)]
 	public void APlayerReadsUpToTheLastNumberItSaid(int peerLast, short message, bool knows)
 	{
 		Assert.That(MessageVersionRules.Knows(peerLast, message), Is.EqualTo(knows));

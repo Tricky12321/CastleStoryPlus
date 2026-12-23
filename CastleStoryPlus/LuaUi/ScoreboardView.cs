@@ -45,6 +45,7 @@ if CastleStoryPlus_ScoreboardState == nil then
 		end)
 	end
 
+	-- The tutorial's button (the invasion's skip button votes through C#, SkipVote).
 	function CastleStoryPlus_ScoreboardNext()
 		if IsServer() then
 			Picking.ResetCommandMode()
@@ -190,6 +191,9 @@ end
 
 	private bool _tutorial;
 
+	// The invasion gamemode itself (not the tutorial, which uses the invasion panel): its skip button is a vote.
+	private bool _voteMode;
+
 	private Text _gemTimer;
 
 	private readonly List<Text> _gemScores = new List<Text>();
@@ -237,6 +241,22 @@ end
 	private Text _waveTotal;
 
 	private GameObject _nextButton;
+
+	// The invasion's skip button (a vote in multiplayer, SkipVote; the tutorial's button is not one), the skip text and
+	// what it shows, so its texts are only made again when the count changes.
+	private LuiIconButton _skipButton;
+
+	private string _skipText;
+
+	private int _skipVotes = -1;
+
+	private int _skipNeeded = -1;
+
+	private int _skipVoters = -1;
+
+	private bool _skipMine;
+
+	private bool _skipEnabled = true;
 
 	private string _waveName;
 
@@ -375,6 +395,7 @@ end
 		_current._invasion = invasion;
 		_current._modeKey = modeKey;
 		_current._gems = gems;
+		_current._voteMode = mode == "invasion";
 		// The sandbox tutorial (LTD.lua) was connected by SandboxMenu.lua, which is not loaded with this view.
 		_current._tutorial = mode == "sandbox" && GameUi.GameTutorial.Connect(script);
 		_current.Build();
@@ -576,8 +597,18 @@ end
 			next.SetIcon(IconKeys.UI_Right.Get64());
 			next.SetIconColor(LuiStyle.CastleYellow);
 			next.LabelSide = LuiIconButton.Side.Left;
-			next.SetLabel(LuaBridge.Localized("##mode_invasion_skip"));
-			next.OnClick = (bool shift, bool ctrl) => NextWave();
+			_skipText = LuaBridge.Localized("##mode_invasion_skip");
+			next.SetLabel(_skipText);
+			if (_voteMode)
+			{
+				// A vote for the next wave (at once for a host alone); the wave comes through the host's wave check (#295).
+				next.OnClick = (bool shift, bool ctrl) => Invasion.SkipVote.Click();
+				_skipButton = next;
+			}
+			else
+			{
+				next.OnClick = (bool shift, bool ctrl) => NextWave();
+			}
 			_nextButton = next.gameObject;
 		}
 		else
@@ -746,6 +777,8 @@ end
 		return row.gameObject;
 	}
 
+	// The tutorial's buttons: the tutorial script's own NextWave, as the game's panel did (the invasion's skip button is
+	// a vote, SkipVote).
 	private void NextWave()
 	{
 		if (_script == null)
@@ -832,7 +865,15 @@ end
 			float seconds = LuaBridge.Number(LuaBridge.Get(data, "timerSeconds"), 100f);
 			_timer.color = (seconds < 10f) ? TimerRed : LuiStyle.CastleYellow;
 		}
-		Active(_nextButton, LuaBridge.Bool(LuaBridge.Get(data, "server"), false));
+		bool server = LuaBridge.Bool(LuaBridge.Get(data, "server"), false);
+		if (_skipButton != null)
+		{
+			RefreshSkip(server);
+		}
+		else
+		{
+			Active(_nextButton, server);
+		}
 		if (withWaves)
 		{
 			// The raids are the host's alone: a client shows the host's rows (WaveCountsSync).
@@ -849,6 +890,43 @@ end
 			Waves(rows);
 			SetTotal(rows);
 		}
+	}
+
+	// The skip button: every player that can vote has it (a client while it hears the host's count); in multiplayer it
+	// shows the votes of the needed ("1/2") in its corner and in its label, and this player's own vote as selected.
+	private void RefreshSkip(bool server)
+	{
+		bool shown = Invasion.SkipVote.Shown(server);
+		Active(_nextButton, shown);
+		if (!shown)
+		{
+			return;
+		}
+		int votes = Invasion.SkipVote.Votes;
+		int needed = Invasion.SkipVote.Needed;
+		int voters = Invasion.SkipVote.VoterCount;
+		bool mine = Invasion.SkipVote.Mine;
+		bool enabled = Invasion.SkipVote.Skippable;
+		if (votes == _skipVotes && needed == _skipNeeded && voters == _skipVoters && mine == _skipMine && enabled == _skipEnabled)
+		{
+			return;
+		}
+		_skipVotes = votes;
+		_skipNeeded = needed;
+		_skipVoters = voters;
+		_skipMine = mine;
+		_skipEnabled = enabled;
+		_skipButton.SetEnabled(enabled);
+		_skipButton.SetSelected(mine);
+		if (voters <= 1)
+		{
+			_skipButton.SetCount(string.Empty, LuiStyle.CastleYellow);
+			_skipButton.SetLabel(_skipText);
+			return;
+		}
+		string count = votes + "/" + needed;
+		_skipButton.SetCount(count, mine ? LuiStyle.White : LuiStyle.CastleYellow);
+		_skipButton.SetLabel(_skipText + " (" + count + ")" + (mine ? " - you voted, click to take it back" : " - click to vote"));
 	}
 
 	// The Lua side's rows as numbers.

@@ -40,6 +40,8 @@ Answers are JSON. `GET /api` lists every endpoint with its parameters.
 | `GET /api/storage?q=&empty=&max=` | Storages and what they hold: amounts per resource (type and the name the UI shows) and stored objects by type |
 | `GET /api/storage/trackers?at=x,y,z&radius=&max=` | Items near a place (also the hidden ones a storage or blueprint holds) and what holds them as this player sees it: the holder its network tracker names, whether it took the item in, the item's network id; on the host also the players it is sent to (`observers`) and for which faction its fog of war shows it (`visibleFor`) |
 | `GET /api/raids` | Raid projects as this player has them (faction, wave number, crew by kind, treasure guards); on a client also the scoreboard's wave rows the host sent (`hostWaveRows`) |
+| `GET /api/wave/skipvote` | The vote to skip to the next wave as this player sees it (#295): whether it has the button (`shown`; a client: `heard`, the host's count is coming), `skippable`, `votes`, `needed`, `voters`, `round` and its own vote (`mine`) |
+| `POST /api/wave/skipvote?on=` | Casts this player's vote to skip to the next wave (`on=true`, the default) or takes it back (`on=false`), as the scoreboard's button does; answers `cast` and the vote as `GET` does |
 | `POST /api/select/army?ranged=` | Selects the player's ranged (or melee) units, as a click on the task list's ranged or melee row does |
 | `POST /api/order/click?to=&target=&action=&units=&q=&count=` | Host or client: the player's right-click order with its bricktrons (all, or `units` by net id, or matching `q`) on the ground (`to`) or on a thing (`target`, net id), sent as the game's contextual order command (move, cut the tree, attack the enemy...); `action` primary, secondary or ternary |
 | `POST /api/order/move?to=&units=&q=&count=` | Host or client: the game's plain move command for the player's bricktrons |
@@ -386,6 +388,7 @@ Tests of the script itself need no game: `python -m unittest tools/test_coop_smo
 | `ArmySelection` | The ranged row selects all of the host's 6 archers, also with 4 of them holding empty weapons in the client's copy (#84) |
 | `BlueprintDeliveries` | The same bricks and planks in a warehouse blueprint as the host's, after the host's builders deliver them (#83) |
 | `WaveRows` | The scoreboard's row of a wave (a cheat raid numbered 7) the host counts (#85) |
+| `SkipVote` | The skip button is a vote (#295): the host's vote alone (1 of 2) does not start the next wave and the client sees the count; the client's vote and its withdrawal reach the host; with both votes the next wave comes on the host and the votes start again |
 | `TaskCrew` | The host's max of 12 bricktrons per task, chosen in the lobby; twelve of the client's own builders put on its new task all join its crew, on the client and on the host (#88) |
 | `Demolition` | The host refuses the client's demolition of the host's stockpile; the host's demolition blueprint (and its cancel) reaches the client; the client's demolition of its own stockpile (and its cancel) is done by the host (#200) |
 

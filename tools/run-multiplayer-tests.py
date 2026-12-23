@@ -20,6 +20,9 @@ game. The checks compare what the client has with what the host has, through the
     NoGoZones             a no-go zone drawn on the client reaches the host as the client's faction's; one drawn on
                           the host reaches the client only when both share a faction, else the client never sees it
                           (zones belong to one faction, issue #221); an erase on the client reaches the host (#200)
+    SkipVote              the skip button is a vote (#295): the host's vote alone (1 of 2) does not start the next wave
+                          and the client sees the count; the client's vote and its withdrawal reach the host; with both
+                          votes the next wave comes on the host and the votes start again
     SavedTeams            three players (host, client and a third player) in a Conquest Versus lobby, two of
                           them in one team, are allied in the game; the game saved and loaded again in a new lobby puts both
                           back in the same team, and they are allied again
@@ -241,6 +244,58 @@ def check_wave_rows(host, client):
     except RuntimeError:
         return False, "the client's scoreboard rows: %s (it has %d raids itself)" % (rows(), client.call("GET", "/api/raids")["count"])
     return True, "client shows %s" % rows()
+
+
+def check_skip_vote(host, client):
+    # The skip button is a vote (#295): of the two players both must vote. The host's vote alone does not start the next
+    # wave and the client sees 1/2; the client's vote and its withdrawal reach the host; with both the wave comes on the
+    # host (its number moves on) and the votes start again.
+    def vote(player):
+        return player.call("GET", "/api/wave/skipvote")
+
+    def wave(player):
+        return player.call("GET", "/api/wave").get("waveNumber", -1)
+
+    try:
+        host.wait_for("a wave countdown to skip", lambda: vote(host).get("skippable"), 60)
+        client.wait_for("the host's vote count", lambda: vote(client).get("heard") and vote(client).get("voters") == 2, 30)
+    except RuntimeError:
+        return False, "no vote: host %s, client %s" % (vote(host), vote(client))
+    before = wave(host)
+    # The client's vote and its withdrawal reach the host (1 of 2: no wave meanwhile).
+    answer = client.call("POST", "/api/wave/skipvote", on="true")
+    if not answer.get("cast"):
+        return False, "the client's vote was not cast: %s" % answer
+    try:
+        host.wait_for("the client's vote", lambda: vote(host).get("votes") == 1, 15)
+    except RuntimeError:
+        return False, "the host does not have the client's vote: %s" % vote(host)
+    client.call("POST", "/api/wave/skipvote", on="false")
+    try:
+        host.wait_for("the client's vote taken back", lambda: vote(host).get("votes") == 0, 15)
+    except RuntimeError:
+        return False, "after the client's withdrawal the host has %s" % vote(host)
+    # The host's vote alone does not skip; the client sees it.
+    answer = host.call("POST", "/api/wave/skipvote", on="true")
+    if not answer.get("cast") or answer.get("votes") != 1 or answer.get("needed") != 2:
+        return False, "the host's vote: %s" % answer
+    try:
+        client.wait_for("1/2 on its button", lambda: vote(client).get("votes") == 1 and vote(client).get("needed") == 2, 15)
+    except RuntimeError:
+        return False, "the client does not see the host's vote: %s" % vote(client)
+    time.sleep(3)
+    if wave(host) != before:
+        return False, "1 of 2 votes started the next wave (wave %s, was %s)" % (wave(host), before)
+    answer = client.call("POST", "/api/wave/skipvote", on="true")
+    if not answer.get("cast"):
+        return False, "the client's vote was not cast: %s" % answer
+    try:
+        host.wait_for("the next wave", lambda: wave(host) == before + 1, 20)
+        host.wait_for("the votes to start again", lambda: vote(host).get("votes") == 0, 10)
+        client.wait_for("no votes on its button", lambda: vote(client).get("votes") == 0 and not vote(client).get("mine"), 15)
+    except RuntimeError:
+        return False, "wave %s (was %s), host %s, client %s" % (wave(host), before, vote(host), vote(client))
+    return True, "1/2 did not skip, 2/2 made wave %d, votes back to 0 on both" % before
 
 
 def check_weather(host, client):
@@ -648,6 +703,7 @@ CHECKS = [
     ("VanishedTask", check_vanished_task),
     ("Demolition", check_demolition),
     ("NoGoZones", check_no_go_zones),
+    ("SkipVote", check_skip_vote),
     ("SavedTeams", check_saved_teams),
 ]
 
