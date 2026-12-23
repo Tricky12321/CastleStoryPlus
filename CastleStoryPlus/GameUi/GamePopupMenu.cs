@@ -21,7 +21,9 @@ namespace CastleStoryPlus.GameUi;
 // commands.
 internal static class GamePopupMenu
 {
-	// The tooltip article of each button (LUI/Article/Tooltip), as GameMenu's handles had in TooltipPath.
+	// The tooltip article of each button (LUI/Article/Tooltip), as GameMenu's handles had in TooltipPath. The mod's own
+	// keep buttons (coal, blue crystal) have no article: they set their own tooltip (QuarryResources); the brimstone
+	// article they had read "Keep Brimstone".
 	private static readonly Dictionary<string, string> Articles = new Dictionary<string, string>
 	{
 		{ "BlueprintActive", "Task_Build_BlueprintActive" },
@@ -37,16 +39,12 @@ internal static class GamePopupMenu
 		{ "quarryKeepStone", "Task_Quarry_KeepStone" },
 		{ "quarryKeepIron", "Task_Quarry_KeepIron" },
 		{ "quarryKeepBrimstone", "Task_Quarry_KeepBrimstone" },
-		{ "quarryKeepCoal", "Task_Quarry_KeepBrimstone" },
-		{ "quarryKeepBlueCrystal", "Task_Quarry_KeepBrimstone" },
 		{ "tunnelDirUp", "Task_Tunnel_Up" },
 		{ "tunnelDirStraight", "Task_Tunnel_Straight" },
 		{ "tunnelDirDown", "Task_Tunnel_Down" },
 		{ "tunnelKeepStone", "Task_Tunnel_KeepStone" },
 		{ "tunnelKeepIron", "Task_Tunnel_KeepIron" },
 		{ "tunnelKeepBrimstone", "Task_Tunnel_KeepBrimstone" },
-		{ "tunnelKeepCoal", "Task_Tunnel_KeepBrimstone" },
-		{ "tunnelKeepBlueCrystal", "Task_Tunnel_KeepBrimstone" },
 		{ "harvestBoulder", "Task_Harvest_Boulders" },
 		{ "harvestIron", "Task_Harvest_Iron" },
 		{ "harvestBrimstone", "Task_Harvest_Brimstone" },

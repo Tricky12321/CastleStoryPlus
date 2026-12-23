@@ -87,10 +87,10 @@ internal static class QuarryResources
 			+ "h.Icon = " + icon + "\n"
 			+ "h.IconColor = ||White\n"
 			+ "h.IconSize = ||64\n"
-			+ "h.Label = ||\"Keep " + (name == "Coal" ? "coal" : "blue crystal") + "\"\n"
+			+ "h.Label = ||\"" + KeepResourceText.Label(Resource(name)) + "\"\n"
 			+ "h.OnAction = function() if not UIGame.IsPaused() and " + selected + " then Data.Project:GetSelected():ToggleResourceTypeFlag(" + flag + ") end end\n"
 			+ "h.Highlight = function() if " + selected + " and " + LuaKeeps(flag) + " then return HighlightMode.All end return HighlightMode.None end\n"
-			+ "h.TooltipPath = ||{\"Task\", \"Quarry\", \"KeepBrimstone\"}\n"
+			+ "h.Tooltip = ||" + KeepResourceText.LuaTooltip(Resource(name)) + "\n"
 			+ "h.onRefreshHighlight = Event.New()\n"
 			+ "\n"
 			+ "_m.onResourceTypeKeptChanged:AddListener(||h.onRefreshHighlight:Invoke())\n"
@@ -99,6 +99,12 @@ internal static class QuarryResources
 			+ "_m.mg.projectContext:AddChild(h)\n"
 			+ (limits ? Economy.QuarryLimit.CountAndPlus(flag) : string.Empty)
 			+ "end\n";
+	}
+
+	// The resource's name in a button's text: "coal", "blue crystal".
+	private static string Resource(string name)
+	{
+		return (name == "Coal") ? "coal" : "blue crystal";
 	}
 
 	// Keeps() in the Lua menu: the off flag clear and one of the game's three or ExtrasKept set.
@@ -124,23 +130,27 @@ internal static class QuarryResources
 	{
 		if (coal)
 		{
-			GameUi.UiButton button = Button(prefix + "KeepCoal", "Keep coal", () => Metallurgy.SpriteFor("coal"), CoalOff, tunnel);
+			GameUi.UiButton button = Button(prefix + "KeepCoal", "coal", () => Metallurgy.SpriteFor("coal"), CoalOff, tunnel);
 			section.Insert(prefix + "KeepBrimstone", button);
 		}
 		if (blue)
 		{
-			GameUi.UiButton button = Button(prefix + "KeepBlueCrystal", "Keep blue crystal", () => Brix.UI.Icons.IconKeys._Raw_Blue_Crystal.Get64(), BlueOff, tunnel);
+			GameUi.UiButton button = Button(prefix + "KeepBlueCrystal", "blue crystal", () => Brix.UI.Icons.IconKeys._Raw_Blue_Crystal.Get64(), BlueOff, tunnel);
 			bool afterCoal = section.Items.Exists((GameUi.UiItem i) => i.Id == prefix + "KeepCoal");
 			section.Insert(afterCoal ? prefix + "KeepCoal" : prefix + "KeepBrimstone", button);
 		}
 	}
 
-	private static GameUi.UiButton Button(string id, string label, System.Func<UnityEngine.Sprite> icon, int flag, bool tunnel)
+	private static GameUi.UiButton Button(string id, string resource, System.Func<UnityEngine.Sprite> icon, int flag, bool tunnel)
 	{
+		string label = KeepResourceText.Label(resource);
+		string tooltip = KeepResourceText.Tooltip(resource);
 		GameUi.UiButton button = new GameUi.UiButton
 		{
 			Id = id,
 			Label = () => label,
+			// Its own text: the game's articles cover only stone, iron and brimstone (GamePopupMenu.ArticleOf).
+			Tooltip = () => tooltip,
 			Icon = icon,
 			IconColor = () => LuaUi.LuiStyle.White,
 			Highlight = () =>
