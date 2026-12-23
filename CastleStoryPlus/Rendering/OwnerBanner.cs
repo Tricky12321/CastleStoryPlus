@@ -51,11 +51,8 @@ internal static class OwnerBanner
 	{
 		if (!Flags.TryGetValue(colour, out Material flag))
 		{
-			flag = new Material(ArmourMaterials.Get(ArmourMaterials.Cloth, 1))
-			{
-				name = "CastleStoryPlus owner banner"
-			};
-			flag.color = colour;
+			// Cloth's shine, in the colour (also when the lit materials are copies of the game's, which have no colour).
+			flag = LitMaterials.Make("CastleStoryPlus owner banner", colour, 0f, 0.25f, Color.black, null);
 			Flags[colour] = flag;
 		}
 		return flag;

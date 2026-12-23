@@ -7,6 +7,7 @@ using Brix.External.Factories;
 using Brix.Game.AI;
 using Brix.Noise;
 using CastleStoryPlus.Core;
+using CastleStoryPlus.Rendering;
 using HarmonyLib;
 using UnityEngine;
 using Object = UnityEngine.Object;
@@ -221,33 +222,58 @@ internal static class CoalVeins
 		}
 	}
 
+	// The copy keeps the picture's own mip levels (TextureReadBack: the overlay atlas's mipmaps are its own, cell by
+	// cell, so a mipmap made again over the whole picture would let the cells bleed into each other at a distance), each
+	// with its coal cell painted from its own iron cell. It is compressed again only when the original was (DXT: the
+	// copy of already compressed pixels loses next to nothing); any other original keeps its full quality. A copy read
+	// while the quality level left the top level off the graphics card is made again once it is back (Again).
 	private static Texture2D Paint(Texture original, bool coal)
 	{
 		int width = original.width;
-		int height = original.height;
-		RenderTexture target = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32, coal ? RenderTextureReadWrite.sRGB : RenderTextureReadWrite.Linear);
-		RenderTexture previous = RenderTexture.active;
-		Texture2D copy = new Texture2D(width, height, TextureFormat.RGBA32, true, linear: !coal);
-		try
-		{
-			Graphics.Blit(original, target);
-			RenderTexture.active = target;
-			copy.ReadPixels(new Rect(0f, 0f, width, height), 0, 0, recalculateMipMaps: false);
-		}
-		finally
-		{
-			RenderTexture.active = previous;
-			RenderTexture.ReleaseTemporary(target);
-		}
-		Color32[] pixels = copy.GetPixels32();
+		Texture2D copy = TextureReadBack.Read(original, linear: !coal, mipmaps: true);
+		bool complete = TextureReadBack.Complete(original, copy);
 		int cell = width / 4;
-		int row = OverlayRow(pixels, width, cell);
+		int row = OverlayRow(copy.GetPixels32(0), width, cell);
 		if (row < 0)
 		{
 			Plugin.Log.LogWarning("Metallurgy: no free cell for coal next to the ore overlays in " + original.name + ", coal looks like iron");
 			Object.Destroy(copy);
 			return null;
 		}
+		int levels = complete ? copy.mipmapCount : 1;
+		for (int level = 0; level < levels; level++)
+		{
+			int levelWidth = Mathf.Max(1, width >> level);
+			int levelCell = levelWidth / 4;
+			if (levelCell < 1)
+			{
+				break;
+			}
+			Color32[] pixels = copy.GetPixels32(level);
+			PaintCell(pixels, levelWidth, levelCell, row, coal);
+			copy.SetPixels32(pixels, level);
+		}
+		copy.Apply(updateMipmaps: !complete);
+		if (Compressed(original))
+		{
+			copy.Compress(highQuality: true);
+		}
+		copy.name = original.name + " (coal)";
+		copy.wrapMode = original.wrapMode;
+		copy.filterMode = original.filterMode;
+		copy.anisoLevel = original.anisoLevel;
+		copy.mipMapBias = original.mipMapBias;
+		copy.Apply(updateMipmaps: false, makeNoLongerReadable: true);
+		Object.DontDestroyOnLoad(copy);
+		Plugin.Log.LogInfo("Metallurgy: coal painted into " + original.name + " (cell row " + row + ", " + copy.format + ")");
+		Texture2D painted = copy;
+		TextureReadBack.Later(original, TextureReadBack.Reduction(original), () => Again(original, coal, painted));
+		return copy;
+	}
+
+	// The iron cell of the row copied into the free cell next to it, turned black for the colours.
+	private static void PaintCell(Color32[] pixels, int width, int cell, int row, bool coal)
+	{
 		for (int y = 0; y < cell; y++)
 		{
 			int line = (row * cell + y) * width;
@@ -264,17 +290,42 @@ internal static class CoalVeins
 				pixels[line + 3 * cell + x] = source;
 			}
 		}
-		copy.SetPixels32(pixels);
-		copy.Apply(updateMipmaps: true);
-		copy.Compress(highQuality: true);
-		copy.name = original.name + " (coal)";
-		copy.wrapMode = original.wrapMode;
-		copy.filterMode = original.filterMode;
-		copy.anisoLevel = original.anisoLevel;
-		copy.Apply(updateMipmaps: false, makeNoLongerReadable: true);
-		Object.DontDestroyOnLoad(copy);
-		Plugin.Log.LogInfo("Metallurgy: coal painted into " + original.name + " (cell row " + row + ")");
-		return copy;
+	}
+
+	// Whether the original is block compressed (then the copy is too, as small on the graphics card).
+	private static bool Compressed(Texture original)
+	{
+		Texture2D texture = original as Texture2D;
+		if (texture == null)
+		{
+			return false;
+		}
+		TextureFormat format = texture.format;
+		return format == TextureFormat.DXT1 || format == TextureFormat.DXT5 || format == TextureFormat.DXT1Crunched || format == TextureFormat.DXT5Crunched;
+	}
+
+	// The painted copy made again from the original at full resolution, and put in place of the old one.
+	private static void Again(Texture original, bool coal, Texture2D old)
+	{
+		if (original == null || old == null || !Painted.TryGetValue(original, out Texture2D current) || current != old)
+		{
+			return;
+		}
+		Texture2D painted = Paint(original, coal);
+		if (painted == null)
+		{
+			return;
+		}
+		Painted[original] = painted;
+		string property = coal ? "_TransTex" : "_TransNormalTex";
+		foreach (Material material in Resources.FindObjectsOfTypeAll<Material>())
+		{
+			if (material != null && material.HasProperty(property) && material.GetTexture(property) == old)
+			{
+				material.SetTexture(property, painted);
+			}
+		}
+		Object.Destroy(old);
 	}
 
 	// The row of 4 x 4 cells holding the ore overlays: the first three cells used, the fourth empty. Which row it is
