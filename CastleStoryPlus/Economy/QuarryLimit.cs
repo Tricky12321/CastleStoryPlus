@@ -144,7 +144,8 @@ internal static class QuarryLimit
 	{
 		Func<string> label = button.Label;
 		string article = GameUi.GamePopupMenu.ArticleOf(button.Id);
-		Func<string> described = (article != null) ? GameUi.GameArticles.Tooltip(label, article) : label;
+		// A button without an article (the mod's coal and blue crystal) keeps the tooltip it was given.
+		Func<string> described = (article != null) ? GameUi.GameArticles.Tooltip(label, article) : (button.Tooltip ?? label);
 		button.Count = () =>
 		{
 			int limit = Get(DataOf(GameUi.GameUiState.Selected as MineProject), flag);
