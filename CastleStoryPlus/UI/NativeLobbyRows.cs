@@ -20,7 +20,9 @@ namespace CastleStoryPlus.UI;
 // fallback). They come in two groups, "Game" and "Enemies", and a row shows only where it does something in the mode and
 // preset picked (SettingScopeRules), a group without a row has no heading. The host (or a single player) changes them, each
 // change goes back to its [Horde] config and to the other players (HordeSync); a client sees the host's values and cannot
-// change them, as it cannot change the game's own rows.
+// change them, as it cannot change the game's own rows. Every row has its description as a tooltip; a row that holds a
+// number (the horde strength, its growth per player) is a box to type the number in instead of a list of numbers, kept in
+// its range and on its step (LobbyRowWidgets, #292). The rows scroll with the other inserted rows (LobbyRowsScroll).
 [Feature(Features.HordeLobby, Features.HordeLobbyInfo)]
 [HarmonyPatch(typeof(BaseMapStarterMenu), "Footer", MethodType.Getter)]
 internal static class NativeLobbyRows
@@ -31,14 +33,35 @@ internal static class NativeLobbyRows
 
 		internal string Key;
 
+		// The row's tooltip (#292).
+		internal string Tip;
+
 		// The file of the row's icon (ModIcons), or null.
 		internal string Icon;
 
+		// A dropdown's choices.
 		internal Func<string[]> Options;
 
 		internal Func<int> Current;
 
 		internal Action<int> Choose;
+
+		// A number box instead (#292): what can be typed, the value now (stored unit), setting it, and how it reads.
+		internal NumberBoxRules.Range Range;
+
+		internal string Unit;
+
+		internal Func<double> Value;
+
+		internal Action<double> Set;
+
+		internal Func<double, string> Show;
+
+		// Shown only where this is true (a feature of its own that can be off), or always when null.
+		internal Func<bool> Enabled;
+
+		// Only a new world takes it: a saved world shows the row as it is, not to be changed.
+		internal bool NewWorldOnly;
 	}
 
 	private const string MaxFactionsSetting = "MP_MaxFactions";
@@ -50,6 +73,7 @@ internal static class NativeLobbyRows
 			Setting = SettingScopeRules.Setting.CrystalsTogether,
 			Icon = "crystals-together",
 			Key = "Crystals together",
+			Tip = "Every team's crystal starts next to the others, so the castle is built together.",
 			Options = OnOff,
 			Current = () => HordeSettings.CurrentCrystalsTogether ? 1 : 0,
 			Choose = (int i) => HordeSettings.CrystalsTogether.Value = i == 1
@@ -59,6 +83,7 @@ internal static class NativeLobbyRows
 			Setting = SettingScopeRules.Setting.SeparateColours,
 			Icon = "separate-colours",
 			Key = "Separate colours",
+			Tip = "Co-op Invasion: every player picks their own colour (own bricktrons and crystal), all in one team. Off: everyone plays one colour, as the game's presets do.",
 			Options = OnOff,
 			Current = () => HordeSettings.CurrentSeparateColours ? 1 : 0,
 			Choose = (int i) => HordeSettings.SeparateColours.Value = i == 1
@@ -68,6 +93,7 @@ internal static class NativeLobbyRows
 			Setting = SettingScopeRules.Setting.SharedStorage,
 			Icon = "shared-storage",
 			Key = "Shared storage & racks",
+			Tip = "Allies use each other's stockpiles and weapon racks as their own.",
 			Options = OnOff,
 			Current = () => HordeSettings.CurrentSharedStorage ? 1 : 0,
 			Choose = (int i) => HordeSettings.SharedStorage.Value = i == 1
@@ -77,27 +103,51 @@ internal static class NativeLobbyRows
 			Setting = SettingScopeRules.Setting.SharedBuildings,
 			Icon = "shared-storage",
 			Key = "Shared buildings",
+			Tip = "Allied players see each other's blueprints (build orders) as their own; each player keeps their own crystal.",
 			Options = OnOff,
 			Current = () => HordeSettings.CurrentSharedBuildings ? 1 : 0,
 			Choose = (int i) => HordeSettings.SharedBuildings.Value = i == 1
 		},
 		new Row
 		{
+			Setting = SettingScopeRules.Setting.ArmySize,
+			Key = "Army size",
+			Tip = "New worlds: every player's starting bricktrons and the base bricktron limit times this (Housing research adds its bonus on top), and in Invasion every wave has this many times the enemies too (on top of the horde strength). Bigger games, as fair as before.",
+			Options = () => new string[] { ArmySizeRules.Label(1), ArmySizeRules.Label(2), ArmySizeRules.Label(3) },
+			Current = () => HordeSettings.CurrentArmySize - 1,
+			Choose = (int i) =>
+			{
+				if (HordeSettings.ArmySize != null)
+				{
+					HordeSettings.ArmySize.Value = HordeRules.ClampArmySize(i + 1);
+				}
+			},
+			Enabled = () => Plugin.IsEnabled(Features.ArmySize) && HordeSettings.ArmySize != null,
+			NewWorldOnly = true
+		},
+		new Row
+		{
 			Setting = SettingScopeRules.Setting.EnemyStrength,
 			Icon = "enemy-strength",
 			Key = "Horde strength",
-			Options = () => LobbyRowRules.Labels(HordeRules.StrengthSteps, LobbyRowRules.StrengthLabel),
-			Current = () => LobbyRowRules.NearestIndex(HordeRules.StrengthSteps, HordeSettings.CurrentStrengthMultiplier),
-			Choose = (int i) => HordeSettings.StrengthMultiplier.Value = HordeRules.StrengthSteps[i]
+			Tip = "The enemies' health, damage and wave size relative to the game's own (1 = as the game).",
+			Range = new NumberBoxRules.Range { Min = HordeRules.LeastStrength, Max = HordeRules.MostStrength, Step = 0.05, Scale = 1 },
+			Unit = string.Empty,
+			Value = () => HordeSettings.CurrentStrengthMultiplier,
+			Set = (double v) => HordeSettings.StrengthMultiplier.Value = HordeRules.ClampStrength((float)v),
+			Show = (double v) => LobbyRowRules.StrengthLabel((float)v)
 		},
 		new Row
 		{
 			Setting = SettingScopeRules.Setting.PerPlayerStrength,
 			Icon = "enemy-strength",
 			Key = "More per player",
-			Options = () => LobbyRowRules.Labels(HordeRules.PerPlayerSteps, LobbyRowRules.PerPlayerLabel),
-			Current = () => LobbyRowRules.NearestIndex(HordeRules.PerPlayerSteps, HordeSettings.CurrentPerPlayerStrength),
-			Choose = (int i) => HordeSettings.PerPlayerStrength.Value = HordeRules.PerPlayerSteps[i]
+			Tip = "The enemies get this much stronger for every player beyond the first (0 = the same for any number of players).",
+			Range = new NumberBoxRules.Range { Min = HordeRules.LeastPerPlayer * 100, Max = HordeRules.MostPerPlayer * 100, Step = 1, Scale = 0.01 },
+			Unit = "%",
+			Value = () => HordeSettings.CurrentPerPlayerStrength,
+			Set = (double v) => HordeSettings.PerPlayerStrength.Value = HordeRules.ClampPerPlayer((float)v),
+			Show = (double v) => LobbyRowRules.PerPlayerLabel((float)v)
 		}
 	};
 
@@ -182,15 +232,32 @@ internal static class NativeLobbyRows
 		return Context(menu, out string mode, out bool multiplayer, out bool several) && SettingScopeRules.Applies(setting, mode, multiplayer, several);
 	}
 
+	// A group's heading shows over at least one row shown (a row may also be hidden by its own feature or a saved world).
 	private static bool GroupApplies(BaseMapStarterMenu menu, SettingScopeRules.Group group)
 	{
-		return Context(menu, out string mode, out bool multiplayer, out bool several) && SettingScopeRules.GroupApplies(group, mode, multiplayer, several);
+		if (!Context(menu, out string mode, out bool multiplayer, out bool several) || !SettingScopeRules.GroupApplies(group, mode, multiplayer, several))
+		{
+			return false;
+		}
+		foreach (Row row in Rows)
+		{
+			if (SettingScopeRules.GroupOf(row.Setting) == group && RowShown(menu, row))
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static bool RowShown(BaseMapStarterMenu menu, Row row)
+	{
+		return Applies(menu, row.Setting) && (row.Enabled == null || row.Enabled()) && (!row.NewWorldOnly || NewWorld(menu));
 	}
 
 	private static void RefreshRow(BaseMapStarterMenu menu, Row row, DropdownPanelComponent panel)
 	{
 		LastRefresh = Time.unscaledTime;
-		bool shown = Applies(menu, row.Setting);
+		bool shown = RowShown(menu, row);
 		if (panel.gameObject.activeSelf != shown)
 		{
 			panel.gameObject.SetActive(shown);
@@ -201,13 +268,21 @@ internal static class NativeLobbyRows
 		}
 		// The host and a single player choose, a client sees the host's values.
 		bool editable = HordeSync.CanChoose && menu.IsNotMultiplayerOrIsHost;
-		string[] options = row.Options();
-		int index = Mathf.Clamp(row.Current(), 0, options.Length - 1);
 		panel._keyLabel.text = row.Key;
 		ShowIcon(panel, row.Icon);
 		panel._keyLabel.color = BaseMenu.Colors.Black;
 		panel._valueLabel.color = BaseMenu.Colors.Black;
 		panel._arrowImage.color = BaseMenu.Colors.Black;
+		if (row.Range != null)
+		{
+			LobbyRowWidgets.SetTip(panel, row.Tip + " " + NumberBoxRules.Hint(row.Range, row.Unit));
+			RefreshNumber(menu, row, panel, editable);
+			return;
+		}
+		LobbyRowWidgets.SetTip(panel, row.Tip);
+		LobbyRowWidgets.ShowDropdown(panel);
+		string[] options = row.Options();
+		int index = Mathf.Clamp(row.Current(), 0, options.Length - 1);
 		panel._arrowImage.gameObject.SetActive(editable);
 		panel._dropdown.interactable = editable;
 		panel._dropdown.onValueChanged.RemoveAllListeners();
@@ -227,18 +302,52 @@ internal static class NativeLobbyRows
 			{
 				return;
 			}
-			// A world's own settings (a loaded save) become the host's before one of them is changed, so the others stay.
-			HordeSettings.AdoptWorld();
-			row.Choose(chosen);
-			HordeSync.Changed();
-			if (row.Setting == SettingScopeRules.Setting.SeparateColours)
-			{
-				// The lobby's colour limits are worked out again, as they otherwise change with the preset only.
-				SeparateColours.Refresh();
-			}
+			Apply(row, () => row.Choose(chosen));
 			panel._valueLabel.text = options[chosen];
 			MenuSound.PlaySound(menu.SoundPrefix, MenuSound.Suffix.Select);
 		});
+	}
+
+	// A row that holds a number: a box to type it in (#292).
+	private static void RefreshNumber(BaseMapStarterMenu menu, Row row, DropdownPanelComponent panel, bool editable)
+	{
+		double value = row.Value();
+		LobbyRowWidgets.ShowNumber(panel, editable, row.Show(value), NumberBoxRules.EditText(row.Range, value), (string typed) =>
+		{
+			if (!editable || !NumberBoxRules.TryFit(row.Range, typed, out double fitted))
+			{
+				MenuSound.PlaySound(menu.SoundPrefix, MenuSound.Suffix.Wrong);
+				return null;
+			}
+			if (Math.Abs(fitted - row.Value()) < 1e-6)
+			{
+				// The same value: nothing to save or send (a loaded save's settings stay its own).
+				return row.Show(row.Value());
+			}
+			Apply(row, () => row.Set(fitted));
+			MenuSound.PlaySound(menu.SoundPrefix, MenuSound.Suffix.Select);
+			return row.Show(row.Value());
+		});
+	}
+
+	// A change of the host (or a single player): saved in the config and sent to the other players.
+	private static void Apply(Row row, Action change)
+	{
+		// A world's own settings (a loaded save) become the host's before one of them is changed, so the others stay.
+		HordeSettings.AdoptWorld();
+		change();
+		HordeSync.Changed();
+		if (row.Setting == SettingScopeRules.Setting.SeparateColours)
+		{
+			// The lobby's colour limits are worked out again, as they otherwise change with the preset only.
+			SeparateColours.Refresh();
+		}
+	}
+
+	// A new world is set up on this screen (not a saved one).
+	private static bool NewWorld(BaseMapStarterMenu menu)
+	{
+		return menu.IsNewGame && !menu.IsExistingAsset;
 	}
 
 	private const string IconName = "CSP_Icon";

@@ -38,6 +38,12 @@ internal static class WaveSettingsRules
 
 		// The usual choices; the preset's own value is added to them.
 		internal double[] Steps;
+
+		// What the row's number box takes (#292), in the unit it shows (minutes for the times, stored as seconds).
+		internal UI.NumberBoxRules.Range Range;
+
+		// The row's tooltip.
+		internal string Description;
 	}
 
 	internal const string Gamemode = "invasion";
@@ -47,16 +53,66 @@ internal static class WaveSettingsRules
 
 	internal static readonly Setting[] All = new Setting[]
 	{
-		new Setting { Key = "startingWorkersCount", Label = "Starting workers", Default = 3, Format = Format.Count, Steps = Range(0, 15, 1) },
-		new Setting { Key = "startingKnightCount", Label = "Starting knights", Default = 2, Format = Format.Count, Steps = Range(0, 10, 1) },
-		new Setting { Key = "startingArcherCount", Label = "Starting archers", Default = 1, Format = Format.Count, Steps = Range(0, 10, 1) },
-		new Setting { Key = "firstWaveDurationBonus", Label = "First wave: extra time", Default = 240, Format = Format.HeadStart, Steps = new double[] { 0, 60, 120, 180, 240, 300, 420, 600, 900, 1200, 1800 } },
-		new Setting { Key = "waveDuration", Label = "Waves every", Default = 480, Format = Format.Minutes, Steps = new double[] { 180, 240, 300, 360, 420, 480, 600, 720, 900, 1200, 1500, 1800 } },
-		new Setting { Key = "firstWaveBudget", Label = "First wave size", Default = 2, Format = Format.Budget, Steps = new double[] { 2, 5, 8, 10, 12, 15, 17, 20, 25, 30, 40, 50, 75, 100 } },
-		new Setting { Key = "additionalWaveBudget", Label = "Wave growth", Default = 2, Format = Format.Budget, Steps = new double[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30 } },
-		new Setting { Key = "waveBudgetMultiplier", Label = "Growth multiplier", Default = 1, Format = Format.Multiplier, Steps = new double[] { 0.5, 0.75, 1, 1.1, 1.2, 1.3, 1.5, 1.75, 2, 2.5, 3 } },
-		new Setting { Key = "waveBudgetRandom", Label = "Growth randomness", Default = 0, Format = Format.Randomness, Steps = new double[] { 0, 1, 2, 3, 4, 5, 8, 10 } }
+		new Setting
+		{
+			Key = "startingWorkersCount", Label = "Starting workers", Default = 3, Format = Format.Count, Steps = Range(0, 15, 1),
+			Range = Box(0, 30, 1, 1),
+			Description = "Workers each player starts with, next to the crystal. A world needs at least one starting bricktron."
+		},
+		new Setting
+		{
+			Key = "startingKnightCount", Label = "Starting knights", Default = 2, Format = Format.Count, Steps = Range(0, 10, 1),
+			Range = Box(0, 20, 1, 1),
+			Description = "Knights each player starts with."
+		},
+		new Setting
+		{
+			Key = "startingArcherCount", Label = "Starting archers", Default = 1, Format = Format.Count, Steps = Range(0, 10, 1),
+			Range = Box(0, 20, 1, 1),
+			Description = "Archers each player starts with."
+		},
+		new Setting
+		{
+			Key = "firstWaveDurationBonus", Label = "First wave: extra time", Default = 240, Format = Format.HeadStart, Steps = new double[] { 0, 60, 120, 180, 240, 300, 420, 600, 900, 1200, 1800 },
+			Range = Box(0, 60, 0.5, 60),
+			Description = "Minutes added to the time before the first wave only, to build up a base (0: none)."
+		},
+		new Setting
+		{
+			Key = "waveDuration", Label = "Waves every", Default = 480, Format = Format.Minutes, Steps = new double[] { 180, 240, 300, 360, 420, 480, 600, 720, 900, 1200, 1500, 1800 },
+			Range = Box(2, 60, 0.5, 60),
+			Description = "Minutes between two waves."
+		},
+		new Setting
+		{
+			Key = "firstWaveBudget", Label = "First wave size", Default = 2, Format = Format.Budget, Steps = new double[] { 2, 5, 8, 10, 12, 15, 17, 20, 25, 30, 40, 50, 75, 100 },
+			Range = Box(1, 300, 0.5, 1),
+			Description = "The first wave's budget: the game spends it on groups of enemies (a corruptron costs 5, a minitron 3, a biftron 20, a magitron 30)."
+		},
+		new Setting
+		{
+			Key = "additionalWaveBudget", Label = "Wave growth", Default = 2, Format = Format.Budget, Steps = new double[] { 0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30 },
+			Range = Box(0, 100, 0.5, 1),
+			Description = "Budget added after every wave (times the growth multiplier), so later waves are bigger."
+		},
+		new Setting
+		{
+			Key = "waveBudgetMultiplier", Label = "Growth multiplier", Default = 1, Format = Format.Multiplier, Steps = new double[] { 0.5, 0.75, 1, 1.1, 1.2, 1.3, 1.5, 1.75, 2, 2.5, 3 },
+			Range = Box(0.1, 5, 0.05, 1),
+			Description = "The wave growth is multiplied by this before it is added."
+		},
+		new Setting
+		{
+			Key = "waveBudgetRandom", Label = "Growth randomness", Default = 0, Format = Format.Randomness, Steps = new double[] { 0, 1, 2, 3, 4, 5, 8, 10 },
+			Range = Box(0, 50, 0.5, 1),
+			Description = "The growth after a wave varies by up to this much either way (never more than the growth, so a wave never shrinks)."
+		}
 	};
+
+	private static UI.NumberBoxRules.Range Box(double min, double max, double step, double scale)
+	{
+		return new UI.NumberBoxRules.Range { Min = min, Max = max, Step = step, Scale = scale };
+	}
 
 	internal static Setting Find(string key)
 	{
@@ -221,6 +277,46 @@ internal static class WaveSettingsRules
 			default:
 				return true;
 		}
+	}
+
+	// The value a row takes for what the player typed (#292): inside the row's range and on its step, then made one a world
+	// can start with given the other values (Allowed): a starting count that would leave no bricktron becomes 1, a
+	// randomness above the growth comes down to it, a growth or multiplier below the randomness goes up to it. False for
+	// text without a number (the row keeps its value).
+	internal static bool Fit(Setting setting, string typed, IDictionary<string, double> values, out double value)
+	{
+		value = 0;
+		if (!UI.NumberBoxRules.TryFit(setting.Range, typed, out value))
+		{
+			return false;
+		}
+		if (Allowed(setting, value, values))
+		{
+			return true;
+		}
+		double Get(string key)
+		{
+			return (values != null && values.TryGetValue(key, out double v)) ? v : Find(key).Default;
+		}
+		switch (setting.Key)
+		{
+			case Workers:
+			case Knights:
+			case Archers:
+				value = 1;
+				break;
+			case Randomness:
+				value = Math.Max(0, Get(Growth) * Get(Multiplier));
+				break;
+			case Growth:
+				value = (Get(Multiplier) > 0) ? Get(Randomness) / Get(Multiplier) : value;
+				break;
+			case Multiplier:
+				value = (Get(Growth) > 0) ? Get(Randomness) / Get(Growth) : value;
+				break;
+		}
+		value = Math.Round(value, 6);
+		return true;
 	}
 
 	// The values made safe to start a world with (a preset of its own may hold anything): at least one starting worker

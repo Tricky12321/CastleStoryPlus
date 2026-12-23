@@ -122,4 +122,31 @@ public class HordeRulesTests
 		Assert.That(HordeRules.ClampPerPlayer(-1f), Is.EqualTo(0f));
 		Assert.That(HordeRules.ClampPerPlayer(float.NaN), Is.EqualTo(HordeRules.DefaultPerPlayer));
 	}
+
+	[Test]
+	public void TheArmySizeTravelsInFreeBitsOfTheSwitchField()
+	{
+		int[] payload = HordeRules.Pack(false, true, 1f, false, 0f, null, true, 3);
+		Assert.That(HordeRules.Unpack(payload, out _, out bool storage, out _, out _, out _, out _, out bool buildings, out int armySize), Is.True);
+		Assert.That(storage, Is.True);
+		Assert.That(buildings, Is.True);
+		Assert.That(armySize, Is.EqualTo(3));
+		// An older client reads the switches only (bits 0 and 1).
+		Assert.That(payload[2] & 1, Is.EqualTo(1));
+		Assert.That(payload[2] & 2, Is.EqualTo(2));
+		Assert.That(HordeRules.Unpack(HordeRules.Pack(false, false, 1f, false, 0f, null, false, 2), out _, out bool none, out _, out _, out _, out _, out bool noBuildings, out int two), Is.True);
+		Assert.That(none, Is.False);
+		Assert.That(noBuildings, Is.False);
+		Assert.That(two, Is.EqualTo(2));
+	}
+
+	[Test]
+	public void AnOlderHostSendsNoArmySize()
+	{
+		int[] payload = HordeRules.Pack(true, true, 1f, false, 0f, null, true);
+		Assert.That(HordeRules.Unpack(payload, out _, out _, out _, out _, out _, out _, out _, out int armySize), Is.True);
+		Assert.That(armySize, Is.EqualTo(1));
+		Assert.That(HordeRules.ClampArmySize(0), Is.EqualTo(1));
+		Assert.That(HordeRules.ClampArmySize(7), Is.EqualTo(3));
+	}
 }

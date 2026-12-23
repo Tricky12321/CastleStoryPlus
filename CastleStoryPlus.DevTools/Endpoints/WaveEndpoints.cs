@@ -10,7 +10,8 @@ using static CastleStoryPlus.DevTools.Endpoints.Json;
 namespace CastleStoryPlus.DevTools.Endpoints;
 
 // The invasion's waves on the host (WaveGuard, #283): the wave timer and number, whether the wave check runs, the last
-// failure; making the next wave now (the invasion script's own NextWave, its error returned); the horde strength
+// failure; making the next wave now (the invasion script's own NextWave, its error returned); the vote to skip to the
+// next wave (SkipVote, #295: this player's view of it and its vote, tools/run-multiplayer-tests.py SkipVote); the horde strength
 // (tools/run-wave-check.py starts Invasion worlds at x1 and x1.5 and makes a wave in each).
 internal static class WaveEndpoints
 {
@@ -18,6 +19,11 @@ internal static class WaveEndpoints
 	{
 		routes.Add(new Route("GET", "/api/wave", "The host's invasion waves: wave number, the timer (running, seconds left), the wave check (runs, last run), WaveGuard's failures and the update handler errors of this game", Get));
 		routes.Add(new Route("POST", "/api/wave/next", "Makes the next wave now with the invasion script's own NextWave (host); answers the error it threw, if any", Next));
+		routes.Add(new Route("GET", "/api/wave/skipvote", "The vote to skip to the next wave as this player sees it (#295): shown, skippable, votes, needed, voters, round, this player's own vote; a client: whether it hears the host's count and whether the host counts it as a voter", SkipVoteGet));
+		routes.Add(new Route("POST", "/api/wave/skipvote", "Casts this player's vote to skip to the next wave (on=true) or takes it back (on=false), as the scoreboard's button does; answers whether it was cast and the vote as this player then sees it", SkipVotePost)
+		{
+			Parameters = "on (true/false, default true)"
+		});
 #if !ESSENTIALS
 		routes.Add(new Route("POST", "/api/wave/strength", "Sets the horde strength ([Horde] StrengthMultiplier, written to the config) and answers the value before", Strength)
 		{
@@ -81,6 +87,20 @@ internal static class WaveEndpoints
 		Dictionary<string, object> result = (Dictionary<string, object>)Get(request);
 		result["ok"] = error == null;
 		result["error"] = error;
+		return result;
+	}
+
+	private static object SkipVoteGet(ApiRequest request)
+	{
+		bool host = NetworkServer.active;
+		return Obj("host", host, "invasion", WaveGuard.InvasionScript != null, "shown", SkipVote.Shown(host), "heard", SkipVote.Heard, "counted", SkipVote.Counted, "skippable", SkipVote.Skippable, "votes", SkipVote.Votes, "needed", SkipVote.Needed, "voters", SkipVote.VoterCount, "round", SkipVote.Round, "mine", SkipVote.Mine);
+	}
+
+	private static object SkipVotePost(ApiRequest request)
+	{
+		bool cast = SkipVote.Cast(request.Bool("on", true));
+		Dictionary<string, object> result = (Dictionary<string, object>)SkipVoteGet(request);
+		result["cast"] = cast;
 		return result;
 	}
 

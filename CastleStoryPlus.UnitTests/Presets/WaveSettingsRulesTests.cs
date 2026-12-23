@@ -164,4 +164,57 @@ public class WaveSettingsRulesTests
 		Assert.That((bool)json["canDigGround"], Is.True, "the base preset's other settings are kept");
 		Assert.That((long)json["firstWaveBudget"], Is.EqualTo(10));
 	}
+
+	private static Dictionary<string, double> StartValues()
+	{
+		return Effective(null, null);
+	}
+
+	[Test]
+	public void EverySettingHasANumberBoxAndADescription()
+	{
+		foreach (Setting setting in All)
+		{
+			Assert.That(setting.Range, Is.Not.Null, setting.Key);
+			Assert.That(setting.Range.Min, Is.LessThanOrEqualTo(setting.Default / setting.Range.Scale), setting.Key);
+			Assert.That(setting.Range.Max, Is.GreaterThanOrEqualTo(setting.Default / setting.Range.Scale), setting.Key);
+			Assert.That(setting.Description, Is.Not.Empty, setting.Key);
+		}
+	}
+
+	[Test]
+	public void ATypedTimeIsMinutesKeptAsSeconds()
+	{
+		Assert.That(Fit(Find("waveDuration"), "7.5", StartValues(), out double value), Is.True);
+		Assert.That(value, Is.EqualTo(450));
+		Assert.That(Fit(Find("firstWaveDurationBonus"), "0", StartValues(), out double none), Is.True);
+		Assert.That(none, Is.EqualTo(0));
+		Assert.That(Fit(Find("waveDuration"), "soon", StartValues(), out _), Is.False);
+	}
+
+	[Test]
+	public void ATypedValueIsMadeOneAWorldCanStartWith()
+	{
+		Dictionary<string, double> values = StartValues();
+		values["startingKnightCount"] = 0;
+		values["startingArcherCount"] = 0;
+		Assert.That(Fit(Find("startingWorkersCount"), "0", values, out double workers), Is.True);
+		Assert.That(workers, Is.EqualTo(1));
+		values["additionalWaveBudget"] = 4;
+		values["waveBudgetMultiplier"] = 1.5;
+		Assert.That(Fit(Find("waveBudgetRandom"), "20", values, out double random), Is.True);
+		Assert.That(random, Is.EqualTo(6));
+		values["waveBudgetRandom"] = 6;
+		Assert.That(Fit(Find("additionalWaveBudget"), "1", values, out double growth), Is.True);
+		Assert.That(growth, Is.EqualTo(4));
+	}
+
+	[Test]
+	public void ATypedCountIsKeptInItsRange()
+	{
+		Assert.That(Fit(Find("startingWorkersCount"), "500", StartValues(), out double workers), Is.True);
+		Assert.That(workers, Is.EqualTo(Find("startingWorkersCount").Range.Max));
+		Assert.That(Fit(Find("startingKnightCount"), "2.4", StartValues(), out double knights), Is.True);
+		Assert.That(knights, Is.EqualTo(2));
+	}
 }

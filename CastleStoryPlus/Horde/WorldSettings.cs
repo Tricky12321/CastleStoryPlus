@@ -20,7 +20,10 @@ internal static class WorldSettings
 	{
 		try
 		{
-			File.WriteAllText(Path.Combine(folder, WorldSettingsRules.FileName), WorldSettingsRules.ToJson(HordeSettings.Now()));
+			WorldSettingsRules.Values values = HordeSettings.Now();
+			// The world's own army size (its sv_Settings' mark), not the lobby's choice for new worlds.
+			values.ArmySize = Plugin.IsEnabled(Features.ArmySize) ? ArmySize.WorldSize() : HordeRules.LeastArmySize;
+			File.WriteAllText(Path.Combine(folder, WorldSettingsRules.FileName), WorldSettingsRules.ToJson(values));
 		}
 		catch (Exception ex)
 		{
@@ -47,7 +50,7 @@ internal static class WorldSettings
 		}
 		HordeSettings.WorldOverride = found;
 		HordeSettings.ResetToLocal();
-		Plugin.Log.LogInfo("WorldSettings: " + ((found != null) ? "the save's settings: crystals together " + found.CrystalsTogether + ", shared storage " + found.SharedStorage + ", separate colours " + found.SeparateColours + ", strength " + found.StrengthMultiplier + "x + " + found.PerPlayerStrength + " per player" : "no settings in the picked map, the host's own are used"));
+		Plugin.Log.LogInfo("WorldSettings: " + ((found != null) ? "the save's settings: crystals together " + found.CrystalsTogether + ", shared storage " + found.SharedStorage + ", separate colours " + found.SeparateColours + ", strength " + found.StrengthMultiplier + "x + " + found.PerPlayerStrength + " per player, army size x" + found.ArmySize : "no settings in the picked map, the host's own are used"));
 	}
 
 	private static WorldSettingsRules.Values Read(string folder)

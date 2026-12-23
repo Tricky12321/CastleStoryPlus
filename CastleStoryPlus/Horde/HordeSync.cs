@@ -12,7 +12,10 @@ namespace CastleStoryPlus.Horde;
 // every few seconds, so a player who joins later gets them as well, and they are in place before the map loads. A
 // client's HordeSettings.Current* are the host's; the host and a single player use their own config. The payload
 // starts with a marker that names its layout (HordeRules.Marker): a host of another version of the mod is ignored and
-// the log says so once, instead of its numbers being read as other settings.
+// the log says so once, instead of its numbers being read as other settings. The army size (ArmySize, #294) rides in
+// free bits of the payload's switch field: an older client reads only the bits it knows, so no new message is needed,
+// and a client needs it only to show the host's choice (the host applies it to the world, the limit reaches the clients
+// with the game's rules, BricktronCapSync).
 [Feature(Features.HordeLobby, Features.HordeLobbyInfo)]
 internal static class HordeSync
 {
@@ -78,7 +81,7 @@ internal static class HordeSync
 	{
 		HordeSettings.ResetToLocal();
 		_nextBroadcast = 0f;
-		Plugin.Log.LogInfo("HordeLobby: crystals together " + HordeSettings.CurrentCrystalsTogether + ", shared storage " + HordeSettings.CurrentSharedStorage + ", strength " + HordeSettings.CurrentStrengthMultiplier + "x + " + HordeSettings.CurrentPerPlayerStrength + " per player, separate colours " + HordeSettings.CurrentSeparateColours + ", shared buildings " + HordeSettings.CurrentSharedBuildings);
+		Plugin.Log.LogInfo("HordeLobby: crystals together " + HordeSettings.CurrentCrystalsTogether + ", shared storage " + HordeSettings.CurrentSharedStorage + ", strength " + HordeSettings.CurrentStrengthMultiplier + "x + " + HordeSettings.CurrentPerPlayerStrength + " per player, separate colours " + HordeSettings.CurrentSeparateColours + ", shared buildings " + HordeSettings.CurrentSharedBuildings + ", army size x" + HordeSettings.CurrentArmySize);
 	}
 
 	internal static void Update()
@@ -113,7 +116,7 @@ internal static class HordeSync
 		HordeSettings.ResetToLocal();
 		if (NetworkServer.active && Neo.IsMultiplayer)
 		{
-			int[] payload = HordeRules.Pack(HordeSettings.CurrentCrystalsTogether, HordeSettings.CurrentSharedStorage, HordeSettings.CurrentStrengthMultiplier, HordeSettings.CurrentSeparateColours, HordeSettings.CurrentPerPlayerStrength, HordeSettings.OptedOutFactions, HordeSettings.CurrentSharedBuildings);
+			int[] payload = HordeRules.Pack(HordeSettings.CurrentCrystalsTogether, HordeSettings.CurrentSharedStorage, HordeSettings.CurrentStrengthMultiplier, HordeSettings.CurrentSeparateColours, HordeSettings.CurrentPerPlayerStrength, HordeSettings.OptedOutFactions, HordeSettings.CurrentSharedBuildings, HordeSettings.CurrentArmySize);
 			string key = string.Join(",", payload);
 			if (key != _sent || Time.unscaledTime >= _nextBroadcast)
 			{
@@ -131,7 +134,7 @@ internal static class HordeSync
 		{
 			return;
 		}
-		if (!HordeRules.Unpack(message.Values, out bool crystals, out bool storage, out float strength, out bool separate, out float perPlayer, out int[] optedOut, out bool buildings))
+		if (!HordeRules.Unpack(message.Values, out bool crystals, out bool storage, out float strength, out bool separate, out float perPlayer, out int[] optedOut, out bool buildings, out int armySize))
 		{
 			if (!_warnedLayout)
 			{
@@ -140,9 +143,9 @@ internal static class HordeSync
 			}
 			return;
 		}
-		if (!_received || crystals != HordeSettings.CurrentCrystalsTogether || storage != HordeSettings.CurrentSharedStorage || Math.Abs(strength - HordeSettings.CurrentStrengthMultiplier) > 0.001f || separate != HordeSettings.CurrentSeparateColours || Math.Abs(perPlayer - HordeSettings.CurrentPerPlayerStrength) > 0.001f || buildings != HordeSettings.CurrentSharedBuildings)
+		if (!_received || crystals != HordeSettings.CurrentCrystalsTogether || storage != HordeSettings.CurrentSharedStorage || Math.Abs(strength - HordeSettings.CurrentStrengthMultiplier) > 0.001f || separate != HordeSettings.CurrentSeparateColours || Math.Abs(perPlayer - HordeSettings.CurrentPerPlayerStrength) > 0.001f || buildings != HordeSettings.CurrentSharedBuildings || armySize != HordeSettings.CurrentArmySize)
 		{
-			Plugin.Log.LogInfo("HordeLobby: the host's Invasion settings: crystals together " + crystals + ", shared storage " + storage + ", strength " + strength + "x + " + perPlayer + " per player, separate colours " + separate + ", shared buildings " + buildings);
+			Plugin.Log.LogInfo("HordeLobby: the host's Invasion settings: crystals together " + crystals + ", shared storage " + storage + ", strength " + strength + "x + " + perPlayer + " per player, separate colours " + separate + ", shared buildings " + buildings + ", army size x" + armySize);
 		}
 		_received = true;
 		HordeSettings.CurrentCrystalsTogether = crystals;
@@ -151,6 +154,7 @@ internal static class HordeSync
 		HordeSettings.CurrentSeparateColours = separate;
 		HordeSettings.CurrentPerPlayerStrength = perPlayer;
 		HordeSettings.CurrentSharedBuildings = buildings;
+		HordeSettings.CurrentArmySize = armySize;
 		// The host's list of players that keep their storage to themselves; the stock counters follow it.
 		if (!HordeSettings.OptedOutFactions.SetEquals(optedOut))
 		{
