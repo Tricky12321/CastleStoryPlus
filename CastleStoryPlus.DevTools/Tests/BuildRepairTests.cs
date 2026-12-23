@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Brix.Engine;
 using Brix.External.Factories;
+using Brix.Game;
 using Brix.Game.AI;
 using Brix.Game.AI.Damage;
 using Brix.Game.Components;
@@ -130,6 +131,25 @@ internal static class BuildRepairTests
 		t.True(door.CanPassThrough(worker.gameObject), "An open door does not let its own team through");
 		t.False(door.CanPassThrough(corruptron.gameObject), "An open door lets a corruptron through");
 		t.True(door.CanSearchThrough(corruptron.gameObject), "A corruptron's route no longer goes through the door it can break");
+		// A door the game takes as neutral to the corruptron (a player's video: it opened in front of one, no worker near)
+		// neither opens for it nor lets it through.
+		door.AutomateDoor();
+		yield return t.UntilGame(() => door.IsClosed(), 10f, "the door to close");
+		Faction owner = door.faction;
+		door.faction = Faction.DefaultNeutral;
+		t.Cleanup(() =>
+		{
+			if (door != null)
+			{
+				door.faction = owner;
+			}
+		});
+		t.True(Affiliation.IsAlliedOrNeutral(door.gameObject, corruptron.faction.gameObject), "The game does not take the neutral door as open to a corruptron (the case is not set up)");
+		door.PassageEngage.Invoke(corruptron.GetComponent<VoxelPresence>());
+		yield return t.Frames(5);
+		t.True(door.IsClosed(), "A neutral door opened for a corruptron");
+		t.False(door.CanPassThrough(corruptron.gameObject), "A neutral door lets a corruptron through");
+		t.True(door.CanPassThrough(worker.gameObject), "A neutral door does not let a worker through");
 	}
 
 	[GameTest("Repairs", "A door being hit gets no repair task until it has not been hit for a while: a repairer would open it to the attackers", TimeoutSeconds = 120f)]
