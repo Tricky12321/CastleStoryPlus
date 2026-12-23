@@ -24,8 +24,9 @@ internal static class NumberBoxRules
 		internal double Scale = 1;
 	}
 
-	// The number in what was typed: a decimal point or comma, a sign, and whatever the row's label puts around the number
-	// ("x1.5", "+25%", "8 MIN") left out. False for text without a number.
+	// The number in what was typed: a decimal point or comma, a minus sign right before the number, and whatever the row's
+	// label puts around the number ("x1.5", "+25%", "8 MIN", "+/- 2") left out. "m:ss" (a time as the rows show it, "8:30")
+	// is minutes and seconds: 8.5. False for text without a number, or a time whose seconds are not 0 to 59.
 	internal static bool TryParse(string text, out double typed)
 	{
 		typed = 0;
@@ -33,11 +34,29 @@ internal static class NumberBoxRules
 		{
 			return false;
 		}
+		string trimmed = text.Trim();
+		int colon = trimmed.IndexOf(':');
+		if (colon > 0)
+		{
+			if (!TryParse(trimmed.Substring(0, colon), out double minutes) || !TryNumber(trimmed.Substring(colon + 1), false, out double seconds) || seconds < 0 || seconds >= 60 || Math.Abs(seconds - Math.Round(seconds)) > 1e-9)
+			{
+				return false;
+			}
+			typed = (minutes < 0) ? minutes - seconds / 60 : minutes + seconds / 60;
+			return true;
+		}
+		return TryNumber(trimmed, true, out typed);
+	}
+
+	private static bool TryNumber(string text, bool allowSign, out double typed)
+	{
+		typed = 0;
 		StringBuilder number = new StringBuilder();
 		bool started = false;
 		bool point = false;
-		foreach (char c in text.Trim())
+		for (int i = 0; i < text.Length; i++)
 		{
+			char c = text[i];
 			if (c >= '0' && c <= '9')
 			{
 				number.Append(c);
@@ -49,8 +68,9 @@ internal static class NumberBoxRules
 				point = true;
 				started = true;
 			}
-			else if (c == '-' && !started)
+			else if (c == '-' && !started && allowSign && i + 1 < text.Length && (char.IsDigit(text[i + 1]) || text[i + 1] == '.' || text[i + 1] == ',') && (i == 0 || text[i - 1] == ' '))
 			{
+				// A sign only right before the number and not inside a label ("+/- 2" is 2).
 				number.Append('-');
 				started = true;
 			}
@@ -61,7 +81,7 @@ internal static class NumberBoxRules
 			}
 		}
 		string digits = number.ToString();
-		return digits.Length > 0 && double.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out typed) && !double.IsNaN(typed) && !double.IsInfinity(typed);
+		return digits.Length > 0 && digits != "-" && digits != "." && double.TryParse(digits, NumberStyles.Float, CultureInfo.InvariantCulture, out typed) && !double.IsNaN(typed) && !double.IsInfinity(typed);
 	}
 
 	// The stored value of a typed one: inside the range and on its step (counted from Min), in the stored unit.

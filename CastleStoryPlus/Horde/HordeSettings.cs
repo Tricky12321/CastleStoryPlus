@@ -1,5 +1,6 @@
 using System;
 using BepInEx.Configuration;
+using CastleStoryPlus.Core;
 
 namespace CastleStoryPlus.Horde;
 
@@ -24,7 +25,8 @@ internal static class HordeSettings
 	// Army size (#294, ArmySize): Full edition only; null in Essentials, where it is always x1.
 	internal static ConfigEntry<int> ArmySize;
 
-	private static int ConfigArmySize => (ArmySize != null) ? HordeRules.ClampArmySize(ArmySize.Value) : HordeRules.LeastArmySize;
+	// x1 while the feature is off, so a host without it never shows the other players another size.
+	private static int ConfigArmySize => (ArmySize != null && Plugin.IsEnabled(Features.ArmySize)) ? HordeRules.ClampArmySize(ArmySize.Value) : HordeRules.LeastArmySize;
 
 	private static ConfigEntry<float> _sharedStorageRange;
 
@@ -60,7 +62,7 @@ internal static class HordeSettings
 		StrengthMultiplier = config.Bind("Horde", "StrengthMultiplier", 1f, new ConfigDescription("Corruptron health, damage and wave size relative to the game's own.", new AcceptableValueRange<float>(0.5f, 3f)));
 		PerPlayerStrength = config.Bind("Horde", "PerPlayerStrength", HordeRules.DefaultPerPlayer, new ConfigDescription("Enemies get this much stronger for every player beyond the first: strength x (1 + this x (players - 1)); 0.5 = +50 % per extra player, 0 = off. Applies to the enemy settings only (Invasion waves, Conquest raids).", new AcceptableValueRange<float>(HordeRules.LeastPerPlayer, HordeRules.MostPerPlayer)));
 #if !ESSENTIALS
-		ArmySize = config.Bind("Horde", "ArmySize", HordeRules.LeastArmySize, new ConfigDescription("New Invasion and Conquest worlds: every player's starting bricktrons and the bricktron limit times this (1 = the game's own, 2 = double, 3 = triple); in Invasion every wave has this many times the enemies as well, on top of the horde strength.", new AcceptableValueRange<int>(HordeRules.LeastArmySize, HordeRules.MostArmySize)));
+		ArmySize = config.Bind("Horde", "ArmySize", HordeRules.LeastArmySize, new ConfigDescription("New Invasion and Conquest worlds: every player's starting bricktrons and the base bricktron limit times this (the Housing research adds its bonus on top) (1 = the game's own, 2 = double, 3 = triple); in Invasion every wave has this many times the enemies as well, on top of the horde strength.", new AcceptableValueRange<int>(HordeRules.LeastArmySize, HordeRules.MostArmySize)));
 #endif
 		_sharedStorageRange = config.Bind("Horde", "SharedStorageRange", 300f, new ConfigDescription("Shared storage: the farthest (straight line, in blocks) a worker goes for an ally's stockpile or weapon rack; 0 = any distance.", new AcceptableValueRange<float>(0f, 500f)));
 		// The first defaults of these were 0.5 and on; a config still holding them gets the game's own, once (a player who

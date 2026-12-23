@@ -72,4 +72,23 @@ public class NumberBoxRulesTests
 		Assert.That(NumberBoxRules.Hint(Minutes(), " minutes"), Is.EqualTo("Type a number from 2 to 60 minutes."));
 		Assert.That(NumberBoxRules.Hint(Percent(), "%"), Is.EqualTo("Type a number from 0 to 100%."));
 	}
+
+	[Test]
+	public void ATimeAsTheRowsShowItIsMinutesAndSeconds()
+	{
+		Assert.That(NumberBoxRules.TryParse("8:30", out double a) && a == 8.5, Is.True);
+		Assert.That(NumberBoxRules.TryParse("8:30 MIN", out double b) && b == 8.5, Is.True);
+		Assert.That(NumberBoxRules.TryParse("+4:30 MIN", out double c) && c == 4.5, Is.True);
+		Assert.That(NumberBoxRules.TryParse("8:75", out _), Is.False);
+		Assert.That(NumberBoxRules.TryParse("8:", out _), Is.False);
+		Assert.That(NumberBoxRules.Fit(Minutes(), 8.5), Is.EqualTo(510));
+	}
+
+	[Test]
+	public void AMinusInsideALabelIsNoSign()
+	{
+		Assert.That(NumberBoxRules.TryParse("+/- 2", out double a) && a == 2, Is.True);
+		Assert.That(NumberBoxRules.TryParse("NONE", out _), Is.False);
+		Assert.That(NumberBoxRules.TryParse("-", out _), Is.False);
+	}
 }

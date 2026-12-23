@@ -721,7 +721,7 @@ internal static class Features
 
 	public const string ArmySize = "ArmySize";
 
-	public const string ArmySizeInfo = "New Invasion and Conquest worlds can have double or triple armies (\"Army size\" in the game settings of the new game screen and the lobby): every player's starting bricktrons and the bricktron limit times 2 or 3, and in Invasion every wave has that many times the enemies too, on top of the horde strength. The host chooses, the other players see it; a saved world keeps its sizes.";
+	public const string ArmySizeInfo = "New Invasion and Conquest worlds can have double or triple armies (\"Army size\" in the game settings of the new game screen and the lobby): every player's starting bricktrons and the base bricktron limit times 2 or 3 (the Housing research adds its bonus on top, unchanged), and in Invasion every wave has that many times the enemies too, on top of the horde strength. The host chooses, the other players see it; a saved world keeps its sizes.";
 
 	public const string WorldSettings = "WorldSettings";
 

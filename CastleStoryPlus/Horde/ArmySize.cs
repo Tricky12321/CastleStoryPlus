@@ -21,6 +21,27 @@ namespace CastleStoryPlus.Horde;
 [HarmonyPatch(typeof(Asset_Gamemode), "ApplyPresetSettingsToScript")]
 internal static class ArmySize
 {
+	// The game mode script of the game the host loaded last (new or saved world): its sv_Settings, as the game has them
+	// when the world is saved (a saved world's own replace the preset's as it loads), hold the world's real army size.
+	private static Script _script;
+
+	// The army size of the loaded world (the mark its sv_Settings carry, 1 for a world never scaled), for the save's
+	// settings file (WorldSettings): a loaded save is written with its own size, not the host's choice for new worlds.
+	internal static int WorldSize()
+	{
+		try
+		{
+			Table settings = (_script != null) ? _script.Globals["sv_Settings"] as Table : null;
+			DynValue mark = (settings != null) ? settings.Get(ArmySizeRules.MarkKey) : DynValue.Nil;
+			return (mark.Type == DataType.Number) ? HordeRules.ClampArmySize((int)Math.Round(mark.Number)) : HordeRules.LeastArmySize;
+		}
+		catch (Exception ex)
+		{
+			Plugin.Log.LogWarning("ArmySize: could not read the world's army size: " + ex.Message);
+			return HordeRules.LeastArmySize;
+		}
+	}
+
 	// After the preset's settings and the lobby's wave settings (WaveSettingsApplyPatch, normal priority).
 	[HarmonyPriority(Priority.Low)]
 	private static void Postfix(Asset_Gamemode __instance, Script script)
@@ -31,6 +52,7 @@ internal static class ArmySize
 			{
 				return;
 			}
+			_script = script;
 			string mode = ArmySizeRules.AppliesTo(__instance.codename) ? __instance.codename : __instance.shortCodename;
 			int size = HordeSettings.CurrentArmySize;
 			if (size <= 1 || !ArmySizeRules.AppliesTo(mode))

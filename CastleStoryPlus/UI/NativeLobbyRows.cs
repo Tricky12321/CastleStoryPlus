@@ -112,7 +112,7 @@ internal static class NativeLobbyRows
 		{
 			Setting = SettingScopeRules.Setting.ArmySize,
 			Key = "Army size",
-			Tip = "New worlds: every player's starting bricktrons and the bricktron limit times this, and in Invasion every wave has this many times the enemies too (on top of the horde strength). Bigger games, as fair as before.",
+			Tip = "New worlds: every player's starting bricktrons and the base bricktron limit times this (Housing research adds its bonus on top), and in Invasion every wave has this many times the enemies too (on top of the horde strength). Bigger games, as fair as before.",
 			Options = () => new string[] { ArmySizeRules.Label(1), ArmySizeRules.Label(2), ArmySizeRules.Label(3) },
 			Current = () => HordeSettings.CurrentArmySize - 1,
 			Choose = (int i) =>
@@ -318,6 +318,11 @@ internal static class NativeLobbyRows
 			{
 				MenuSound.PlaySound(menu.SoundPrefix, MenuSound.Suffix.Wrong);
 				return null;
+			}
+			if (Math.Abs(fitted - row.Value()) < 1e-6)
+			{
+				// The same value: nothing to save or send (a loaded save's settings stay its own).
+				return row.Show(row.Value());
 			}
 			Apply(row, () => row.Set(fitted));
 			MenuSound.PlaySound(menu.SoundPrefix, MenuSound.Suffix.Select);

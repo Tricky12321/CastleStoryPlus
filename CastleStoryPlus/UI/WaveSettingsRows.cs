@@ -118,6 +118,10 @@ internal static class WaveSettingsRows
 				MenuSound.PlaySound(menu.SoundPrefix, MenuSound.Suffix.Wrong);
 				return null;
 			}
+			if (Math.Abs(value - WaveSettings.Current(setting, now)) < 1e-6)
+			{
+				return WaveSettingsRules.Label(setting, value);
+			}
 			WaveSettings.Choose(setting, now, value);
 			MenuSound.PlaySound(menu.SoundPrefix, MenuSound.Suffix.Select);
 			return WaveSettingsRules.Label(setting, value);

@@ -3,6 +3,7 @@ using Brix.UI.Builder.Menu;
 using Brix.UI.Builder.Panel;
 using CastleStoryPlus.LuaUi;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace CastleStoryPlus.UI;
@@ -113,8 +114,11 @@ internal static class LobbyRowWidgets
 }
 
 // A row's number box: shows the value as the row does, the bare number while it is typed in, and hands what was typed
-// to the row on Enter or when the box is left (InputField.onEndEdit; Escape puts the number back, which changes nothing).
-internal sealed class LobbyNumberBox : MonoBehaviour
+// to the row on Enter or when the box is left (InputField.onEndEdit). The bare number goes in as the box is selected,
+// before the InputField takes its text to put back on Escape (it does so as it activates, a frame later), so Escape puts
+// the number back; Escape, and a number left as it was, change nothing (the shown label, "8:30 MIN" or "+/- 2", is never
+// read back as a value, and a loaded save's settings are not made the host's own for nothing).
+internal sealed class LobbyNumberBox : MonoBehaviour, ISelectHandler
 {
 	private InputField _field;
 
@@ -177,15 +181,26 @@ internal sealed class LobbyNumberBox : MonoBehaviour
 		}
 	}
 
+	public void OnSelect(BaseEventData eventData)
+	{
+		if (_editable && _field != null && !_field.isFocused)
+		{
+			_field.text = _edit;
+		}
+	}
+
 	private void LateUpdate()
 	{
 		bool focused = _field != null && _field.isFocused;
 		if (focused && !_wasFocused)
 		{
 			// Typing starts on the bare number, all of it picked, so a new number replaces it.
-			_field.text = _edit;
+			if (_field.text != _edit && _field.text == _shown)
+			{
+				_field.text = _edit;
+			}
 			_field.selectionAnchorPosition = 0;
-			_field.selectionFocusPosition = _edit.Length;
+			_field.selectionFocusPosition = _field.text.Length;
 		}
 		_wasFocused = focused;
 	}
@@ -193,7 +208,13 @@ internal sealed class LobbyNumberBox : MonoBehaviour
 	private void EndEdit(string typed)
 	{
 		string after = null;
-		if (_editable && _apply != null && typed != _edit)
+		if (_field.wasCanceled)
+		{
+			_field.text = _shown;
+			return;
+		}
+		string trimmed = (typed ?? string.Empty).Trim();
+		if (_editable && _apply != null && trimmed != _edit && trimmed != _shown)
 		{
 			try
 			{

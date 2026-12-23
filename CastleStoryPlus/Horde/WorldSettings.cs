@@ -20,7 +20,10 @@ internal static class WorldSettings
 	{
 		try
 		{
-			File.WriteAllText(Path.Combine(folder, WorldSettingsRules.FileName), WorldSettingsRules.ToJson(HordeSettings.Now()));
+			WorldSettingsRules.Values values = HordeSettings.Now();
+			// The world's own army size (its sv_Settings' mark), not the lobby's choice for new worlds.
+			values.ArmySize = Plugin.IsEnabled(Features.ArmySize) ? ArmySize.WorldSize() : HordeRules.LeastArmySize;
+			File.WriteAllText(Path.Combine(folder, WorldSettingsRules.FileName), WorldSettingsRules.ToJson(values));
 		}
 		catch (Exception ex)
 		{
