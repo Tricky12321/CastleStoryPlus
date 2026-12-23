@@ -147,6 +147,7 @@ switched off on the host no edition is sent either.
 | `DesyncProtection` | In | Multiplayer fix: worlds that drift apart are corrected |
 | `DirectTask` | Out (borderline) | A new order (select bricktrons and right-click a task) |
 | `DoorRepair` | In (borderline) | Bug fix: repair zones skipped damaged doors |
+| `DoorsKeepEnemiesOut` | In | Bug fix: enemies walked in through an open door |
 | `DragRelease` | In | Bug fix: a drag build stops when the mouse button is let go |
 | `DropGearOnDeath` | Out (borderline) | Balance: gear is no longer lost |
 | `DropKit` | Out (borderline) | A new order (the game's own hidden "unequip tools" button, shown); gets soldiers back to work with no weapon stand left |

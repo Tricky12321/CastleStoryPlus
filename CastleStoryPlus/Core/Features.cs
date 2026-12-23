@@ -275,6 +275,10 @@ internal static class Features
 
 	public const string DoorRepairInfo = "Damaged doors are repaired like damaged blocks: a repair zone (and the base's repair task) repairs the doors inside it, and with AutoRepair idle builders repair the team's damaged doors near the base.";
 
+	public const string DoorsKeepEnemiesOut = "DoorsKeepEnemiesOut";
+
+	public const string DoorsKeepEnemiesOutInfo = "Doors never let corruptrons or enemy players' units through: a door does not open for them and, held open by a worker, does not let them pass; they stop in front of it and have to break it. Before, a corruptron opened a door the game took as neutral to it, and walked in behind a worker or through a door being repaired.";
+
 	public const string Market = "Market";
 
 	public const string MarketInfo = "Market building (build menu, crafting): trade any resource for any other. Prices rise with trading and recover over time (a trade then asks more for the same lot), with a fee, so trading never makes resources (see [Market]). Coal and steel can be traded too (steel only given). In the C# menu the market keeps goods in stock: up to 20 standing trades (as many as any workshop queues), each with how many to keep and what to pay with. The window lists the trades made before and favourites to choose again with one click. Up to 3 more workers help fetch for the current trade. Workers walk inside.";

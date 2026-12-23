@@ -2,6 +2,7 @@ using System.Collections;
 using System.Collections.Generic;
 using Brix.Engine;
 using Brix.External.Factories;
+using Brix.Game;
 using Brix.Game.AI;
 using Brix.Game.AI.Damage;
 using Brix.Game.Components;
@@ -9,6 +10,7 @@ using Brix.Game.Semantique;
 using Brix.Input;
 using Brix.Legacy;
 using Brix.Lifecycle.Pooling;
+using CastleStoryPlus.Core;
 using CastleStoryPlus.DevTools.Building;
 using CastleStoryPlus.DevTools.Endpoints;
 using CastleStoryPlus.DevTools.Pathing;
@@ -100,6 +102,89 @@ internal static class BuildRepairTests
 		t.True(sawGoal, "The repair zone never made a repair task for the door");
 		t.Record("gameSeconds", Mathf.Round(Time.time - started));
 		t.Record("doorHealthAfter", health.CurrentHP + "/" + health.MaxHP);
+	}
+
+	[GameTest("Repairs", "An open door lets its team through but never an enemy, a corruptron (DoorsKeepEnemiesOut)", TimeoutSeconds = 90f)]
+	private static IEnumerator OpenDoorKeepsCorruptronsOut(TestContext t)
+	{
+		t.True(Plugin.IsEnabled(Features.DoorsKeepEnemiesOut), "DoorsKeepEnemiesOut is off");
+		XYZ site = Scenario.Site(t, 8, 6);
+		BuildProject build = Scenario.BuildProject(t, site);
+		Porte door = null;
+		yield return Scenario.Building(t, Blueprints.Door, site, build, made => door = made.GetComponent<Porte>());
+		t.NotNull(door, "The door");
+		Labor worker = Scenario.Bricktron(t, Occupation.Type.Builder, TaskTests.StandNear(t, site));
+		Labor corruptron = Scenario.Corruptron(t, TaskTests.StandNear(t, site));
+		yield return t.Frames(5);
+		t.True(door.CanPassThrough(worker.gameObject), "A closed door does not let its own team through");
+		t.False(door.CanPassThrough(corruptron.gameObject), "A closed door lets a corruptron through");
+		door.ForceOpen();
+		t.Cleanup(() =>
+		{
+			if (door != null)
+			{
+				door.AutomateDoor();
+			}
+		});
+		yield return t.Frames(2);
+		t.True(door.IsOpen(), "The door did not open");
+		t.True(door.CanPassThrough(worker.gameObject), "An open door does not let its own team through");
+		t.False(door.CanPassThrough(corruptron.gameObject), "An open door lets a corruptron through");
+		t.True(door.CanSearchThrough(corruptron.gameObject), "A corruptron's route no longer goes through the door it can break");
+		// A door the game takes as neutral to the corruptron (a player's video: it opened in front of one, no worker near)
+		// neither opens for it nor lets it through.
+		door.AutomateDoor();
+		yield return t.UntilGame(() => door.IsClosed(), 10f, "the door to close");
+		Faction owner = door.faction;
+		door.faction = Faction.DefaultNeutral;
+		t.Cleanup(() =>
+		{
+			if (door != null)
+			{
+				door.faction = owner;
+			}
+		});
+		t.True(Affiliation.IsAlliedOrNeutral(door.gameObject, corruptron.faction.gameObject), "The game does not take the neutral door as open to a corruptron (the case is not set up)");
+		door.PassageEngage.Invoke(corruptron.GetComponent<VoxelPresence>());
+		yield return t.Frames(5);
+		t.True(door.IsClosed(), "A neutral door opened for a corruptron");
+		t.False(door.CanPassThrough(corruptron.gameObject), "A neutral door lets a corruptron through");
+		t.True(door.CanPassThrough(worker.gameObject), "A neutral door does not let a worker through");
+	}
+
+	[GameTest("Repairs", "A door being hit gets no repair task until it has not been hit for a while: a repairer would open it to the attackers", TimeoutSeconds = 120f)]
+	private static IEnumerator NoDoorRepairUnderAttack(TestContext t)
+	{
+		XYZ site = Scenario.Site(t, 8, 6);
+		BuildProject build = Scenario.BuildProject(t, site);
+		Porte door = null;
+		yield return Scenario.Building(t, Blueprints.Door, site, build, made => door = made.GetComponent<Porte>());
+		t.NotNull(door, "The door");
+		IDamageReceiver health = door.damageReceiver;
+		t.NotNull(health, "The door's health");
+		float regen = health.RegenPerSecond;
+		health.RegenPerSecond = 0f;
+		t.Cleanup(() =>
+		{
+			if (door != null)
+			{
+				health.RegenPerSecond = regen;
+			}
+		});
+		health.ApplyDamage(health.MaxHP * 0.5f, null);
+		yield return t.Frames(2);
+		t.True(health.IsDamaged, "The door is not damaged after taking half its health");
+		t.True(CastleStoryPlus.Building.DoorRepair.UnderAttack(door), "A door hit a moment ago is not under attack");
+		RepairProject zone = Scenario.NewProject<RepairProject>(t, () => Scenario.Groupe.CmdSpawnGoupe("Groupes", "Repair", site.ToVector3(), Quaternion.identity, false));
+		ProjectEndpoints.Commit(zone);
+		// The zone looks for damaged voxels when it is made: the door, hit a moment ago, gets no task yet.
+		yield return t.Seconds(3f);
+		t.Equal(0, zone.repairProvider.GoalCount(), "Repair tasks of the zone while its door is being hit");
+		// Hit again: still under attack; then left alone, the zone's next look (every 15 s) makes the task.
+		health.ApplyDamage(1f, null);
+		t.True(CastleStoryPlus.Building.DoorRepair.UnderAttack(door), "A door hit again is not under attack");
+		yield return t.UntilGame(() => door == null || !CastleStoryPlus.Building.DoorRepair.UnderAttack(door), CastleStoryPlus.Building.DoorRepair.UnderAttackSeconds + 5f, "the door to be left alone long enough");
+		yield return t.UntilGame(() => zone.repairProvider.GoalCount() > 0, 40f, "the zone to make a repair task for the door once it is no longer hit");
 	}
 
 	[GameTest("Repairs", "A door destroyed inside a repair zone is put back up as the zone's blueprint of the same door, which builds a new door in its place (#100)", TimeoutSeconds = 120f)]
