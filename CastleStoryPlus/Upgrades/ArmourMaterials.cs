@@ -1,12 +1,13 @@
+using CastleStoryPlus.Rendering;
 using UnityEngine;
 
 namespace CastleStoryPlus.Upgrades;
 
 // The materials of the worn armour, in the colours of the armour concept ("Forge & Armoury Models"): the tier metals
 // (iron, steel, crystal with a blue glow), gold, leather, wood, the shield's blue, the gambeson's quilted cloth, the
-// chainmail's rings and the plate's purple rune. All on Unity's Standard shader (in the game's build, always
-// included), which takes the concept's colour, picture, metalness, smoothness and glow as they are; Legacy
-// Specular or Diffuse if Standard is missing. Made once per kind and tier and shared by every unit.
+// chainmail's rings and the plate's purple rune. All on Unity's Standard shader, which takes the concept's colour,
+// picture, metalness, smoothness and glow as they are; without it a copy of one of the game's own lit materials
+// (LitMaterials). Made once per kind and tier and shared by every unit.
 internal static class ArmourMaterials
 {
 	internal const int Metal = 0;
@@ -50,12 +51,6 @@ internal static class ArmourMaterials
 	private static readonly int[] RingDarkColours = new int[4] { 0x4a5158, 0x4a5158, 0x6d7884, 0x1b5f99 };
 
 	private static readonly Material[,] Made = new Material[KindCount, 4];
-
-	private static Shader _lit;
-
-	private static bool _standard;
-
-	private static bool _logged;
 
 	// The material of a kind; tier only matters for the tier metals and the rings.
 	internal static Material Get(int kind, int tier)
@@ -134,66 +129,21 @@ internal static class ArmourMaterials
 		return new Color(((rgb >> 16) & 0xff) / 255f, ((rgb >> 8) & 0xff) / 255f, (rgb & 0xff) / 255f, 1f);
 	}
 
-	private static Shader LitShader()
-	{
-		if (_lit != null)
-		{
-			return _lit;
-		}
-		Shader standard = Shader.Find("Standard");
-		_standard = standard != null && standard.isSupported;
-		_lit = _standard ? standard : (Shader.Find("Legacy Shaders/Specular") ?? Shader.Find("Legacy Shaders/Diffuse") ?? Shader.Find("Diffuse"));
-		if (!_logged)
-		{
-			_logged = true;
-			Plugin.Log.LogInfo("ArmourModels: armour drawn with " + ((_lit != null) ? _lit.name : "no shader"));
-		}
-		return _lit;
-	}
-
 	// The concept's MeshStandardMaterial: colour (or picture), metalness, roughness, glow.
 	private static Material Lit(string name, Color colour, float metallic, float roughness, Color emission, Texture2D picture)
 	{
-		Material material = new Material(LitShader());
-		material.name = "CastleStoryPlus armour " + name;
-		if (material.HasProperty("_Color"))
-		{
-			material.SetColor("_Color", colour);
-		}
-		if (picture != null && material.HasProperty("_MainTex"))
-		{
-			material.SetTexture("_MainTex", picture);
-		}
-		if (_standard)
-		{
-			// No reflection probes in the game's levels: a little less metal than the concept so it does not go dark.
-			material.SetFloat("_Metallic", metallic * 0.8f);
-			material.SetFloat("_Glossiness", 1f - roughness);
-			if (emission.maxColorComponent > 0f)
-			{
-				material.EnableKeyword("_EMISSION");
-				material.SetColor("_EmissionColor", emission);
-				material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
-			}
-		}
-		else
-		{
-			if (material.HasProperty("_SpecColor"))
-			{
-				material.SetColor("_SpecColor", Color.Lerp(new Color(0.1f, 0.1f, 0.1f), Color.white, metallic * (1f - roughness)));
-			}
-			if (material.HasProperty("_Shininess"))
-			{
-				material.SetFloat("_Shininess", Mathf.Lerp(0.6f, 0.08f, 1f - roughness));
-			}
-		}
-		return material;
+		// No reflection probes in the game's levels: a little less metal than the concept so it does not go dark.
+		return LitMaterials.Make("CastleStoryPlus armour " + name, colour, metallic * 0.8f, 1f - roughness, emission, picture);
 	}
 
 	// See-through purple around the rune, unlit (no shadow pass, so it casts no shadow).
 	private static Material Glow()
 	{
-		Shader shader = Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color") ?? LitShader();
+		Shader shader = Shader.Find("Sprites/Default") ?? Shader.Find("Unlit/Color");
+		if (shader == null)
+		{
+			return Lit("rune glow", new Color(0.75f, 0.45f, 1f, 1f), 0f, 1f, Color.black, null);
+		}
 		Material material = new Material(shader);
 		material.name = "CastleStoryPlus armour rune glow";
 		material.color = new Color(0.75f, 0.45f, 1f, 0.28f);

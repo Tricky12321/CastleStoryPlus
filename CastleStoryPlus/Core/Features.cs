@@ -445,7 +445,7 @@ internal static class Features
 
 	public const string RenderTuning = "RenderTuning";
 
-	public const string RenderTuningInfo = "More frames per second: shadows are drawn out to 150 blocks in 2 cascades instead of 400 in 4, and trees and terrain outside the screen only cast a shadow when it can land on the screen.";
+	public const string RenderTuningInfo = "More frames per second: trees and terrain outside the screen only cast a shadow when it can land on the screen, and the shadow distance and cascades can be limited below the quality level's own (never raised above them).";
 
 	public const string FrameSavers = "FrameSavers";
 

@@ -7,14 +7,18 @@ using UnityEngine.Rendering;
 namespace CastleStoryPlus.Rendering;
 
 // More frames per second for the same picture. The camera already leaves out what is outside the screen, but the
-// sun's shadow maps were drawn out to 400 blocks in 4 cascades, and drew every tree and piece of terrain in that
-// range again, most of them far outside the screen (at 2560 x 1440 that was about half of all vertices drawn).
-// - [RenderTuning] ShadowDistance (150) and ShadowCascades (2) replace the quality level's 400 and 4; kept while the
-//   game runs, also after the graphics options change the quality level. 0 leaves the game's own value.
+// sun's shadow maps were drawn out to the shadow distance and drew every tree and piece of terrain in that range
+// again, most of them far outside the screen (at 2560 x 1440 that was about half of all vertices drawn).
+// - [RenderTuning] ShadowDistance and MaxShadowCascades are limits on the quality level's own shadow distance and
+//   cascades, never raised above them: the quality level decides (the game's single level, Standard: 400 blocks in 4
+//   cascades), and a lower limit trades sharpness for speed. ShadowDistance is 150 by default; the cascades are the
+//   level's own by default (they were held at 2 before, so shadows near the camera were blurrier than the level's; the old key ShadowCascades is not read any more). Kept while the game runs, also
+//   after the graphics options change the quality level. 0 leaves the game's own value.
 // - OffscreenShadows: a tree or piece of terrain only casts a shadow when the shadow can land on the screen: its
-//   bounds, stretched ShadowReach blocks along the sun's light and grown by Margin, touch the main camera's view.
-//   Checked every frame against bounds read every ReachSeconds (trees and terrain stand still, and reading a
-//   renderer's bounds is a call into Unity); new renderers (rebuilt terrain) are looked up every RescanSeconds.
+//   bounds, stretched along the sun's light as far as its shadow reaches (its height over the sun's slope, at least
+//   ShadowReach blocks, at most the shadow distance) and grown by Margin, touch the main camera's view. Checked every
+//   frame against bounds read every ReachSeconds (trees and terrain stand still, and reading a renderer's bounds is a
+//   call into Unity); new renderers (rebuilt terrain) are looked up every RescanSeconds.
 [Feature(Features.RenderTuning, Features.RenderTuningInfo)]
 internal class RenderTuning : MonoBehaviour
 {
@@ -34,7 +38,17 @@ internal class RenderTuning : MonoBehaviour
 
 	internal static ConfigEntry<float> ShadowDistance;
 
-	internal static ConfigEntry<int> ShadowCascades;
+	internal static ConfigEntry<int> MaxShadowCascades;
+
+	// The quality level's own shadow distance and cascades, and what this set last: a value this did not set is the
+	// level's (the game set the level since).
+	private float _levelDistance = -1f;
+
+	private float _setDistance = -1f;
+
+	private int _levelCascades = -1;
+
+	private int _setCascades = -1;
 
 	internal static ConfigEntry<bool> OffscreenShadows;
 
@@ -88,10 +102,10 @@ internal class RenderTuning : MonoBehaviour
 
 	private static void Enable()
 	{
-		ShadowDistance = Plugin.Cfg.Bind("RenderTuning", "ShadowDistance", 150f, new ConfigDescription("How far from the camera shadows are drawn, in blocks (the game's quality level uses 400). 0 keeps the game's value.", new AcceptableValueRange<float>(0f, 1000f)));
-		ShadowCascades = Plugin.Cfg.Bind("RenderTuning", "ShadowCascades", 2, new ConfigDescription("Shadow cascades: 1 (none), 2 or 4 (the game's quality level uses 4; more is sharper near the camera and costs a drawing of the shadow casters each). 0 keeps the game's value.", new AcceptableValueList<int>(0, 1, 2, 4)));
+		ShadowDistance = Plugin.Cfg.Bind("RenderTuning", "ShadowDistance", 150f, new ConfigDescription("At most this far from the camera shadows are drawn, in blocks; never further than the quality level's own distance (Standard: 400). 0 keeps the quality level's value.", new AcceptableValueRange<float>(0f, 1000f)));
+		MaxShadowCascades = Plugin.Cfg.Bind("RenderTuning", "MaxShadowCascades", 0, new ConfigDescription("At most this many shadow cascades: 1 (none), 2 or 4; never more than the quality level's own (Standard: 4). More is sharper near the camera and costs a drawing of the shadow casters each. 0 keeps the quality level's value.", new AcceptableValueList<int>(0, 1, 2, 4)));
 		OffscreenShadows = Plugin.Cfg.Bind("RenderTuning", "OffscreenShadows", true, "Trees and terrain only cast a shadow when it can land on the screen, instead of every one within the shadow distance being drawn into the shadow maps.");
-		ShadowReach = Plugin.Cfg.Bind("RenderTuning", "ShadowReach", 40f, new ConfigDescription("How far, in blocks along the sun's light, a tree or piece of terrain outside the screen may be and still cast a shadow onto it. Too short: long shadows at sunrise and sunset end at the screen's edge.", new AcceptableValueRange<float>(0f, 400f)));
+		ShadowReach = Plugin.Cfg.Bind("RenderTuning", "ShadowReach", 40f, new ConfigDescription("How far at least, in blocks along the sun's light, a tree or piece of terrain outside the screen may be and still cast a shadow onto it (further when its own height and a low sun make its shadow longer, up to the shadow distance).", new AcceptableValueRange<float>(0f, 400f)));
 		Margin = Plugin.Cfg.Bind("RenderTuning", "Margin", 4f, new ConfigDescription("Extra blocks round each tree and piece of terrain for that test, so shadows do not pop in when the camera turns fast.", new AcceptableValueRange<float>(0f, 50f)));
 		OffscreenShadows.SettingChanged += (sender, args) =>
 		{
@@ -105,14 +119,28 @@ internal class RenderTuning : MonoBehaviour
 
 	private void Update()
 	{
-		if (ShadowDistance.Value > 0f && !Mathf.Approximately(QualitySettings.shadowDistance, ShadowDistance.Value))
+		float distance = QualitySettings.shadowDistance;
+		if (_levelDistance < 0f || !Mathf.Approximately(distance, _setDistance))
 		{
-			QualitySettings.shadowDistance = ShadowDistance.Value;
+			_levelDistance = distance;
 		}
-		if (ShadowCascades.Value > 0 && QualitySettings.shadowCascades != ShadowCascades.Value)
+		float wantedDistance = (ShadowDistance.Value > 0f) ? Mathf.Min(ShadowDistance.Value, _levelDistance) : _levelDistance;
+		if (!Mathf.Approximately(distance, wantedDistance))
 		{
-			QualitySettings.shadowCascades = ShadowCascades.Value;
+			QualitySettings.shadowDistance = wantedDistance;
 		}
+		_setDistance = wantedDistance;
+		int cascades = QualitySettings.shadowCascades;
+		if (_levelCascades < 0 || cascades != _setCascades)
+		{
+			_levelCascades = cascades;
+		}
+		int wantedCascades = (MaxShadowCascades.Value > 0) ? Mathf.Min(MaxShadowCascades.Value, _levelCascades) : _levelCascades;
+		if (cascades != wantedCascades)
+		{
+			QualitySettings.shadowCascades = wantedCascades;
+		}
+		_setCascades = wantedCascades;
 	}
 
 	private void LateUpdate()
@@ -230,10 +258,15 @@ internal class RenderTuning : MonoBehaviour
 		return true;
 	}
 
-	// Trees and terrain stand still: their bounds are read here, not every frame.
+	// Trees and terrain stand still: their bounds are read here, not every frame. Each is stretched along the light as
+	// far as its shadow reaches down to its own foot (its height over the sun's slope: a low sun's long shadows were cut
+	// off at ShadowReach blocks before), at least ShadowReach (a shadow falling further down, off a cliff) and at most
+	// the shadow distance (no shadow is drawn beyond it).
 	private void UpdateReach()
 	{
-		Vector3 light = (_sun != null) ? _sun.transform.forward * ShadowReach.Value : Vector3.zero;
+		Vector3 direction = (_sun != null) ? _sun.transform.forward : Vector3.zero;
+		float slope = Mathf.Max(0.05f, -direction.y);
+		float longest = Mathf.Max(ShadowReach.Value, QualitySettings.shadowDistance);
 		float grow = Margin.Value * 2f;
 		bool gone = false;
 		for (int i = 0; i < Casters.Count; i++)
@@ -245,8 +278,9 @@ internal class RenderTuning : MonoBehaviour
 				continue;
 			}
 			Bounds bounds = caster.Renderer.bounds;
+			float length = Mathf.Min(longest, Mathf.Max(ShadowReach.Value, bounds.size.y / slope));
 			Bounds reach = bounds;
-			reach.Encapsulate(new Bounds(bounds.center + light, bounds.size));
+			reach.Encapsulate(new Bounds(bounds.center + direction * length, bounds.size));
 			reach.Expand(grow);
 			caster.Center = reach.center;
 			caster.Extents = reach.extents;

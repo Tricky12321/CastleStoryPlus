@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using CastleStoryPlus.Rendering;
 using UnityEngine;
 
 namespace CastleStoryPlus.Building;
@@ -10,7 +11,9 @@ namespace CastleStoryPlus.Building;
 // at the same size per block: the picture's edges (joints and bevels) as they are, its middle continued (mirrored
 // back and forth, so it has no seams) to the face's size. Built while the game runs from the game's own diffuse and
 // normal textures (read back through the graphics card, as they cannot be read directly), so none of the game's
-// pictures are shipped; one texture pair and material per brick shape.
+// pictures are shipped; one texture pair and material per brick shape. Read while the quality level keeps the game's
+// top texture level off the graphics card (Very Low), they are painted again, into the same textures, once the
+// player picks a level with full textures (TextureReadBack).
 internal static class LongStoneTexture
 {
 	private class Face
@@ -43,6 +46,25 @@ internal static class LongStoneTexture
 
 	private static Texture2D _normals;
 
+	// The game's textures read back, and every brick shape's own textures painted from them (painted again when the
+	// game's are read again at a higher resolution).
+	private static Texture _diffuseSource;
+
+	private static Texture _normalsSource;
+
+	private sealed class Painted
+	{
+		public List<Face> Faces;
+
+		public int Height;
+
+		public Texture2D Diffuse;
+
+		public Texture2D Normals;
+	}
+
+	private static readonly List<Painted> Made = new List<Painted>();
+
 	// Gives the brick mesh its own pictures: moves its texture coordinates onto a new texture and answers the material
 	// that shows it. sourceMesh is the game's 1 x 2 brick, lengthened the brick mesh made from it (same vertices).
 	// Null (and the mesh unchanged) when the game's textures cannot be read.
@@ -58,18 +80,21 @@ internal static class LongStoneTexture
 		}
 		try
 		{
-			_diffuse = _diffuse ?? ReadBack(source.GetTexture("_Diffuse"), linear: false);
-			_normals = _normals ?? ReadBack(source.GetTexture("_Normals"), linear: true);
+			if (_diffuse == null || _normals == null)
+			{
+				ReadSources(source.GetTexture("_Diffuse"), source.GetTexture("_Normals"));
+			}
 			if (_diffuse == null || _normals == null)
 			{
 				return null;
 			}
 			List<Face> faces = Faces(sourceMesh, lengthened, _diffuse.width, _diffuse.height);
 			int height = Pack(faces);
-			Texture2D diffuse = Paint(faces, _diffuse, height, linear: false);
-			Texture2D normals = Paint(faces, _normals, height, linear: true);
+			Texture2D diffuse = Paint(faces, _diffuse, height, linear: false, null);
+			Texture2D normals = Paint(faces, _normals, height, linear: true, null);
 			diffuse.name = name + "_Diffuse";
 			normals.name = name + "_Normals";
+			Made.Add(new Painted { Faces = faces, Height = height, Diffuse = diffuse, Normals = normals });
 			Remap(faces, lengthened, diffuse.width, height);
 			Material material = new Material(source) { name = name };
 			material.SetTexture("_Diffuse", diffuse);
@@ -85,28 +110,46 @@ internal static class LongStoneTexture
 		}
 	}
 
-	// A readable copy of a texture, drawn through a render texture.
-	internal static Texture2D ReadBack(Texture texture, bool linear)
+	// The game's brick textures, readable (their top level only: the new pictures get mipmaps of their own). Read
+	// below full resolution, everything is painted again once the full textures are back.
+	private static void ReadSources(Texture diffuse, Texture normals)
 	{
-		if (texture == null)
+		if (_diffuse != null)
 		{
-			return null;
+			UnityEngine.Object.Destroy(_diffuse);
 		}
-		RenderTexture target = RenderTexture.GetTemporary(texture.width, texture.height, 0, RenderTextureFormat.ARGB32, linear ? RenderTextureReadWrite.Linear : RenderTextureReadWrite.Default);
-		RenderTexture previous = RenderTexture.active;
-		try
+		if (_normals != null)
 		{
-			Graphics.Blit(texture, target);
-			RenderTexture.active = target;
-			Texture2D copy = new Texture2D(texture.width, texture.height, TextureFormat.RGBA32, false, linear);
-			copy.ReadPixels(new Rect(0, 0, texture.width, texture.height), 0, 0);
-			copy.Apply(false);
-			return copy;
+			UnityEngine.Object.Destroy(_normals);
 		}
-		finally
+		_diffuseSource = diffuse;
+		_normalsSource = normals;
+		_diffuse = TextureReadBack.Read(diffuse, linear: false, mipmaps: false);
+		_normals = TextureReadBack.Read(normals, linear: true, mipmaps: false);
+		int reduction = Mathf.Max(TextureReadBack.Reduction(diffuse), TextureReadBack.Reduction(normals));
+		if (reduction > 0)
 		{
-			RenderTexture.active = previous;
-			RenderTexture.ReleaseTemporary(target);
+			TextureReadBack.Later((TextureReadBack.Reduction(diffuse) >= TextureReadBack.Reduction(normals)) ? diffuse : normals, reduction, Refresh);
+		}
+	}
+
+	// Every brick shape's textures painted again from the game's, read again at the quality level's resolution.
+	private static void Refresh()
+	{
+		if (_diffuseSource == null || _normalsSource == null)
+		{
+			return;
+		}
+		ReadSources(_diffuseSource, _normalsSource);
+		if (_diffuse == null || _normals == null)
+		{
+			return;
+		}
+		Made.RemoveAll((Painted p) => p.Diffuse == null || p.Normals == null);
+		foreach (Painted painted in Made)
+		{
+			Paint(painted.Faces, _diffuse, painted.Height, linear: false, painted.Diffuse);
+			Paint(painted.Faces, _normals, painted.Height, linear: true, painted.Normals);
 		}
 	}
 
@@ -193,9 +236,10 @@ internal static class LongStoneTexture
 		return Mathf.NextPowerOfTwo(Mathf.Max(1, y + rowHeight));
 	}
 
-	private static Texture2D Paint(List<Face> faces, Texture2D source, int height, bool linear)
+	// into: the texture painted before for the same faces (painted again in place), or null for a new one.
+	private static Texture2D Paint(List<Face> faces, Texture2D source, int height, bool linear, Texture2D into)
 	{
-		Texture2D texture = new Texture2D(AtlasWidth, height, TextureFormat.RGBA32, true, linear)
+		Texture2D texture = into ?? new Texture2D(AtlasWidth, height, TextureFormat.RGBA32, true, linear)
 		{
 			wrapMode = TextureWrapMode.Clamp,
 			filterMode = FilterMode.Trilinear,
