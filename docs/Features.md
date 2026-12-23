@@ -217,6 +217,7 @@ New blocks, new buildings and faster ways to build.
 
 | Feature | Switch |
 |---|---|
+| In-game help pages about the mod: the help ("?" sidebar, opened from the right bar in a single-player sandbox game) gets a **Castle Story Plus** heading at the end of its welcome page with links to pages about levels, research, call to arms, coal and steel, dark crystals and the market, with pictures. Each page is there only while its feature is on (`Experience`, `Upgrades`, `CallToArms`, `Metallurgy`, `DarkCrystals`, `Market`); none of them is in the Essentials edition. The pages are help articles in the plugin's `Lua/LUI/Article/Help`, their pictures in `Assets/Help` (an article picture path `Mod:Help/x.png`). | the page's feature |
 | Resource list (icon, name, count) in the top-right corner. A resource stays listed from the first time it is stocked (in red at 0, also after loading), plus storage used and free (with free as a percentage). A **Resources** button on the right-hand bar shows and hides it (`[ResourceList] Shown`). | `ResourceList` |
 | The minimap shows the island (terrain colours, height, slopes, walls and buildings) under the units. | `MinimapTerrain` |
 | Minimap zoom: the mouse wheel over the minimap zooms in and out (1x to 6x, `[Minimap] Zoom`); zoomed in, it follows the camera, and clicks still move the camera to the place clicked. | `MinimapZoom` |

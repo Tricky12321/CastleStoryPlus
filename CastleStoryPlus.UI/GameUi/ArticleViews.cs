@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Text.RegularExpressions;
-using Brix.Assets;
 using Brix.UI.Icons;
 using CastleStoryPlus.LuaUi;
 using CastleStoryPlus.UI;
@@ -138,22 +137,11 @@ internal class CsArticleView
 		size.preferredHeight = height;
 	}
 
-	// The help's pictures (Info/Lua/LUI/Data/Tutorial/Textures), at most as wide as the article, centred.
+	// The help's pictures (Info/Lua/LUI/Data/Tutorial/Textures, or the mod's own "Mod:Help/x.png", see ModHelp), at
+	// most as wide as the article, centred.
 	private void AddImage(GameArticles.Item item, float width)
 	{
-		string path = item.Field("path");
-		Texture2D texture = null;
-		if (!string.IsNullOrEmpty(path))
-		{
-			try
-			{
-				texture = SubAsset_Texture2D.GetAssetSync(path, clearOnSceneChanged: true);
-			}
-			catch (Exception ex)
-			{
-				LuaBridge.LogOnce("article image", path + ": " + ex.Message);
-			}
-		}
+		Texture2D texture = ModHelp.Texture(item.Field("path"));
 		if (texture == null)
 		{
 			return;
