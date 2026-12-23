@@ -154,6 +154,22 @@ internal static class NativeLobbyRows
 	// When a row of this list was last refreshed: HordeLobby shows its old panel only if no row ever is (no list found).
 	internal static float LastRefresh = -100f;
 
+	// The game-setup screens the rows were made for (single player's new game, the lobby, a loaded game, ...: each builds
+	// its own list). Their rows are drawn again only when the game refreshes the screen (a player joins, the map or preset
+	// changes), so a value changed from elsewhere (the host's values reaching a client, DevTools) would stay shown with its
+	// old text: RefreshOpen asks for that refresh.
+	private static readonly List<BaseMapStarterMenu> Menus = new List<BaseMapStarterMenu>();
+
+	// Draws the rows again on the screen that is open (BaseMenu.Refresh does nothing on a closed one).
+	internal static void RefreshOpen()
+	{
+		Menus.RemoveAll(m => m == null);
+		foreach (BaseMapStarterMenu menu in Menus.ToArray())
+		{
+			menu.Refresh();
+		}
+	}
+
 	private static string[] OnOff()
 	{
 		return new string[] { LobbyRowRules.OnOffLabel(false), LobbyRowRules.OnOffLabel(true) };
@@ -169,6 +185,10 @@ internal static class NativeLobbyRows
 			return;
 		}
 		BaseMapStarterMenu menu = __instance;
+		if (!Menus.Contains(menu))
+		{
+			Menus.Add(menu);
+		}
 		List<BasePanel> entries = new List<BasePanel>();
 		bool reskin = menu.IsReskin;
 		foreach (SettingScopeRules.Group group in new SettingScopeRules.Group[] { SettingScopeRules.Group.Game, SettingScopeRules.Group.Enemies })

@@ -60,6 +60,9 @@ Answers are JSON. `GET /api` lists every endpoint with its parameters.
 | `GET /api/ui/rect?q=` | Where a shown menu part is on the screen, by its object's name (a station's window: `CS market`, `CS Research`, ...) |
 | `POST /api/ui/click?text=&index=` | Clicks a shown button of the mod's windows by (part of) its label; `index` picks a match in reading order on the screen |
 | `POST /api/ui/clickat?x=&y=` | Left-clicks the interface at a screen point (pixels from the top left, as screenshots count), as the mouse does: for the C# menus, whose buttons are not uGUI Buttons |
+| `POST /api/ui/type?text=&end=` | Types `text` into the focused input field as key presses (the field's own validation applies), then ends the edit with `end=enter` (default) or `escape` as those keys do, or `none` to leave it open. Answers the field's text and whether the edit was cancelled. Click the field first (`/api/ui/clickat`) |
+| `POST /api/ui/scrollat?x=&y=&delta=` | Turns the mouse wheel over a screen point (pixels from the top left): a scroll event to the first element there that takes it; a negative `delta` scrolls down |
+| `POST /api/ui/hoverat?x=&y=` | Moves the pointer onto a screen point: pointer enter on every element there and its parents, as the mouse does (shows tooltips) |
 | `GET /api/ui/menus?q=` | The game's menu components (LegacyBaseMenu) in the loaded scenes, shown or not: path, type, and an enum menu's row, list and action containers |
 | `GET /api/ui/containers?q=&max=` | The game's menu containers whose path holds q, with their items: operation, title, group, instance, and the objects they open or close |
 | `GET /api/ui/tree?q=&depth=&index=` | An object's children (shown or not) with their components, active state, texts and rectangles |
