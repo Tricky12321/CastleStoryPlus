@@ -73,10 +73,6 @@ return {
 		type = "Splitter",
 	},
 	{
-		type = "RawImage",
-		path = "Mod:Help/cta-wheel.png",
-	},
-	{
 		type = "Label",
 		Text = ||"In the action wheel of selected soldiers:\n- Set post, Back to post, Clear post: a soldier's own spot, where a call to arms sends it.\n- Guard here (ranged soldiers): stay on the spot and shoot every enemy in range.\n- Drop kit: drop the kit where they stand and go to work.",
 	},

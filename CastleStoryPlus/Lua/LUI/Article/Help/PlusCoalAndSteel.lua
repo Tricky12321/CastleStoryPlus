@@ -10,10 +10,6 @@ return {
 		Text = ||"Coal and steel",
 	},
 	{
-		type = "RawImage",
-		path = "Mod:Help/resources-coal-vein.png",
-	},
-	{
 		type = "Label",
 		Text = ||"Two new resources: coal, dug from the rock or burnt from logs, and steel, forged from iron and coal.",
 	},
