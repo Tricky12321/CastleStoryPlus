@@ -58,6 +58,8 @@ internal static class AutoRepair
 	{
 		Radius = Plugin.Cfg.Bind("AutoRepair", "Radius", 15, "Idle builders repair damaged blocks within this many blocks of the home crystal or a stockpile (" + BaseRanges.Min + " to " + BaseRanges.Max + "; also set on the home crystal's task).");
 		BaseRanges.Register(Features.AutoRepair, Radius, "Auto repair range (blocks)", "RepairTask", new Color(0.35f, 0.9f, 0.35f, 1f), true);
+		// The help page about both ranges; whichever of the two features is on adds it.
+		LuaUi.ModHelp.AddPage(Features.AutoRepair, "PlusBaseRanges");
 		PlacedBlockDamageReceiver.OnBlockDamaged.Connect((BlockData block, bool stone) =>
 		{
 			if (block != null)

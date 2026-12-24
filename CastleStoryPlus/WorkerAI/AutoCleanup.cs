@@ -92,6 +92,8 @@ internal static class AutoCleanup
 	{
 		Radius = Plugin.Cfg.Bind("AutoCleanup", "Radius", 15, "Idle workers pick up loose items within this many blocks of the home crystal or a stockpile (" + BaseRanges.Min + " to " + BaseRanges.Max + "; also set on the home crystal's task).");
 		BaseRanges.Register(Features.AutoCleanup, Radius, "Auto cleanup range (blocks)", "PickUp", new Color(0.3f, 0.65f, 1f, 1f), false);
+		// The help page about both ranges; whichever of the two features is on adds it.
+		LuaUi.ModHelp.AddPage(Features.AutoCleanup, "PlusBaseRanges");
 		// A changed range applies at once, not after the cached item lists expire.
 		Radius.SettingChanged += (object sender, System.EventArgs args) => RefreshedAt.Clear();
 		GameSession.OnLeave(() =>

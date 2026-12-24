@@ -24,7 +24,7 @@ internal static class ModHelp
 	private const string Folder = "LUI/Article/Help/";
 
 	// Every page the mod has, in the order of the links.
-	private static readonly string[] Slots = { "PlusLevels", "PlusResearch", "PlusCallToArms", "PlusCoalAndSteel", "PlusDarkCrystals", "PlusMarket" };
+	private static readonly string[] Slots = { "PlusLevels", "PlusResearch", "PlusCallToArms", "PlusCoalAndSteel", "PlusDarkCrystals", "PlusMarket", "PlusBaseRanges" };
 
 	private static readonly List<string> Pages = new List<string>();
 
