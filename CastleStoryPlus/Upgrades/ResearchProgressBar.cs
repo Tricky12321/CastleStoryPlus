@@ -56,7 +56,9 @@ internal class ResearchProgressBar : MonoBehaviour
 			RectTransform bar = BarFor(station);
 			Vector3 head = worker.transform.position + Vector3.up * (HeadHeight(worker) + AboveHead);
 			Vector3 screen = (camera != null) ? camera.WorldToScreenPoint(head) : Vector3.back;
-			bool visible = screen.z > 0f;
+			// Only over the local player's own or allied workers, and not in the fog of war: an enemy's research is not
+			// the player's to see, and the bar would give the worker's place away.
+			bool visible = screen.z > 0f && FogVisibility.OwnOrAllied(worker.gameObject) && FogVisibility.SeenLocally(worker);
 			bar.gameObject.SetActive(visible);
 			if (visible)
 			{

@@ -101,6 +101,10 @@ internal static class UnreachableTasks
 		// The task it belongs to (null: a loose item); its ring shows while that task is selected.
 		public Project Project;
 
+		// The faction whose task it is (its task's, or the worker's for a loose item; null: unknown). With Rings = All
+		// only the local player's own and allied factions' are ringed.
+		public Faction Faction;
+
 		// Passed by but not ringed: a block of an ore mine (much of its ore is out of reach on purpose, and the rings
 		// covered the area).
 		public bool Quiet;
@@ -208,7 +212,9 @@ internal static class UnreachableTasks
 			return;
 		}
 		SoftFailed.Remove(go);
-		Marked[go] = new Mark { Box = box, Blueprint = blueprint, Why = why, Since = Time.time, FromMap = ByMap(why), Generation = ReachMap.Generation, Quiet = InOreMine(go), Project = project ?? go.GetComponentInParent<Project>() };
+		Project owner = project ?? go.GetComponentInParent<Project>();
+		Faction faction = (owner != null) ? owner.faction : ((labor != null) ? labor.faction : null);
+		Marked[go] = new Mark { Box = box, Blueprint = blueprint, Why = why, Since = Time.time, FromMap = ByMap(why), Generation = ReachMap.Generation, Quiet = InOreMine(go), Project = owner, Faction = faction };
 		if (WorkerTrace.Active)
 		{
 			string message = "unreachable: " + go.name + " at " + go.transform.position.ToString("0") + " (" + why + "), skipped until something changes within " + Reach;
@@ -630,6 +636,7 @@ internal static class UnreachableTasks
 			return true;
 		}
 		Add(item, BoxOf(item, null), blueprint: false, NoPlaceToStand, null);
+		Marked[item].Faction = faction;
 		return false;
 	}
 
@@ -756,7 +763,8 @@ internal static class UnreachableTasks
 			{
 				continue;
 			}
-			bool shown = mode == RingMode.All || (mode == RingMode.SelectedTask && selected != null && mark.Project == selected);
+			// All: only the local player's own and allied tasks (an enemy's would show where it works, in the fog of war too).
+			bool shown = (mode == RingMode.All && FogVisibility.OwnOrAllied(mark.Faction)) || (mode == RingMode.SelectedTask && selected != null && mark.Project == selected);
 			if (!shown)
 			{
 				Unring(entry.Key, mark);

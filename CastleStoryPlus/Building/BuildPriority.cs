@@ -258,6 +258,12 @@ internal static class BuildPriority
 			{
 				continue;
 			}
+			// Only the local player's own and allied blueprints: an enemy's ring would show where it builds (in the
+			// fog of war too).
+			if (!FogVisibility.OwnOrAllied(goal.gameObject))
+			{
+				continue;
+			}
 			try
 			{
 				CircleHighlight ring = CircleHighlighter.HighlightGameObject(_ringId, goal.gameObject, RingColor, Radius(goal.gameObject));

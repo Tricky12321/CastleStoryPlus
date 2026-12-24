@@ -106,6 +106,10 @@ internal static class CraftingCatalog
 		Resource(LuaCrafting.LuaResource.CaptureWard, "captureward", IconKeys._Shield_Ward, IconKeys._Shield_Ward);
 		Resource(LuaCrafting.LuaResource.LanternWard, "lanternward", IconKeys._Lantern, IconKeys._Lantern);
 		Resource(LuaCrafting.LuaResource.PylonWard, "pylonward", IconKeys._Pylon, IconKeys._Pylon);
+		// A bear trap blueprint is built from a bear trap item (made at the machine shop): without it a short build
+		// shows an empty icon. The game has no resource text for it, only the recipe's.
+		Resources[LuaCrafting.LuaResource.BearTrap] = new Named { Name = () => GameUiState.Text("##recipe_beartrap"), Icon = () => GameUiState.Icon(IconKeys._Beartrap), Stockpiled = () => GameUiState.Icon(IconKeys._Beartrap) };
+		ResourceOrder.Add(LuaCrafting.LuaResource.BearTrap);
 	}
 
 	private static void Recipe(LuaCrafting.LuaRecipe recipe, string key, IconKey icon)

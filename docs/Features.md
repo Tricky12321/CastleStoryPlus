@@ -222,7 +222,7 @@ New blocks, new buildings and faster ways to build.
 | The minimap shows the island (terrain colours, height, slopes, walls and buildings) under the units. | `MinimapTerrain` |
 | Minimap zoom: the mouse wheel over the minimap zooms in and out (1x to 6x, `[Minimap] Zoom`); zoomed in, it follows the camera, and clicks still move the camera to the place clicked. | `MinimapZoom` |
 | The editor camera is saved with the game: a save made with it on loads with it on (`castlestoryplus_camera.json` beside the save; single player and the host). | `EditorCameraSave` |
-| **Ctrl+F** searches the world: matching bricktrons (name, job), enemies, buildings, blueprints and resources get a yellow ring (several searches with commas). | `WorldSearch` |
+| **Ctrl+F** searches the world: matching bricktrons (name, job), enemies, buildings, blueprints and resources get a yellow ring (several searches with commas); nothing hidden in the fog of war is ringed or counted. | `WorldSearch` |
 | Invasion: a big warning before the next wave at 1 minute, 30 and 15 seconds, and a countdown from 5. | `WaveWarning` |
 | Invasion: an arrow on the screen points where the next wave will come from, 30 seconds before it. | `WaveDirection` |
 | Invasion: corruptron waves spawn at least 60 blocks from the nearest block a player has built, when the map has a spawn point that far (`[SpawnDistance] MinBlocks`), and the farther a spawn point is from the players' blocks the likelier it is picked; otherwise a random one. | `SpawnDistance` |

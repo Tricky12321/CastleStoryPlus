@@ -96,6 +96,11 @@ internal class BeastHud : MonoBehaviour
 				{
 					continue;
 				}
+				// None over a beast the local player cannot see: the bar would give its place in the fog of war away.
+				if (!FogVisibility.SeenLocally(labor))
+				{
+					continue;
+				}
 				Vector3 screen = camera.WorldToScreenPoint(labor.transform.position + Vector3.up * Height(Beasts.KindOf(labor)));
 				if (screen.z <= 0f)
 				{

@@ -247,6 +247,19 @@ internal class CriticalHits : MonoBehaviour
 		{
 			StopGlow(attacker);
 		}
+		// The red light only where the local player sees the attacker: a light shines through the fog of war and would
+		// give a hidden bricktron's place away. Checked every frame, as it walks in and out of sight.
+		foreach (KeyValuePair<GameObject, Glow> entry in _glows)
+		{
+			bool seen = FogVisibility.SeenLocally(entry.Key.transform);
+			foreach (GameObject lightGo in entry.Value.Lights)
+			{
+				if (lightGo != null && lightGo.activeSelf != seen)
+				{
+					lightGo.SetActive(seen);
+				}
+			}
+		}
 		// A strike that never ended (its bricktron died mid swing) is dropped.
 		if (Strikes.Count > 0)
 		{
@@ -288,7 +301,8 @@ internal class CriticalHits : MonoBehaviour
 			}
 			Vector3 head = popup.Attacker.transform.position + Vector3.up * (popup.Head + AboveHead);
 			Vector3 screen = (camera != null) ? camera.WorldToScreenPoint(head) : Vector3.back;
-			bool visible = screen.z > 0f;
+			// Not over an attacker hidden in the fog of war (it may walk out of sight while the text lasts).
+			bool visible = screen.z > 0f && FogVisibility.SeenLocally(popup.Attacker.transform);
 			popup.Label.gameObject.SetActive(visible);
 			if (!visible)
 			{
@@ -371,6 +385,11 @@ internal class CriticalHits : MonoBehaviour
 
 	private void AddPopup(GameObject attacker)
 	{
+		// None over an attacker the local player cannot see: the text would give its place in the fog of war away.
+		if (!FogVisibility.SeenLocally(attacker.transform))
+		{
+			return;
+		}
 		if (_canvas == null)
 		{
 			_canvas = UiKit.CreateCanvas("CastleStoryPlusCriticalHits", transform, 0).GetComponent<Canvas>();
