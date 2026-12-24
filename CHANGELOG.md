@@ -5,6 +5,8 @@ All changes compared to the original Castle Story game. Every entry has one tag:
 
 ## Unreleased
 
+- [ADD] **Help page about auto repair and auto cleanup (`ModHelp`):** the in-game help's **Castle Story Plus** heading has a new page, **Auto repair and cleanup**, with pictures: what the green and blue rings round the home crystal mean, the base's Auto repair and Auto cleanup tasks (priority, crew, their zone), changing a range on the home crystal's menu (- and +, Shift 5 at a time, 5 to 60 blocks, or dragging the zone's edge), showing and hiding the rings on the crystal's context wheel, what is repaired and cleaned up and what is left alone, and who sets the ranges in multiplayer. The page is there while `AutoRepair` or `AutoCleanup` is on; not in the Essentials edition.
+
 ## 0.12.4 — 2026-12-23
 
 - [FIX] **Corruptrons no longer climb the players' ladders (`Ladders`):** the ladder's route type sorts above breaking through blocks, so the game's route search let every unit that breaks its way (corruptrons) use ladders, whatever it may climb: corruptrons routed up a wall's ladder to the archers on it and climbed it. Ladders are now for the players' own units only: the searches of corruptrons and of every unit of an AI faction refuse ladder branches (also the short search for an enemy to fight hand to hand), and such a unit that comes to a ladder on an older route does not climb it but searches again, and breaks its way instead.
