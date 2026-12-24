@@ -481,6 +481,11 @@ internal sealed class Sprint : MonoBehaviour
 				continue;
 			}
 			run.Last = position;
+			// Not for a sprinter the local player cannot see: the dust would give its place in the fog of war away.
+			if (!FogVisibility.SeenLocally(run.Transform))
+			{
+				continue;
+			}
 			_puff.position = position + new Vector3(0f, 0.1f, 0f) + Random.insideUnitSphere * 0.15f;
 			_puff.velocity = new Vector3(0f, 0.5f, 0f) + Random.insideUnitSphere * 0.3f;
 			_dust.Emit(_puff, 1);

@@ -204,6 +204,11 @@ internal class WorldSearch : MonoBehaviour
 			{
 				continue;
 			}
+			// Not what the local player cannot see in the fog of war: a ring, or even the count, would give it away.
+			if (!FogVisibility.SeenLocally(imprint))
+			{
+				continue;
+			}
 			matches++;
 			if (found.Count < MaxRings)
 			{

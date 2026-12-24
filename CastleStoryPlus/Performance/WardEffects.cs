@@ -72,6 +72,9 @@ internal static class WardEffects
 
 		internal bool Near = true;
 
+		// Whether the local player sees the ward (not hidden in the fog of war) when last ticked.
+		internal bool Seen = true;
+
 		internal bool LightHidden;
 
 		internal float Distance;
@@ -210,12 +213,14 @@ internal static class WardEffects
 		}
 	}
 
-	// Everything as the game has it.
+	// Everything as the game has it. A ward hidden in the fog of war keeps its renderers off, as the game set them:
+	// switched on they would give its place away.
 	private static void Restore(Entry entry)
 	{
+		bool seen = FogVisibility.SeenLocally(entry.Ward);
 		foreach (Renderer renderer in entry.Effects)
 		{
-			if (renderer != null)
+			if (renderer != null && seen)
 			{
 				renderer.enabled = true;
 			}
@@ -234,16 +239,19 @@ internal static class WardEffects
 		}
 	}
 
-	private static void SetNear(Entry entry, bool near)
+	private static void SetNear(Entry entry, bool near, bool seen)
 	{
-		if (entry.Near == near)
+		if (entry.Near == near && entry.Seen == seen)
 		{
 			return;
 		}
 		entry.Near = near;
+		entry.Seen = seen;
+		// In the fog of war the game has the ward's renderers off; they are left so (switched on they would give its
+		// place away). When it comes out, the game switches them all on again, and a far ward's are hidden again here.
 		foreach (Renderer renderer in entry.Effects)
 		{
-			if (renderer != null)
+			if (renderer != null && seen)
 			{
 				renderer.enabled = near;
 			}
@@ -322,7 +330,7 @@ internal static class WardEffects
 			Entry entry = pair.Value;
 			entry.Distance = Vector3.Distance(eye, pair.Key.transform.position);
 			bool near = far <= 0f || entry.Distance < (entry.Near ? far : far * Hysteresis);
-			SetNear(entry, near);
+			SetNear(entry, near, FogVisibility.SeenLocally(pair.Key));
 			Ticked.Add(entry);
 			Lights.Add(new WardLight
 			{

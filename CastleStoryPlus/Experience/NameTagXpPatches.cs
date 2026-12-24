@@ -92,7 +92,8 @@ internal static class OverheadXpPatch
 		}
 		NameTagXp.On(shown.Driver.overheadDisplay.NameTag.Get).PlayLevelUp(text);
 		Labor labor = shown.Driver.labor;
-		if (labor != null && labor.Sounds != null)
+		// No sound for a bricktron the local player cannot see: it would give its place in the fog of war away.
+		if (labor != null && labor.Sounds != null && FogVisibility.SeenLocally(labor))
 		{
 			SoundEngine.Play(labor.Sounds.TaskCompleted, shown.Driver.gameObject);
 		}

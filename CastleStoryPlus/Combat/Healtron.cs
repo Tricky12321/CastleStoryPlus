@@ -397,8 +397,11 @@ internal class Healtron : MonoBehaviour
 				healer.PulseStart = now;
 			}
 		}
-		DrawBeam(healer, active);
-		DrawRing(healer, now, active);
+		// Not drawn where the local player cannot see the healer (or the beam's other end): the healer itself is hidden
+		// in the fog of war, and its ring or beam would give its place away.
+		bool seen = FogVisibility.SeenLocally(labor);
+		DrawBeam(healer, active && seen && (healer.Target == null || FogVisibility.SeenLocally(healer.Target)));
+		DrawRing(healer, now, active, seen);
 	}
 
 	// Dead, stunned, thrown or carried healers do nothing.
@@ -509,15 +512,15 @@ internal class Healtron : MonoBehaviour
 		healer.Beam.enabled = true;
 	}
 
-	// A green ring that grows from the healer to the pulse's radius and fades.
-	private static void DrawRing(Healer healer, float now, bool active)
+	// A green ring that grows from the healer to the pulse's radius and fades; not while the healer is in the fog.
+	private static void DrawRing(Healer healer, float now, bool active, bool seen)
 	{
 		if (!active)
 		{
 			healer.PulseStart = -1f;
 		}
 		float t = (healer.PulseStart < 0f) ? 1f : (now - healer.PulseStart) / RingSeconds;
-		if (t >= 1f || t < 0f)
+		if (t >= 1f || t < 0f || !seen)
 		{
 			if (healer.Ring != null)
 			{
