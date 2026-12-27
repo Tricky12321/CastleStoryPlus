@@ -61,6 +61,21 @@ internal static class KnowledgeRegionsSpread
 		}
 	}
 
+	// Copies an updater's result into the knowledge at once, not in the next fixed update (KnowledgeAtLoad).
+	internal static void UpdateNow(KnowledgeUpdater updater)
+	{
+		bool running = _running;
+		_running = true;
+		try
+		{
+			updater.UpdateRegions();
+		}
+		finally
+		{
+			_running = running;
+		}
+	}
+
 	internal static void Clear()
 	{
 		Pending.Clear();

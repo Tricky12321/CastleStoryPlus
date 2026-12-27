@@ -5,6 +5,8 @@ All changes compared to the original Castle Story game. Every entry has one tag:
 
 ## Unreleased
 
+- [FIX] **Bricktrons start working right after a save is loaded (`WorkerAI`):** reported as bricktrons in a loaded save not starting work. Workers only fetch, store and build with what the game knows they can reach, and after loading that knowledge is empty until the game's first pass over the map: it waits for the route graph, then 4 game seconds, then works through the map a little each tick. On a big castle it was there some 16 game seconds after loading (longer on a computer that cannot keep up), and until then every worker stood idle, since no resource could be fetched and nothing stored. The first map is now worked out at once when the level is ready, and the game's own passes carry on every 4 seconds as before.
+
 ## 0.12.5 — 2026-12-24
 
 - [FIX] **Bear trap shortage icon (`BuildShortage`):** a bear trap blueprint waiting for its bear trap showed an empty white square in the "what this build still needs" panel: the bear trap item had no icon or name in the mod's resource list. It now shows the bear trap icon and name (and stored bear traps get a row in the resource list).
