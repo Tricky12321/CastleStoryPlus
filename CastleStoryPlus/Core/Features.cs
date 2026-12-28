@@ -25,7 +25,7 @@ internal static class Features
 
 	public const string WorkerAI = "WorkerAI";
 
-	public const string WorkerAIInfo = "Workers start work on their own, help other task groups when theirs is done, react faster, only dig, harvest or clean up what they can store all of, and pick the log, tree or loose item to go for by the walk to it, not the straight line; a quarry keeps its stair steps (never dug away) and a step's task is no longer thrown away and remade while a worker walks to it.";
+	public const string WorkerAIInfo = "Workers start work on their own, help other task groups when theirs is done, react faster, only dig, harvest or clean up what they can store all of, and pick the log, tree or loose item to go for by the walk to it, not the straight line; a quarry keeps its stair steps while it is at work (a finished quarry keeps nothing, and another quarry or tunnel the player makes there digs them) and a step's task is no longer thrown away and remade while a worker walks to it.";
 
 	public const string BuildJobs = "BuildJobs";
 

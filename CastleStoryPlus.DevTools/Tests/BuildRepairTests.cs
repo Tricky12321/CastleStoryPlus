@@ -347,6 +347,67 @@ internal static class BuildRepairTests
 		t.True(!Voxel.IsEmpty(under), "The ground " + under + " under the step was dug away");
 	}
 
+	// Issue #303: once a quarry was dug out, the ground under its steps (and, with steps taken away, the whole pit under
+	// the top step) could not be dug by any task the player made there.
+	[GameTest("Tasks", "A quarry keeps its stair and floor only while it is at work: another of the player's quarries digs the steps of one at work, and once it is dug out nothing of it holds a dig task back (#303)", TimeoutSeconds = 600f)]
+	private static IEnumerator QuarryStairsFreedOnceDone(TestContext t)
+	{
+		XYZ site = Scenario.Site(t, 9, 16);
+		Scenario.LeavesMess(t);
+		int top = site.y - 1;
+		MineProject quarry = NewQuarry(t, new XYZ(site.x, site.y, site.z - 3), top, 2, out QuarryData data);
+		QuarryGoalProvider2 provider = quarry.GetComponentInChildren<QuarryGoalProvider2>();
+		t.NotNull(provider, "The quarry's goal provider");
+		yield return t.Frames(5);
+		t.True(provider.stairs.Count > 0, "The quarry has no stair steps");
+		XYZ lowest = XYZ.zero;
+		bool found = false;
+		foreach (XYZ planned in provider.stairs.Keys)
+		{
+			if (!found || planned.y < lowest.y)
+			{
+				lowest = planned;
+				found = true;
+			}
+		}
+		XYZ under = lowest - XYZ.up;
+		// In the quarry's columns, two under the lowest step: lower than its stair goes.
+		XYZ deep = new XYZ(data.Bounds.min.x + 2, lowest.y - 2, data.Bounds.min.z + 2);
+		t.Record("lowestStep", lowest);
+		t.Record("deep", deep);
+		// At work: the ground under the lowest step and the floor under the stair are held back from stray digging.
+		t.False(WorkerAI.QuarryStairs.IsFinished(provider), "The quarry counts as finished before it was dug");
+		t.True(WorkerAI.QuarryStairs.Keeps(under), "The ground " + under + " under the lowest step is not kept while the quarry is at work");
+		t.True(WorkerAI.QuarryStairs.TooDeep(deep), "The floor " + deep + " under the stair is not held back while the quarry is at work");
+		DigGoal strayUnder = StrayDig(t, under);
+		t.True(WorkerAI.QuarryStairs.HoldsBack(strayUnder), "A stray dig task on the ground " + under + " under the step is not held back");
+		// Another of the player's quarries is the player's own order there: it digs the steps of the one at work.
+		MineProject other = NewQuarry(t, new XYZ(site.x, site.y, site.z + 4), top, 2, out QuarryData _);
+		yield return t.Frames(5);
+		t.False(WorkerAI.QuarryStairs.Keeps(under, other), "The ground " + under + " under the step is kept from another of the player's quarries");
+		t.False(WorkerAI.QuarryStairs.TooDeep(deep, other), "The floor " + deep + " is held back from another of the player's quarries");
+		t.True(WorkerAI.QuarryStairs.Keeps(under, quarry), "The ground " + under + " under the step is not kept from the quarry's own tasks");
+		// Taken away again, as the player deletes a quarry (it would dig into the first one's ground).
+		Scenario.Groupe.CmdDelete(other.gameObject);
+		// Dug out: the quarry's look finds nothing left, and it keeps nothing any more.
+		XYZ stand = TaskTests.StandNear(t, new XYZ(site.x, site.y, site.z - 8));
+		Labor a = Scenario.Bricktron(t, Occupation.Type.Builder, stand);
+		Labor b = Scenario.Bricktron(t, Occupation.Type.Builder, stand + new XYZ(1, 0, 0));
+		Labor c = Scenario.Bricktron(t, Occupation.Type.Builder, stand + new XYZ(-1, 0, 0));
+		yield return t.Frames(5);
+		Scenario.Hire(quarry, a, b, c);
+		yield return t.UntilGame(() => WorkerAI.QuarryStairs.IsFinished(provider), 420f, "the quarry to be dug out and to find no work left", 60f, () =>
+		{
+			t.Record("quarry", ProjectEndpoints.Describe(quarry));
+			t.Log("lowest dug " + LowestDug(data.Bounds) + "; goals " + provider.GoalCount());
+		});
+		t.False(WorkerAI.QuarryStairs.Keeps(under), "The ground " + under + " under the lowest step is still kept once the quarry is done");
+		t.False(WorkerAI.QuarryStairs.Keeps(lowest), "The lowest step " + lowest + " is still kept once the quarry is done");
+		t.False(WorkerAI.QuarryStairs.TooDeep(deep), "The floor " + deep + " is still held back once the quarry is done");
+		DigGoal again = StrayDig(t, under);
+		t.False(WorkerAI.QuarryStairs.HoldsBack(again), "A dig task on the ground " + under + " under the step is still held back once the quarry is done");
+	}
+
 	// A committed quarry over the site, depth blocks deep from top down, keeping nothing (the dug ground is broken up
 	// and needs no storage).
 	internal static MineProject NewQuarry(TestContext t, XYZ site, int top, int depth, out QuarryData data)

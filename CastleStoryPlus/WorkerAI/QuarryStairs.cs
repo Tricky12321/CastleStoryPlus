@@ -32,6 +32,15 @@ namespace CastleStoryPlus.WorkerAI;
 // the floor under that end was dug on down, two and three blocks under the lowest step left, so its diggers stood in a
 // pit with no way back out. No dig task is made there now, and none left from before is taken, until the stair goes
 // down that far again.
+//
+// Both only while the quarry is still at work (#303): a finished quarry (its last look found nothing left to dig and
+// no step it can cut now) kept its steps and the ground under them for good, and with steps the player took away its
+// stair "ended" at the top, so every block of the pit under that was too deep as well: the step's dirt block left on
+// the floor and the blocks next to it could not be dug by any dig task, quarry or tunnel the player made there. A
+// finished quarry now keeps nothing (until a later look finds work again, as when its box is made bigger); one not
+// looked at yet (just made, or just loaded) is taken as still at work, and nothing of this is saved. And a dig task
+// of another of the player's quarries or tunnels (not an ore mine) is the player's own order: it digs a standing
+// quarry's steps like any other ground (the game's quarries still never dig a cut step or the ground under one).
 [Feature(Features.WorkerAI, Features.WorkerAIInfo)]
 [HarmonyPatch(typeof(QuarryGoalProvider2), "VoxelNeedsGoal")]
 internal static class QuarryStairs
@@ -45,8 +54,21 @@ internal static class QuarryStairs
 
 	private static readonly System.Func<int, int, int, bool> IsStepAt = (int x, int y, int z) => IsStep(_steps, new XYZ(x, y, z));
 
-	// Whether a cell is a step of a standing quarry (cut, or still to be cut) or the ground right under one.
+	// The quarries whose last look found no work left (QuarryStairsDonePatch). Kept per object, not saved: a loaded
+	// quarry is at work until it has looked once.
+	private static readonly HashSet<QuarryGoalProvider2> Finished = new HashSet<QuarryGoalProvider2>();
+
+	private static readonly System.Predicate<QuarryGoalProvider2> IsGone = (QuarryGoalProvider2 quarry) => quarry == null;
+
+	// Whether a cell is a step of a quarry at work (cut, or still to be cut) or the ground right under one.
 	internal static bool Keeps(XYZ pos)
+	{
+		return Keeps(pos, null);
+	}
+
+	// The same for digging of the project digger (null: digging of no project, as a worker digging out of a pit):
+	// another of the player's quarries or tunnels digs the steps (IsPlayerOrder).
+	internal static bool Keeps(XYZ pos, Project digger)
 	{
 		if (!Plugin.IsEnabled(Features.WorkerAI))
 		{
@@ -56,7 +78,7 @@ internal static class QuarryStairs
 		for (int i = 0; i < quarries.Count; i++)
 		{
 			QuarryGoalProvider2 quarry = quarries[i];
-			if (quarry.IsNullOrReleased())
+			if (quarry.IsNullOrReleased() || Finished.Contains(quarry))
 			{
 				continue;
 			}
@@ -69,7 +91,7 @@ internal static class QuarryStairs
 			_steps = quarry.stairs;
 			bool kept = QuarryStairRules.Keeps(pos.x, pos.y, pos.z, IsStepAt);
 			_steps = null;
-			if (kept)
+			if (kept && !IsPlayerOrder(digger, quarry))
 			{
 				return true;
 			}
@@ -82,9 +104,9 @@ internal static class QuarryStairs
 
 	private static int _lowestFrame = -1;
 
-	// Whether a dig at the cell would take a quarry's floor lower than its stair goes down (QuarryStairRules.TooDeep).
-	// Only a quarry whose box holds the cell's column is asked; null: any standing quarry.
-	internal static bool TooDeep(XYZ pos, QuarryGoalProvider2 only = null)
+	// Whether a dig at the cell would take the floor of a quarry at work lower than its stair goes down
+	// (QuarryStairRules.TooDeep). digger as for Keeps.
+	internal static bool TooDeep(XYZ pos, Project digger = null)
 	{
 		if (!Plugin.IsEnabled(Features.WorkerAI))
 		{
@@ -94,21 +116,95 @@ internal static class QuarryStairs
 		for (int i = 0; i < quarries.Count; i++)
 		{
 			QuarryGoalProvider2 quarry = quarries[i];
-			if (quarry.IsNullOrReleased() || (only != null && quarry != only))
+			if (quarry.IsNullOrReleased() || Finished.Contains(quarry))
 			{
 				continue;
 			}
-			VoxelBounds box = quarry.Bounds;
-			if (pos.x < box.min.x || pos.x > box.max.x || pos.z < box.min.z || pos.z > box.max.z || pos.y > box.max.y)
-			{
-				continue;
-			}
-			if (QuarryStairRules.TooDeep(pos.y, LowestStep(quarry)))
+			if (TooDeepIn(quarry, pos) && !IsPlayerOrder(digger, quarry))
 			{
 				return true;
 			}
 		}
 		return false;
+	}
+
+	// Whether the cell lies in the quarry's columns, lower than its stair goes down. Finished or not: the quarry's own
+	// look holds its floor back with it (else its finding nothing would free the floor, and the next look dig it).
+	private static bool TooDeepIn(QuarryGoalProvider2 quarry, XYZ pos)
+	{
+		VoxelBounds box = quarry.Bounds;
+		if (pos.x < box.min.x || pos.x > box.max.x || pos.z < box.min.z || pos.z > box.max.z || pos.y > box.max.y)
+		{
+			return false;
+		}
+		return QuarryStairRules.TooDeep(pos.y, LowestStep(quarry));
+	}
+
+	// Whether a dig task is held back: on a step of a quarry at work or the ground under one, or (unless it is a
+	// worker's way out of a pit) lower than such a quarry's stair goes. The task's project is only looked up when a
+	// quarry holds the cell back at all.
+	internal static bool HoldsBack(DigGoal goal)
+	{
+		XYZ pos = goal.voxel.position;
+		bool escape = StuckEscape.IsEscapeDig(goal);
+		if (!Keeps(pos) && (escape || !TooDeep(pos)))
+		{
+			return false;
+		}
+		Project digger = goal.GetComponentInParent<Project>();
+		return Keeps(pos, digger) || (!escape && TooDeep(pos, digger));
+	}
+
+	// A dig task already under way on a step of a quarry at work or the ground under one (QuarryStairsDigDonePatch).
+	internal static bool KeepsFrom(DigGoal goal)
+	{
+		XYZ pos = goal.voxel.position;
+		return Keeps(pos) && Keeps(pos, goal.GetComponentInParent<Project>());
+	}
+
+	// Whether digging of the project digger is the player's own order over the quarry's ground: another of the
+	// player's quarries or tunnels. Not the quarry itself (its own tasks left from before keep off its steps), and
+	// not an ore mine, which looks for ore in quarry walls by itself.
+	private static bool IsPlayerOrder(Project digger, QuarryGoalProvider2 quarry)
+	{
+		if (digger == null || !(digger is MineProject || digger is TunnelProject))
+		{
+			return false;
+		}
+#if !ESSENTIALS
+		if (Metallurgy.OreMine.IsOreMine(digger))
+		{
+			return false;
+		}
+#endif
+		return digger != quarry.GetComponentInParent<Project>();
+	}
+
+	// Whether the quarry's last look found work: a dig task, or a step it can cut now (the ground above it dug out).
+	// A step that can never be cut does not hold a finished quarry's ground back.
+	internal static void NoteLook(QuarryGoalProvider2 quarry)
+	{
+		foreach (KeyValuePair<XYZ, SpawnOrder> order in quarry.spawnPerVoxel)
+		{
+			if (order.Value.key == Test.DigGoal || (order.Value.key == Test.BuildStairsGoal && order.Value.instance is BuildStairsGoal step && !step.IsNullOrReleased() && step.IsValid()))
+			{
+				Finished.Remove(quarry);
+				return;
+			}
+		}
+		Finished.Add(quarry);
+	}
+
+	// At work again until its next look (made anew from the pool, or its box or stair changed).
+	internal static void Forget(QuarryGoalProvider2 quarry)
+	{
+		Finished.Remove(quarry);
+	}
+
+	// Whether the quarry's last look found no work left (for the tests).
+	internal static bool IsFinished(QuarryGoalProvider2 quarry)
+	{
+		return Finished.Contains(quarry);
 	}
 
 	// Whether a worker with its feet at the cell stands in a standing quarry (in its box: on its floor or its stair).
@@ -166,6 +262,7 @@ internal static class QuarryStairs
 			return Quarries;
 		}
 		_quarriesFrame = Time.frameCount;
+		Finished.RemoveWhere(IsGone);
 		Live<QuarryGoalProvider2>.Active(Quarries);
 #if !ESSENTIALS
 		Quarries.RemoveAll((QuarryGoalProvider2 quarry) => quarry.IsNullOrReleased() || quarry.data == null || !quarry.data.Commited || Metallurgy.OreMine.IsOreMine(quarry.data));
@@ -201,8 +298,9 @@ internal static class QuarryStairs
 
 	private static void Postfix(QuarryGoalProvider2 __instance, XYZ pos, ref SpawnOrder __result)
 	{
-		// Another quarry's step, or the ground under it (where quarries overlap): not dug by this one either.
-		if (__result.key == Test.DigGoal && (Keeps(pos) || TooDeep(pos, __instance)))
+		// Another quarry's step, or the ground under it (where quarries overlap): not dug by this one either, unless
+		// this one is the player's later order there (Keeps). Its own floor is held back while its stair is short.
+		if (__result.key == Test.DigGoal && ((Keeps(pos) && Keeps(pos, __instance.GetComponentInParent<Project>())) || TooDeepIn(__instance, pos)))
 		{
 			__result = SpawnOrder.None;
 			return;
@@ -226,18 +324,45 @@ internal static class QuarryStairsLivePatch
 	private static void Postfix(QuarryGoalProvider2 __instance)
 	{
 		Live<QuarryGoalProvider2>.Add(__instance);
+		QuarryStairs.Forget(__instance);
 	}
 }
 
-// No worker takes a dig task on a quarry's step or the ground under it (one of another quarry, a tunnel, a task
-// left from before the quarry's list of steps was made again), nor one of a quarry's floor lower than its stair goes.
+// What a quarry's look found (QuarryStairs.NoteLook), once the look is done and its tasks are all in place.
+[Feature(Features.WorkerAI, Features.WorkerAIInfo)]
+[HarmonyPatch(typeof(VoxelGoalProvider), "OnSpawnerDone")]
+internal static class QuarryStairsDonePatch
+{
+	private static void Postfix(VoxelGoalProvider __instance)
+	{
+		if (__instance is QuarryGoalProvider2 quarry && !quarry.IsNullOrReleased() && quarry.goalSpawner.Done())
+		{
+			QuarryStairs.NoteLook(quarry);
+		}
+	}
+}
+
+// A quarry whose box or stair changed is at work again until its next look.
+[Feature(Features.WorkerAI, Features.WorkerAIInfo)]
+[HarmonyPatch(typeof(QuarryGoalProvider2), "OnDataChange")]
+internal static class QuarryStairsChangedPatch
+{
+	private static void Postfix(QuarryGoalProvider2 __instance)
+	{
+		QuarryStairs.Forget(__instance);
+	}
+}
+
+// No worker takes a dig task on the step of a quarry at work or the ground under it (a task left from before the
+// quarry's list of steps was made again, an ore mine's), nor one of its floor lower than its stair goes. Another of the
+// player's quarries or tunnels there is let through (QuarryStairs.IsPlayerOrder).
 [Feature(Features.WorkerAI, Features.WorkerAIInfo)]
 [HarmonyPatch(typeof(DigGoal), nameof(DigGoal.IsMatchFor))]
 internal static class QuarryStairsDigMatchPatch
 {
 	private static void Postfix(DigGoal __instance, Labor labor, AIErrorsStore errorDestination, ref bool __result)
 	{
-		if (!__result || __instance.IsNullOrReleased() || (!QuarryStairs.Keeps(__instance.voxel.position) && (StuckEscape.IsEscapeDig(__instance) || !QuarryStairs.TooDeep(__instance.voxel.position))))
+		if (!__result || __instance.IsNullOrReleased() || !QuarryStairs.HoldsBack(__instance))
 		{
 			return;
 		}
@@ -257,7 +382,7 @@ internal static class QuarryStairsDigDonePatch
 {
 	private static void Postfix(DigGoal goal, ref bool __result)
 	{
-		if (!__result && goal != null && !goal.IsNullOrReleased() && QuarryStairs.Keeps(goal.voxel.position))
+		if (!__result && goal != null && !goal.IsNullOrReleased() && QuarryStairs.KeepsFrom(goal))
 		{
 			__result = true;
 		}
