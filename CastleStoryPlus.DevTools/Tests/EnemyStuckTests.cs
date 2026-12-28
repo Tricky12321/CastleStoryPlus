@@ -4,18 +4,24 @@ using System.Collections.Generic;
 using Brix.Engine;
 using Brix.Game;
 using Brix.Game.AI;
+using Brix.Game.AI.Nodes;
+using Brix.Game.Components;
 using Brix.Lua;
 using CastleStoryPlus.Core;
 using CastleStoryPlus.DevTools.Endpoints;
 using CastleStoryPlus.DevTools.Pathing;
 using CastleStoryPlus.DevTools.Testing;
 using CastleStoryPlus.Invasion;
+#if !ESSENTIALS
+using CastleStoryPlus.Treasure;
+#endif
 using UnityEngine;
 
 namespace CastleStoryPlus.DevTools.Tests;
 
 // Enemies with no route to their raid's target dig their way there (#260, EnemyDigThrough), and a stuck wave unit is
-// put back at a spawn point (#213, EnemyStuckReset).
+// put back at a spawn point (#213, EnemyStuckReset); a corruptron whose way is lost does not pick a treasure ruin's block
+// to break (#307).
 [ParallelTests("Combat")]
 internal static class EnemyStuckTests
 {
@@ -109,6 +115,58 @@ internal static class EnemyStuckTests
 		t.True(EnemyStuckReset.Resets == before + 1, "The reset was not counted");
 		t.True(corruptron.Project == raid, "The corruptron left its raid");
 	}
+
+#if !ESSENTIALS
+	[GameTest("Combat", "A corruptron whose way is lost does not pick a treasure ruin's block to break (it cannot), but a block of anyone else's it does (#307)", TimeoutSeconds = 60f)]
+	private static IEnumerator CorruptronDoesNotPickRuinBlockToBreak(TestContext t)
+	{
+		if (!Plugin.IsEnabled(Features.Treasure))
+		{
+			t.Skip("Treasure is off");
+		}
+		Faction neutral = Faction.DefaultNeutral;
+		if (neutral == null)
+		{
+			t.Skip("No neutral faction in this game");
+		}
+		XYZ site = Scenario.Site(t, 7, 7, 4);
+		XYZ column = new XYZ(site.x + 1, site.y, site.z);
+		TestWorld.PlaceBlocks(t, new List<XYZ> { column });
+		yield return TestWorld.WaitForGraph(t);
+		GameObject placed;
+		using (IBlockData block = Voxel.GetBlockData(column))
+		{
+			placed = (block != null) ? (block.RootOrSelf as BlockData)?.PlacedBlock : null;
+		}
+		t.True(placed != null, "The brick beside the corruptron has no placed block");
+		AffiliationComponent affiliation = placed.GetComponent<AffiliationComponent>();
+		t.True(affiliation != null, "The brick has no faction to set");
+		// The test world's blocks are the neutral faction's, as a ruin's are: the brick is made the player's first.
+		Faction was = affiliation.faction;
+		t.Cleanup(() =>
+		{
+			if (affiliation != null)
+			{
+				affiliation.faction = was;
+			}
+		});
+		affiliation.faction = Scenario.Player;
+		Labor corruptron = Scenario.Corruptron(t, site);
+		yield return t.Seconds(1f);
+		NavigationNodes.FindObstacleMode mode = NavigationNodes.FindObstacleMode.BreakVoxel;
+		// A player's brick: the game's way out breaks it.
+		t.True(!TreasureRuins.EnemyMayNotBreak(corruptron, column), "The player's brick counts as a ruin's");
+		NavigationNodes.ObstacleSearchResult open = NavigationNodes.FindObstacleInColumn(column, corruptron, mode, site);
+		t.Log("Brick of " + ((affiliation.faction != null) ? affiliation.faction.name : "no faction") + ": " + open.SearchMode + " at " + open.Prospect);
+		t.True(open.SearchMode == NavigationNodes.FindObstacleMode.BreakVoxel && open.Prospect == column, "The corruptron did not pick the test's brick to break: " + open.SearchMode + " at " + open.Prospect);
+		// The same brick as a ruin's (the neutral faction's): passed over.
+		affiliation.faction = neutral;
+		t.True(TreasureRuins.EnemyMayNotBreak(corruptron, column), "The brick does not count as a ruin's");
+		NavigationNodes.ObstacleSearchResult ruin = NavigationNodes.FindObstacleInColumn(column, corruptron, mode, site);
+		t.Log("Ruin's brick: " + ruin.SearchMode + " at " + ruin.Prospect);
+		t.True(ruin.SearchMode != NavigationNodes.FindObstacleMode.BreakVoxel, "The corruptron picked the ruin's brick at " + ruin.Prospect + " to break");
+	}
+#endif
 
 	// The voxels broken as digging breaks them (their own damage receivers), so the route graph hears of it.
 	private static void Kill(List<XYZ> voxels)

@@ -399,7 +399,7 @@ end
 		{
 			AddSection("FEAR (UNARMED WORKERS)");
 			AddChoiceRow("Afraid when an enemy is", WorkerFear.Trigger);
-			AddIntStepper("Near means within (blocks)", WorkerFear.Distance, 1, 3, 40);
+			AddIntStepper("Sees enemies within (blocks)", WorkerFear.Distance, 1, 3, 40);
 			AddChoiceRow("Run to", WorkerFear.Shelter);
 			AddChoiceRow("With no way to safety", WorkerFear.Fallback);
 			AddFloatStepper("Back to work after calm (seconds)", WorkerFear.CalmSeconds, 1f, 1f, 120f, "0");

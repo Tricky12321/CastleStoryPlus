@@ -25,7 +25,7 @@ internal static class Features
 
 	public const string WorkerAI = "WorkerAI";
 
-	public const string WorkerAIInfo = "Workers start work on their own, help other task groups when theirs is done, react faster, only dig, harvest or clean up what they can store all of, and pick the log, tree or loose item to go for by the walk to it, not the straight line; a quarry keeps its stair steps (never dug away) and a step's task is no longer thrown away and remade while a worker walks to it.";
+	public const string WorkerAIInfo = "Workers start work on their own, help other task groups when theirs is done, react faster, only dig, harvest or clean up what they can store all of, and pick the log, tree or loose item to go for by the walk to it, not the straight line; a quarry keeps its stair steps while it is at work (a finished quarry keeps nothing, and another quarry or tunnel the player makes there digs them) and a step's task is no longer thrown away and remade while a worker walks to it.";
 
 	public const string BuildJobs = "BuildJobs";
 
@@ -289,7 +289,7 @@ internal static class Features
 
 	public const string WorkerFear = "WorkerFear";
 
-	public const string WorkerFearInfo = "Workers without a soldier's gear are afraid of enemies: when one comes near ([Fear] Trigger and Distance) they stop work and run to safety (the home crystal, or a healing ward, [Fear] Shelter) and go back to work once no enemy has been near for [Fear] CalmSeconds. A worker with no way to safety fights back or holds still ([Fear] Fallback). A player's order wins; host only.";
+	public const string WorkerFearInfo = "Workers without a soldier's gear are afraid of enemies: when they see one ([Fear] Trigger, and Distance: 20 blocks by default) they drop their work at once and run to safety (the home crystal, or a healing ward, [Fear] Shelter) and go back to work once no enemy has been near for [Fear] CalmSeconds. A worker with no way to safety fights back or holds still ([Fear] Fallback). A player's order wins; host only.";
 
 	public const string MixedStockpiles = "MixedStockpiles";
 
@@ -433,7 +433,7 @@ internal static class Features
 
 	public const string TaskFlow = "TaskFlow";
 
-	public const string TaskFlowInfo = "Workers start their next task right away, fetch materials from the stockpile that makes the shortest trip to where they are needed, and store a full bag straight after digging, felling or harvesting.";
+	public const string TaskFlowInfo = "Workers start their next task right away, fetch materials from the stockpile that makes the shortest trip to where they are needed, and store a full bag straight after digging, felling or harvesting; a digger that finds nothing to dig right after a dig waits a moment for the next block instead of storing a part-full bag.";
 
 	public const string SystemLog = "SystemLog";
 
@@ -505,7 +505,7 @@ internal static class Features
 
 	public const string EnemyStuckReset = "EnemyStuckReset";
 
-	public const string EnemyStuckResetInfo = "Failsafe for enemy waves: a wave unit that has not moved more than [EnemyStuckReset] Blocks (15) in [EnemyStuckReset] Minutes (20) outside its raid's target zone is put back at a random enemy spawn point of the map and goes on with its raid from there.";
+	public const string EnemyStuckResetInfo = "Failsafe for enemy waves: a wave unit that has not moved more than [EnemyStuckReset] Blocks (15) in [EnemyStuckReset] Minutes (20) outside its raid's target zone is put back at a random enemy spawn point of the map and goes on with its raid from there. One that fought or broke something in the last minute waits for at most 5 minutes more.";
 
 	public const string CraftFinishFix = "CraftFinishFix";
 
@@ -691,6 +691,10 @@ internal static class Features
 
 	public const string AllyWorkerIconsInfo = "Multiplayer: an ally's bricktron on a task shows no task icon in your game instead of an error on every refresh (its task's beacon is only sent to its own faction). The error broke off the network update of what the bricktron carried, so material delivered to the ally's buildings lay on the ground in your game.";
 
+	public const string AllyFogLight = "AllyFogLight";
+
+	public const string AllyFogLightInfo = "Multiplayer: in the fog of war the ground around a teammate's lantern wards and bricktrons is lit for every player of the team, not only for the player who owns them. A client's game left out what the host spawned before its faction had arrived, and nothing looked again when a team changed.";
+
 	public const string SavedTeams = "SavedTeams";
 
 	public const string SavedTeamsInfo = "Multiplayer: a save remembers which players were on the same team; in the lobby of a loaded save every player is put in the team their faction had, so allies no longer start as enemies whose turrets and bricktrons fight (the game saves no teams and put each player in a new one). Host only.";
@@ -753,7 +757,7 @@ internal static class Features
 
 	public const string SharedBuildings = "SharedBuildings";
 
-	public const string SharedBuildingsInfo = "Co-op, allies that are separate factions: with the host's \"shared buildings\" setting on, every allied player sees the others' blueprints (build and deconstruction orders) and their progress, as their own; the game sends a blueprint to its own faction only. Crystals stay each player's own. Off: as the game.";
+	public const string SharedBuildingsInfo = "Co-op, allies that are separate factions: with the host's \"shared buildings\" setting on, every allied player sees the others' blueprints (build and deconstruction orders) and their progress, as their own; the game sends a blueprint to its own faction only. Pylons power the buildings of every allied player and a building takes power from any ally's pylon (the game linked a faction's own only). Crystals stay each player's own. Off: as the game.";
 
 	public const string SharedStorage = "SharedStorage";
 

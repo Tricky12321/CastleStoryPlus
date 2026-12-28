@@ -107,6 +107,7 @@ switched off on the host no edition is sent either.
 | Feature | Edition | Why |
 |---|---|---|
 | `Achievements` | Out | New content |
+| `AllyFogLight` | In | Multiplayer bug fix |
 | `AllyWorkerIcons` | In | Multiplayer bug fix |
 | `ArcherAccuracy` | Out | Balance: archers always hit |
 | `ArcherRetarget` | In | Combat AI: archers no longer aim at a target they cannot hit |

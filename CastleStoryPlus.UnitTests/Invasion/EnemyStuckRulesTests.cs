@@ -37,6 +37,37 @@ public class EnemyStuckRulesTests
 	}
 
 	[Test]
+	public void AStuckUnitIsPutBackOnceTheTimeIsUp()
+	{
+		Assert.That(EnemyStuckRules.ResetsNow(Minutes20 - 1f, Minutes20, float.MaxValue, false), Is.False);
+		Assert.That(EnemyStuckRules.ResetsNow(Minutes20, Minutes20, float.MaxValue, false), Is.True);
+		Assert.That(EnemyStuckRules.ResetsNow(Minutes20 * 10f, 0f, float.MaxValue, false), Is.False, "No time means never");
+	}
+
+	[Test]
+	public void FightingOrBreakingPutsTheResetOffButNotForGood()
+	{
+		// #307: a unit on a ledge hacking at the cliff (or a ruin's block) beside it, or in a fight stance at defenders
+		// out of reach, is busy all the time and was never put back.
+		Assert.That(EnemyStuckRules.ResetsNow(Minutes20, Minutes20, 5f, false), Is.False, "Busy a moment ago: not put back at once");
+		Assert.That(EnemyStuckRules.ResetsNow(Minutes20, Minutes20, EnemyStuckRules.BusyHoldSeconds, false), Is.True, "Not busy for the hold: put back");
+		Assert.That(EnemyStuckRules.ResetsNow(Minutes20 + EnemyStuckRules.BusyGraceSeconds - 1f, Minutes20, 0f, false), Is.False);
+		Assert.That(EnemyStuckRules.ResetsNow(Minutes20 + EnemyStuckRules.BusyGraceSeconds, Minutes20, 0f, false), Is.True, "Busy all the time: put back once the grace is over");
+	}
+
+	[Test]
+	public void ADigPutsTheResetOffAndTheTimeKeepsCounting()
+	{
+		// #307: a dig used to start the time again, so a unit whose digs were given up never stayed the set time.
+		EnemyStuckRules.MoveClock clock = new EnemyStuckRules.MoveClock();
+		clock.Update(0f, 10f, 0f, 0f, 15f, Minutes20);
+		Assert.That(clock.Update(1f, 10f, 0f, Minutes20 + 60f, 15f, Minutes20), Is.True);
+		Assert.That(EnemyStuckRules.ResetsNow(Minutes20 + 60f - clock.Since, Minutes20, float.MaxValue, true), Is.False, "Put back while digging");
+		Assert.That(clock.Update(2f, 10f, 0f, Minutes20 + 300f, 15f, Minutes20), Is.True);
+		Assert.That(EnemyStuckRules.ResetsNow(Minutes20 + 300f - clock.Since, Minutes20, float.MaxValue, false), Is.True, "Not put back once the dig was over");
+	}
+
+	[Test]
 	public void AUnitThatComesNoCloserIsStuck()
 	{
 		EnemyStuckRules.ProgressClock clock = new EnemyStuckRules.ProgressClock();

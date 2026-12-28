@@ -64,4 +64,37 @@ public class FearRulesTests
 		Assert.That(FearRules.FightsWhenCornered(FearFallback.Fight), Is.True);
 		Assert.That(FearRules.FightsWhenCornered(FearFallback.Hold), Is.False);
 	}
+
+	[Test]
+	public void TheDefaultSightReachesFartherThanTheOldDefault()
+	{
+		// #312: workers saw a charging enemy too late at 10 blocks.
+		Assert.That(FearRules.DefaultDistance, Is.GreaterThanOrEqualTo(2 * FearRules.OldDefaultDistance));
+		Assert.That(FearRules.DefaultDistance, Is.LessThanOrEqualTo(40));
+	}
+
+	[Test]
+	public void OnlyTheOldDefaultDistanceIsMovedToTheNewDefault()
+	{
+		Assert.That(FearRules.MigratedDistance(FearRules.OldDefaultDistance), Is.EqualTo(FearRules.DefaultDistance));
+		Assert.That(FearRules.MigratedDistance(15), Is.EqualTo(15));
+		Assert.That(FearRules.MigratedDistance(3), Is.EqualTo(3));
+		Assert.That(FearRules.MigratedDistance(FearRules.DefaultDistance), Is.EqualTo(FearRules.DefaultDistance));
+	}
+
+	[Test]
+	public void AFartherSightDoesNotWidenTheShelterDangerRadius()
+	{
+		Assert.That(FearRules.ShelterDangerRadius(FearRules.DefaultDistance), Is.EqualTo(FearRules.ShelterRadius));
+		Assert.That(FearRules.ShelterDangerRadius(40f), Is.EqualTo(FearRules.ShelterRadius));
+		Assert.That(FearRules.ShelterDangerRadius(6f), Is.EqualTo(6f));
+	}
+
+	[Test]
+	public void EnemiesAreCheckedAtLeastFourTimesASecond()
+	{
+		// #312: the check every half second added to the time before a worker ran.
+		Assert.That(FearRules.CheckSeconds, Is.LessThanOrEqualTo(0.25f));
+		Assert.That(FearRules.CheckSeconds, Is.GreaterThan(0f));
+	}
 }

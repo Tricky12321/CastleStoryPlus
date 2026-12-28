@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using CastleStoryPlus.Horde;
 using NUnit.Framework;
 using static CastleStoryPlus.Horde.SettingScopeRules;
@@ -81,5 +82,40 @@ public class SharedBuildingRulesTests
 		Assert.That(back.SharedBuildings, Is.True);
 		WorldSettingsRules.Values old = WorldSettingsRules.FromJson("{\"format\":1}", new WorldSettingsRules.Values { SharedBuildings = false });
 		Assert.That(old.SharedBuildings, Is.False);
+	}
+
+	private sealed class F
+	{
+		public bool Player = true;
+
+		public int Team;
+	}
+
+	private static List<F> Links(bool enabled, F own, params F[] all)
+	{
+		var into = new List<F> { new F() };
+		SharedBuildingRules.LinkFactions(enabled, own, all, f => f.Player, (a, b) => a.Team == b.Team, into);
+		return into;
+	}
+
+	[Test]
+	public void APylonLinksToTheTeamsPlayersWhenOn()
+	{
+		F own = new F { Team = 1 };
+		F mate = new F { Team = 1 };
+		F enemy = new F { Team = 2 };
+		F ai = new F { Team = 1, Player = false };
+		Assert.That(Links(true, own, own, mate, enemy, ai, null), Is.EqualTo(new[] { own, mate }));
+	}
+
+	[Test]
+	public void OffOrAloneAPylonLinksToItsOwnFactionOnly()
+	{
+		F own = new F { Team = 1 };
+		F mate = new F { Team = 1 };
+		Assert.That(Links(false, own, own, mate), Is.EqualTo(new[] { own }));
+		Assert.That(Links(true, own, own), Is.EqualTo(new[] { own }));
+		Assert.That(Links(true, own, null), Is.EqualTo(new[] { own }));
+		Assert.That(Links(true, new F { Team = 1, Player = false }, mate), Has.Count.EqualTo(1));
 	}
 }
