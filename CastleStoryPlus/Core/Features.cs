@@ -691,6 +691,10 @@ internal static class Features
 
 	public const string AllyWorkerIconsInfo = "Multiplayer: an ally's bricktron on a task shows no task icon in your game instead of an error on every refresh (its task's beacon is only sent to its own faction). The error broke off the network update of what the bricktron carried, so material delivered to the ally's buildings lay on the ground in your game.";
 
+	public const string AllyFogLight = "AllyFogLight";
+
+	public const string AllyFogLightInfo = "Multiplayer: in the fog of war the ground around a teammate's lantern wards and bricktrons is lit for every player of the team, not only for the player who owns them. A client's game left out what the host spawned before its faction had arrived, and nothing looked again when a team changed.";
+
 	public const string SavedTeams = "SavedTeams";
 
 	public const string SavedTeamsInfo = "Multiplayer: a save remembers which players were on the same team; in the lobby of a loaded save every player is put in the team their faction had, so allies no longer start as enemies whose turrets and bricktrons fight (the game saves no teams and put each player in a new one). Host only.";
