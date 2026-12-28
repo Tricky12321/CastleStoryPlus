@@ -31,8 +31,10 @@ namespace CastleStoryPlus.Combat;
 // game's instinct; the UnarmedWorkers feature lets it), or stands still without fighting (Hold) until the danger is
 // gone. A player's order always wins: a worker with an order of the player (or in a call to arms), on hold position or
 // held after a move order is left alone, and an order given while it is afraid ends the fear. Retreating fighters
-// (Retreat) are left to that feature. Enemies are snapshot once per check (FearChecks a second), so a check costs
-// workers x enemies distance tests and nothing in peace time. Host only (the orders run there and the game syncs the
+// (Retreat) are left to that feature. Enemies are snapshot once per check (four a second, FearRules.CheckSeconds), so
+// a check costs workers x enemies distance tests and nothing in peace time. A worker sees enemies within [Fear]
+// Distance (20 blocks by default, #312) and its run interrupts what it did at once; a shelter counts as taken only
+// with an enemy within FearRules.ShelterRadius of it, so the farther sight does not corner more workers. Host only (the orders run there and the game syncs the
 // units); not in the world editor.
 [Feature(Features.WorkerFear, Features.WorkerFearInfo)]
 internal class WorkerFear : MonoBehaviour
@@ -67,7 +69,7 @@ internal class WorkerFear : MonoBehaviour
 		public AutonomyStatus Ordered;
 	}
 
-	private const float CheckSeconds = 0.5f;
+	private const float CheckSeconds = FearRules.CheckSeconds;
 
 	private const float ArriveDistance = 4f;
 
@@ -112,7 +114,15 @@ internal class WorkerFear : MonoBehaviour
 	private static void Enable()
 	{
 		Trigger = Plugin.Cfg.Bind("Fear", "Trigger", FearTrigger.Near, "What makes a worker without a soldier's gear afraid: Near (an enemy within Distance blocks, or a hit) or Attacked (only a hit by an enemy).");
-		Distance = Plugin.Cfg.Bind("Fear", "Distance", 10, new ConfigDescription("Blocks: an enemy this near scares a worker (Trigger Near), and a worker stays afraid while one is this near.", new AcceptableValueRange<int>(3, 40)));
+		Distance = Plugin.Cfg.Bind("Fear", "Distance", FearRules.DefaultDistance, new ConfigDescription("Blocks: a worker sees an enemy this near and runs (Trigger Near), and stays afraid while one is this near.", new AcceptableValueRange<int>(3, 40)));
+		// 10 was the default before #312 (workers saw a charging enemy too late): a config still holding it is moved to
+		// the new default, once (a player who sets 10 again afterwards keeps it).
+		ConfigEntry<bool> moved = Plugin.Cfg.Bind("Fear", "DistanceMovedTo20", false, "Set when Distance was moved from the old default 10 to 20.");
+		if (!moved.Value)
+		{
+			Distance.Value = FearRules.MigratedDistance(Distance.Value);
+			moved.Value = true;
+		}
 		Shelter = Plugin.Cfg.Bind("Fear", "Shelter", FearShelter.Crystal, "Where an afraid worker runs to: Crystal (the home crystal) or WardOrCrystal (the nearest of the team's healing wards and the home crystal). A shelter with an enemy near it is left out.");
 		Fallback = Plugin.Cfg.Bind("Fear", "Fallback", FearFallback.Fight, "What a worker with no way to safety does: Fight (fights back against the enemies that reach it, as a last resort) or Hold (stands still without fighting until the danger is gone).");
 		CalmSeconds = Plugin.Cfg.Bind("Fear", "CalmSeconds", 8f, new ConfigDescription("Seconds without an enemy near before an afraid worker goes back to work.", new AcceptableValueRange<float>(1f, 120f)));
@@ -243,7 +253,7 @@ internal class WorkerFear : MonoBehaviour
 	{
 		destination = Vector3.zero;
 		Faction faction = labor.faction;
-		float radius = Distance.Value;
+		float radius = FearRules.ShelterDangerRadius(Distance.Value);
 		Vector3 position = labor.transform.position;
 		float best = float.MaxValue;
 		bool found = false;
@@ -300,8 +310,26 @@ internal class WorkerFear : MonoBehaviour
 		Plugin.Log.LogDebug("WorkerFear: " + labor.name + " flees to " + destination.ToString("0"));
 		FleeOrder.Send(labor, destination, Labor.DecisionSource.User);
 		state.Ordered = labor.Autonomy;
+		BreakOffCurrentTask(labor);
 		// Research > Sprint: a worker running to safety sprints if it can.
 		CastleStoryPlus.Upgrades.Sprint.TryStart(labor, CastleStoryPlus.Upgrades.SprintTrigger.Flee);
+	}
+
+	// The run starts at once (#312): a task of the worker's own that may not be interrupted (a stroke) would otherwise
+	// keep the run waiting behind it until it ends. PlayerOrdersFirst breaks such a task off for any order with the
+	// player's source, the fear's run included; without that feature it is done here, the same way.
+	private static void BreakOffCurrentTask(Labor labor)
+	{
+		if (Plugin.LoadedFeatures.TryGetValue(Features.PlayerOrdersFirst, out bool on) && on)
+		{
+			return;
+		}
+		Task current = labor.CurrentTask;
+		if (current != null && current != labor.PendingTask && !current.CanInterrupt && current.Status == TaskProgression.Running && IsFearTask(labor.PendingTask))
+		{
+			Plugin.Log.LogDebug("WorkerFear: " + labor.name + " breaks off '" + current.Description + "' to run");
+			PlayerOrdersFirst.BreakOff(labor);
+		}
 	}
 
 	// No way to safety: fight back (the worker's own autonomy again, its instinct does the rest) or stand still.
@@ -495,6 +523,7 @@ internal class WorkerFear : MonoBehaviour
 		Snapshot();
 		float now = Time.time;
 		float radius = Distance.Value;
+		float shelterRadius = FearRules.ShelterDangerRadius(radius);
 		if (Afraid.Count > 0)
 		{
 			Done.Clear();
@@ -541,7 +570,7 @@ internal class WorkerFear : MonoBehaviour
 					{
 						Corner(labor, state, "did not reach the shelter in " + FleeSeconds + " s");
 					}
-					else if (EnemyNear(labor.faction, state.Destination, radius))
+					else if (EnemyNear(labor.faction, state.Destination, shelterRadius))
 					{
 						// The enemies got to the shelter first (an invasion makes for the crystal): no running into them.
 						Corner(labor, state, "enemies at the shelter");

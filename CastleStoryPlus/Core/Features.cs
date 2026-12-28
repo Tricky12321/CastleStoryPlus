@@ -289,7 +289,7 @@ internal static class Features
 
 	public const string WorkerFear = "WorkerFear";
 
-	public const string WorkerFearInfo = "Workers without a soldier's gear are afraid of enemies: when one comes near ([Fear] Trigger and Distance) they stop work and run to safety (the home crystal, or a healing ward, [Fear] Shelter) and go back to work once no enemy has been near for [Fear] CalmSeconds. A worker with no way to safety fights back or holds still ([Fear] Fallback). A player's order wins; host only.";
+	public const string WorkerFearInfo = "Workers without a soldier's gear are afraid of enemies: when they see one ([Fear] Trigger, and Distance: 20 blocks by default) they drop their work at once and run to safety (the home crystal, or a healing ward, [Fear] Shelter) and go back to work once no enemy has been near for [Fear] CalmSeconds. A worker with no way to safety fights back or holds still ([Fear] Fallback). A player's order wins; host only.";
 
 	public const string MixedStockpiles = "MixedStockpiles";
 

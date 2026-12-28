@@ -84,6 +84,29 @@ internal static class WorkerFearTests
 		t.True(builder.Autonomy == before, "The builder's autonomy after the fear is " + builder.Autonomy.Description + ", before it was " + before.Description);
 	}
 
+	[GameTest("WorkerFear", "A builder sees a corruptron 16 voxels away with the default distance and its run to safety has taken over within a second and a half (#312)", TimeoutSeconds = 60f, MaxSpeed = 4f)]
+	private static IEnumerator BuilderRunsFromAFarEnemyAtOnce(TestContext t)
+	{
+		Settings(t, FearTrigger.Near, FearRules.DefaultDistance, 3f);
+		XYZ site = Scenario.Site(t, 24, 6);
+		Labor builder = Scenario.Bricktron(t, Occupation.Type.Builder, new XYZ(site.x - 8, site.y, site.z));
+		yield return t.Frames(5);
+		t.False(WorkerFear.IsAfraid(builder), "The builder is afraid before any enemy is there");
+		Scenario.Corruptron(t, new XYZ(site.x + 8, site.y, site.z));
+		float spawnedAt = Time.time;
+		// The old 10 blocks would not see it at 16; the check runs four times a second, and the run interrupts
+		// whatever the builder did at once.
+		yield return t.UntilGame(() => WorkerFear.IsAfraid(builder), 1.5f, "the builder to see the corruptron 16 voxels away");
+		t.Record("afraidAfter", Mathf.Round((Time.time - spawnedAt) * 100f) / 100f);
+		if (!WorkerFear.IsFleeing(builder))
+		{
+			t.Skip("The builder found no shelter free of enemies (cornered): its run cannot be timed");
+		}
+		yield return t.UntilGame(() => WorkerFear.IsFearTask(builder.CurrentTask), 1.5f, "the builder's run to safety to be its current task");
+		t.Record("runningAfter", Mathf.Round((Time.time - spawnedAt) * 100f) / 100f);
+		t.AtMost(1.5f, Time.time - spawnedAt, "Seconds from the corruptron's arrival until the builder ran");
+	}
+
 	[GameTest("WorkerFear", "With the Attacked trigger a builder 7 voxels from a corruptron that does not hit it stays calm", TimeoutSeconds = 60f, MaxSpeed = 4f)]
 	private static IEnumerator AttackedTriggerIgnoresAnEnemyThatOnlyStandsNear(TestContext t)
 	{
