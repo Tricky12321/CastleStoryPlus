@@ -60,6 +60,23 @@ def log(*parts):
         print(time.strftime("%H:%M:%S"), *parts, flush=True)
 
 
+def mute(root):
+    # The test players make no sound: muted with every volume at 0 in the copy's settings (never the game's own).
+    path = os.path.join(root, "Info", "UserSettings", "Current.json")
+    try:
+        with open(path) as f:
+            settings = json.load(f)
+    except (OSError, ValueError):
+        return
+    audio = settings.setdefault("audio", {})
+    audio["volumeMute"] = True
+    for key in list(audio.keys()):
+        if key.startswith("volume") and key != "volumeMute":
+            audio[key] = 0.0
+    with open(path, "w") as f:
+        json.dump(settings, f, indent=1)
+
+
 def default_workers():
     cores = os.cpu_count() or 2
     free_gb = 8
@@ -127,6 +144,7 @@ class Player:
         # The copy starts without saves: the tests change the world they run in.
         shutil.rmtree(os.path.join(self.root, "Info", "Saves"), ignore_errors=True)
         os.makedirs(os.path.join(self.root, "Info", "Saves"), exist_ok=True)
+        mute(self.root)
         if args.map == TEST_ISLAND:
             # Into the copy only: remade for every run, so it always matches the plots the tests expect.
             script = os.path.join(REPO, "tools", "make_test_island.py")

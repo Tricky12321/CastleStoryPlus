@@ -42,6 +42,11 @@ internal static class GuardianSoundTests
 				t.Skip("No guardian sound files in " + GuardianSounds.Folder);
 			}
 		}
+		// A muted game (the test runner mutes its players) plays no sound at all.
+		if (ModAudio.GameVolume(ModAudio.Channel.Sfx) <= 0f)
+		{
+			t.Skip("The game's sound is muted");
+		}
 	}
 
 	private static int Count(BeastKind kind, GuardianSound sound)

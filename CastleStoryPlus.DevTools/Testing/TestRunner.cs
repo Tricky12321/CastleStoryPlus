@@ -255,6 +255,7 @@ internal class TestRunner : MonoBehaviour
 		}
 		// No new plants seed themselves on the tests' ground while they run (WildPlants draws its columns at random).
 		WildPlantsPause.Paused = true;
+		CastleStoryPlus.WorkerAI.IdleWatchdog.Paused = true;
 		// Tests start in their order as soon as they may: no more than _parallel at once, a test that must run alone
 		// only when nothing else runs (and nothing starts next to it), never two of one group at once.
 		List<int> queue = new List<int>();
@@ -347,6 +348,7 @@ internal class TestRunner : MonoBehaviour
 			Scenario.ReleaseAnchor();
 		}
 		WildPlantsPause.Paused = false;
+		CastleStoryPlus.WorkerAI.IdleWatchdog.Paused = false;
 		if (fast && GameSpeed.Instance.Active)
 		{
 			GameSpeed.Instance.Reset("the test run ended");
