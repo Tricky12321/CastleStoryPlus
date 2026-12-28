@@ -49,15 +49,20 @@ internal static class AllyFogLight
 
 	internal static void Refresh(FogOfWarRenderer renderer)
 	{
-		// Not started yet: the game takes the faction and the things already there itself when the level is ready.
-		if (renderer == null || renderer.faction == null || UIGameObserver.fogObjects == null)
+		if (renderer == null || UIGameObserver.fogObjects == null)
 		{
 			return;
 		}
+		// The local player's faction first: the game takes Faction.DefaultAllied once when the level is ready, which on
+		// a client can still be null then (the very case this is for).
 		User local = User.LocalUser;
 		if (local != null && local.faction != null && renderer.faction != local.faction)
 		{
 			renderer.faction = local.faction;
+		}
+		if (renderer.faction == null)
+		{
+			return;
 		}
 		Faction mine = renderer.faction;
 		HashSet<LocalFactionVision> all = renderer._allVisions;

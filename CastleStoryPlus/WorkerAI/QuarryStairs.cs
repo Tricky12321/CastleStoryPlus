@@ -177,7 +177,10 @@ internal static class QuarryStairs
 			return false;
 		}
 #endif
-		return digger != quarry.GetComponentInParent<Project>();
+		// Only the quarry owner's own other tasks: another player's quarry or tunnel over it (an enemy's, or an ally's
+		// in a colour of its own) goes round its steps as before.
+		Project own = quarry.GetComponentInParent<Project>();
+		return digger != own && own != null && digger.faction != null && digger.faction == own.faction;
 	}
 
 	// Whether the quarry's last look found work: a dig task, or a step it can cut now (the ground above it dug out).

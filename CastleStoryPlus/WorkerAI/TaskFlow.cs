@@ -127,15 +127,15 @@ internal static class TaskFlow
 	// Ends a dig, tree or harvest task with storing the bag when it is full and a storage has room. After digging,
 	// also when the bag is not full but none of the area's other blocks fits in it any more (the game digs only
 	// what fits): the worker would only be turned down by every block and stand idle until it stored by itself.
-	// project: the dig's area, taken when the task began (the dug block's goal may be released by now).
-	internal static Node StoreIfFull(Labor labor, Goal goal, Project project)
+	// project and fitsOnly: the dig's area and whether it digs only what fits, taken when the task began (the dug
+	// block's goal may be released by now).
+	internal static Node StoreIfFull(Labor labor, Goal goal, Project project, bool fitsOnly)
 	{
 		if (labor == null || labor.recepteur == null)
 		{
 			return Node.Empty;
 		}
 		DigGoal dig = goal as DigGoal;
-		bool fitsOnly = dig != null && dig.DigOnlyWhatFitsInBag;
 		if (labor.recepteur.IsFull() || NoDigFits(labor, project, fitsOnly, goal))
 		{
 			foreach (IDescriptor item in labor.recepteur.StoredItems)
@@ -218,6 +218,11 @@ internal static class TaskFlow
 			EndHold(labor, hold, "none of the area's blocks is for it");
 			return false;
 		}
+		if (LookedAndEmpty(hold.Project, hold.EndedAt))
+		{
+			EndHold(labor, hold, "the area has nothing left to dig");
+			return false;
+		}
 		if (!hold.Held)
 		{
 			hold.Held = true;
@@ -275,7 +280,10 @@ internal static class TaskFlow
 		}
 		foreach (IGoalProvider provider in project.GetGoalProviders())
 		{
-			if (provider is VoxelGoalProvider voxels && voxels.CanUpdate)
+			// Only between two looks: asked during one, the game ends the look's wait for its spawns at once, does not
+			// count the look as done (QuarryStairs never hears of it) and starts the next look over, dropping the spawns
+			// still queued.
+			if (provider is VoxelGoalProvider voxels && voxels.CanUpdate && BetweenLooks(voxels))
 			{
 				voxels.StartUpdate();
 			}
@@ -283,6 +291,46 @@ internal static class TaskFlow
 	}
 
 	private static readonly List<Goal> DigGoals = new List<Goal>();
+
+	// Not in the middle of a look for blocks (feeding its spawner or waiting for the spawns).
+	private static bool BetweenLooks(VoxelGoalProvider voxels)
+	{
+		return voxels.enumerator == null || (voxels.enumerationDone && voxels.goalSpawner != null && voxels.goalSpawner.Done());
+	}
+
+	// A quarry whose look finished after the dig and found no block left: the digger has nothing more to wait for.
+	private static bool LookedAndEmpty(Project project, float since)
+	{
+		if (project == null || project.IsNullOrReleased() || project is TunnelProject)
+		{
+			return false;
+		}
+		bool anyVoxels = false;
+		DigGoals.Clear();
+		foreach (IGoalProvider provider in project.GetGoalProviders())
+		{
+			if (provider is VoxelGoalProvider voxels)
+			{
+				anyVoxels = true;
+				if (!BetweenLooks(voxels) || voxels.timeAtLastRefresh <= since)
+				{
+					DigGoals.Clear();
+					return false;
+				}
+			}
+			provider?.GetAll(DigGoals);
+		}
+		foreach (Goal goal in DigGoals)
+		{
+			if (goal is DigGoal dig && !dig.IsNullOrReleased() && dig.IsValid())
+			{
+				DigGoals.Clear();
+				return false;
+			}
+		}
+		DigGoals.Clear();
+		return anyVoxels;
+	}
 
 	// A block the worker would not dig anyway (its resource is at the quarry's limit or at 0 in the resource
 	// priorities): it does not count as a block that fits. A bag with room only for such blocks is stored at once, instead
@@ -533,9 +581,11 @@ internal static class TaskFlowStoreAfterGatherPatch
 		}
 		// The dig's area now: when the block is dug its goal may be released and no longer know it.
 		Project project = __instance.project;
+		// Likewise whether the dig digs only what fits (read from the goal at the end it may be a reset pooled goal's).
+		bool fitsOnly = __instance is DigGoal dig && dig.DigOnlyWhatFitsInBag;
 		__result = (StaticNode)Node.Sequence.Label("Gather, then store a full bag")
 			.Do((StaticNode)__result)
-			.Do((Func<Labor, Goal, Project, Node>)TaskFlow.StoreIfFull, Worker, __instance, project)
+			.Do((Labor w, Goal g, Project p) => TaskFlow.StoreIfFull(w, g, p, fitsOnly), Worker, __instance, project)
 			.Label("Store if full");
 	}
 }
