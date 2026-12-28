@@ -753,7 +753,7 @@ internal static class Features
 
 	public const string SharedBuildings = "SharedBuildings";
 
-	public const string SharedBuildingsInfo = "Co-op, allies that are separate factions: with the host's \"shared buildings\" setting on, every allied player sees the others' blueprints (build and deconstruction orders) and their progress, as their own; the game sends a blueprint to its own faction only. Crystals stay each player's own. Off: as the game.";
+	public const string SharedBuildingsInfo = "Co-op, allies that are separate factions: with the host's \"shared buildings\" setting on, every allied player sees the others' blueprints (build and deconstruction orders) and their progress, as their own; the game sends a blueprint to its own faction only. Pylons power the buildings of every allied player and a building takes power from any ally's pylon (the game linked a faction's own only). Crystals stay each player's own. Off: as the game.";
 
 	public const string SharedStorage = "SharedStorage";
 

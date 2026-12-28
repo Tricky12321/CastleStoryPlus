@@ -30,7 +30,7 @@ internal static class SharedBuildings
 		return SharedBuildingRules.Sees(true, viewer == owner, players, players && Affiliation.IsAllied(viewer, owner));
 	}
 
-	private static bool IsPlayer(Faction faction)
+	internal static bool IsPlayer(Faction faction)
 	{
 		return faction != Faction.DefaultNeutral && !faction.isAI && !faction.IsSpectator;
 	}
