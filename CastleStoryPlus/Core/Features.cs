@@ -505,7 +505,7 @@ internal static class Features
 
 	public const string EnemyStuckReset = "EnemyStuckReset";
 
-	public const string EnemyStuckResetInfo = "Failsafe for enemy waves: a wave unit that has not moved more than [EnemyStuckReset] Blocks (15) in [EnemyStuckReset] Minutes (20) outside its raid's target zone is put back at a random enemy spawn point of the map and goes on with its raid from there.";
+	public const string EnemyStuckResetInfo = "Failsafe for enemy waves: a wave unit that has not moved more than [EnemyStuckReset] Blocks (15) in [EnemyStuckReset] Minutes (20) outside its raid's target zone is put back at a random enemy spawn point of the map and goes on with its raid from there. One that fought or broke something in the last minute waits for at most 5 minutes more.";
 
 	public const string CraftFinishFix = "CraftFinishFix";
 
