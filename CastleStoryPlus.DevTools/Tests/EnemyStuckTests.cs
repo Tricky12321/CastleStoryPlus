@@ -141,14 +141,7 @@ internal static class EnemyStuckTests
 		t.True(placed != null, "The brick beside the corruptron has no placed block");
 		AffiliationComponent affiliation = placed.GetComponent<AffiliationComponent>();
 		t.True(affiliation != null, "The brick has no faction to set");
-		Labor corruptron = Scenario.Corruptron(t, site);
-		yield return t.Seconds(1f);
-		NavigationNodes.FindObstacleMode mode = NavigationNodes.FindObstacleMode.BreakVoxel;
-		// Anyone else's brick (the test's own): the game's way out breaks it.
-		NavigationNodes.ObstacleSearchResult open = NavigationNodes.FindObstacleInColumn(column, corruptron, mode, site);
-		t.Log("Brick of " + ((affiliation.faction != null) ? affiliation.faction.name : "no faction") + ": " + open.SearchMode + " at " + open.Prospect);
-		t.True(open.SearchMode == NavigationNodes.FindObstacleMode.BreakVoxel && open.Prospect == column, "The corruptron did not pick the test's brick to break: " + open.SearchMode + " at " + open.Prospect);
-		// The same brick as a ruin's (the neutral faction's): passed over.
+		// The test world's blocks are the neutral faction's, as a ruin's are: the brick is made the player's first.
 		Faction was = affiliation.faction;
 		t.Cleanup(() =>
 		{
@@ -157,6 +150,16 @@ internal static class EnemyStuckTests
 				affiliation.faction = was;
 			}
 		});
+		affiliation.faction = Scenario.Player;
+		Labor corruptron = Scenario.Corruptron(t, site);
+		yield return t.Seconds(1f);
+		NavigationNodes.FindObstacleMode mode = NavigationNodes.FindObstacleMode.BreakVoxel;
+		// A player's brick: the game's way out breaks it.
+		t.True(!TreasureRuins.EnemyMayNotBreak(corruptron, column), "The player's brick counts as a ruin's");
+		NavigationNodes.ObstacleSearchResult open = NavigationNodes.FindObstacleInColumn(column, corruptron, mode, site);
+		t.Log("Brick of " + ((affiliation.faction != null) ? affiliation.faction.name : "no faction") + ": " + open.SearchMode + " at " + open.Prospect);
+		t.True(open.SearchMode == NavigationNodes.FindObstacleMode.BreakVoxel && open.Prospect == column, "The corruptron did not pick the test's brick to break: " + open.SearchMode + " at " + open.Prospect);
+		// The same brick as a ruin's (the neutral faction's): passed over.
 		affiliation.faction = neutral;
 		t.True(TreasureRuins.EnemyMayNotBreak(corruptron, column), "The brick does not count as a ruin's");
 		NavigationNodes.ObstacleSearchResult ruin = NavigationNodes.FindObstacleInColumn(column, corruptron, mode, site);
