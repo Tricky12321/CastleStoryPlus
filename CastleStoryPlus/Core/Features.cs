@@ -433,7 +433,7 @@ internal static class Features
 
 	public const string TaskFlow = "TaskFlow";
 
-	public const string TaskFlowInfo = "Workers start their next task right away, fetch materials from the stockpile that makes the shortest trip to where they are needed, and store a full bag straight after digging, felling or harvesting.";
+	public const string TaskFlowInfo = "Workers start their next task right away, fetch materials from the stockpile that makes the shortest trip to where they are needed, and store a full bag straight after digging, felling or harvesting; a digger that finds nothing to dig right after a dig waits a moment for the next block instead of storing a part-full bag.";
 
 	public const string SystemLog = "SystemLog";
 
