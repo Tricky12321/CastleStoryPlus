@@ -306,6 +306,18 @@ internal sealed class BricktronRecovery : MonoBehaviour
 		return count;
 	}
 
+	// Host: the reset of one worker as the reset button does it, except that a worker the player put on a task stays
+	// locked to it (IdleWatchdog: the player's crews are the player's). True when it was reset.
+	internal static bool ResetOne(Labor labor)
+	{
+		if (!NetworkServer.active || labor == null)
+		{
+			return false;
+		}
+		Forget(labor);
+		return Unstick(labor, free: false);
+	}
+
 	private static void Forget(Labor labor)
 	{
 		Failures.Remove(labor);
@@ -329,7 +341,7 @@ internal sealed class BricktronRecovery : MonoBehaviour
 	// order, and one left marked as fighting without a fight neither looks for work nor was touched by the reset. Its
 	// legs are put back on their feet when they cannot move (LocomotionRecovery), so the next task does not wait for
 	// them for good.
-	private static bool Unstick(Labor labor)
+	private static bool Unstick(Labor labor, bool free = true)
 	{
 		if (!Eligible(labor) || labor.IsPhasedOut)
 		{
@@ -337,7 +349,10 @@ internal sealed class BricktronRecovery : MonoBehaviour
 		}
 		StoppedBehaviour.Revive(labor, "reset");
 		LetGo(labor);
-		Free(labor);
+		if (free)
+		{
+			Free(labor);
+		}
 		if (labor.Activity == Activity.Fighting)
 		{
 			labor.Activity = Activity.Idle;
