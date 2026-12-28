@@ -40,6 +40,35 @@ internal static class FearRules
 	// when the distance is larger).
 	internal const float MinHeight = 4f;
 
+	// [Fear] Distance by default (#312): far enough that a worker sees a charging enemy in time to get away. It was 10,
+	// and an enemy running at the worker covered that in under two seconds, so the worker was caught before it got
+	// going. A bricktron's own sight reaches about 40 blocks, the setting's upper end.
+	internal const int DefaultDistance = 20;
+
+	// The default before #312: a config still holding it is moved to DefaultDistance once (WorkerFear).
+	internal const int OldDefaultDistance = 10;
+
+	// How near an enemy may come to a shelter (or the way's end) before the shelter counts as taken. Kept at the old
+	// distance, not the sight: an enemy 20 blocks from the crystal does not make it unsafe, and a larger radius there
+	// would only corner more workers.
+	internal const float ShelterRadius = 10f;
+
+	// Seconds between the checks for enemies near the workers (#312: was 0.5). Each check snapshots the units once and
+	// costs workers x enemies distance tests, so a quarter second is still cheap.
+	internal const float CheckSeconds = 0.25f;
+
+	// The config's distance after the one-time move from the old default (#312); any other value is the player's own.
+	internal static int MigratedDistance(int distance)
+	{
+		return distance == OldDefaultDistance ? DefaultDistance : distance;
+	}
+
+	// The radius within which an enemy makes a shelter unsafe: ShelterRadius, or the sight when that is smaller.
+	internal static float ShelterDangerRadius(float distance)
+	{
+		return Math.Min(distance, ShelterRadius);
+	}
+
 	// Whether an enemy at (ex, ey, ez) is within radius of the place (x, y, z): across within radius, and up or down
 	// within radius (at least MinHeight).
 	internal static bool Near(float x, float y, float z, float ex, float ey, float ez, float radius)
