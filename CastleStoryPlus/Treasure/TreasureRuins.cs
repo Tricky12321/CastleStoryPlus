@@ -7,6 +7,7 @@ using Brix.External.Factories;
 using Brix.Game;
 using Brix.Game.Components;
 using Brix.Game.Components.Volumes;
+using Brix.Game.AI;
 using Brix.Game.AI.Damage;
 using Brix.Game.Factories;
 using Brix.Game.Locomotion;
@@ -597,6 +598,40 @@ internal static class TreasureRuins
 			__result = false;
 			return false;
 		}
+	}
+
+	// Nor do they pick a ruin's block to break when their way is lost (#307). A raid's run that finds no route falls back
+	// on the game's FindBestObstacle, which looks round the unit for a column to break into (FindObstacleInColumn) and
+	// took any block that is not invincible, a ruin's too. The unit was sent to dig that block (MakeWay), the block took
+	// no damage from it (NoEnemyDamage below), and it stood hacking at the ruin for good instead of going round. A ruin's
+	// block is now passed over as if the unit could not break: the column is looked at again without breaking (a jump
+	// down further in it, or the next column round the unit). A player's unit still may (the players can dig the ruins).
+	[Feature(Features.Treasure, Features.TreasureInfo)]
+	[HarmonyPatch(typeof(Brix.Game.AI.Nodes.NavigationNodes), nameof(Brix.Game.AI.Nodes.NavigationNodes.FindObstacleInColumn))]
+	private static class NoBreakingWayOut
+	{
+		private static void Postfix(XYZ choice, Labor labor, Brix.Game.AI.Nodes.NavigationNodes.FindObstacleMode mode, XYZ next, ref Brix.Game.AI.Nodes.NavigationNodes.ObstacleSearchResult __result)
+		{
+			if (__result.SearchMode != Brix.Game.AI.Nodes.NavigationNodes.FindObstacleMode.BreakVoxel || !EnemyMayNotBreak(labor, __result.Prospect))
+			{
+				return;
+			}
+			// Without breaking: the search below the block goes on as the game's (this call runs through the patch
+			// again, but its result is never a block to break).
+			__result = Brix.Game.AI.Nodes.NavigationNodes.FindObstacleInColumn(choice, labor, mode & ~Brix.Game.AI.Nodes.NavigationNodes.FindObstacleMode.BreakVoxel, next);
+		}
+	}
+
+	// Whether the unit may not break the block in the cell: a ruin's block (the neutral faction's) and a unit no player
+	// owns (an enemy, a guardian). Also for the DevTools' tests.
+	internal static bool EnemyMayNotBreak(Labor labor, XYZ cell)
+	{
+		Faction faction = (labor != null) ? labor.faction : null;
+		if (faction != null && faction.HasOwner())
+		{
+			return false;
+		}
+		return IsNeutralBlock(cell);
 	}
 
 	// The ruins take no damage from units that are not a player's (the guardians and other enemies hit the blocks

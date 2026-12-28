@@ -19,8 +19,10 @@ namespace CastleStoryPlus.Invasion;
 // of) and holds the wave up, as the next wave waits for the enemies left. It is put back at a random enemy spawn point
 // of the map ("Corruptron Spawn Point" markers, the nearest left out when there are others) and its raid sends it on
 // from there. Not a unit in its raid's target zone (it waits or fights there), one digging its way (EnemyDigThrough),
-// one that fought or broke something in the last minute (a wall it sieges stops it, but it is working), a defending
-// raid's, a treasure guard or a beast. Moved as the game moves a unit out of an obstacle (Locomotion4's forced
+// one that fought or broke something in the last minute (a wall it sieges stops it, but it is working; for 5 minutes past
+// the set time at most, #307: hacking at a cliff or a ruin it cannot get through, or a fight stance at defenders out of
+// reach, is no work), a defending raid's, a treasure guard or a beast. A dig puts the reset off but does not start the
+// time again (#307). Moved as the game moves a unit out of an obstacle (Locomotion4's forced
 // SetPosition, PopOuterOfObstacle), its synced position set at once, so the move reaches every player. Host
 // only: the enemies' AI runs there, and the host's settings apply in multiplayer.
 [Feature(Features.EnemyStuckReset, Features.EnemyStuckResetInfo)]
@@ -34,10 +36,6 @@ internal sealed class EnemyStuckReset : MonoBehaviour
 	private const int GroundAbove = 8;
 
 	private const int GroundBelow = 16;
-
-	// A unit seen fighting or breaking something (a wall it sieges, a defender it fights) this recently is working,
-	// not stuck, however long it stays where it is: it is not put back.
-	private const float BusySeconds = 60f;
 
 	private const string SpawnGroup = "Corruptron Spawn Point";
 
@@ -139,7 +137,7 @@ internal sealed class EnemyStuckReset : MonoBehaviour
 #else
 		bool digging = false;
 #endif
-		if (inZone || digging)
+		if (inZone)
 		{
 			clock.Restart(at.x, at.y, at.z, now);
 			return;
@@ -148,13 +146,23 @@ internal sealed class EnemyStuckReset : MonoBehaviour
 		{
 			LastBusy[labor] = now;
 		}
+		// A dig (EnemyDigThrough) only puts the reset off: it used to start the time again, and a unit whose digs were
+		// given up (four minutes at most, planned again a minute later) never stayed the set time (#307). A dig that gets
+		// it somewhere moves it farther than the blocks, which starts the time again by itself.
 		if (!clock.Update(at.x, at.y, at.z, now, blocks, seconds))
 		{
 			return;
 		}
-		if (LastBusy.TryGetValue(labor, out float busy) && now - busy < BusySeconds)
+		float sinceBusy = LastBusy.TryGetValue(labor, out float busy) ? now - busy : float.MaxValue;
+		if (!EnemyStuckRules.ResetsNow(now - clock.Since, seconds, sinceBusy, digging))
 		{
-			// Fighting or breaking its way: looked at again at the next check.
+			// Digging, or fighting or breaking its way (for a while past the set time): looked at again at the next check.
+			return;
+		}
+		Locomotion4 locomotion = (labor.navigation != null) ? labor.navigation.Locomotion : null;
+		if (locomotion != null && locomotion.IsAirborne)
+		{
+			// Falling, jumping or climbing: looked at again at the next check (it used to start the time again).
 			return;
 		}
 		if (ResetToSpawn(labor))
